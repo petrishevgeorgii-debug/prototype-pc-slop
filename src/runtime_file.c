@@ -549,9 +549,38 @@ static int64_t do_pread(int fd,void *buffer,uint64_t size,int64_t offset) {
     __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);
     return n;
 }
+/* The game's console lines: one said over and over (Red Dead Redemption 2 retrying a load
+ * prints the same error millions of times, gigabytes of log) is written once and counted. */
+static int console_repeat(int h,const void *buffer,uint64_t size) {
+    static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
+    static char last[512];
+    static uint64_t last_size, repeats;
+    if ((h!=1 && h!=2) || size>sizeof(last)) return 0;
+    pthread_mutex_lock(&lock);
+    int same=size==last_size && !memcmp(last,buffer,(size_t)size);
+    if (same) {
+        if (++repeats%1000000==0) {
+            char note[96];
+            int k=snprintf(note,sizeof(note),"(the line above, %llu times so far)\n",(unsigned long long)repeats);
+            host_write(h,note,(size_t)k);
+        }
+    } else {
+        if (repeats) {
+            char note[96];
+            int k=snprintf(note,sizeof(note),"(the line above, %llu more times)\n",(unsigned long long)repeats);
+            host_write(h,note,(size_t)k);
+        }
+        memcpy(last,buffer,(size_t)size);
+        last_size=size;
+        repeats=0;
+    }
+    pthread_mutex_unlock(&lock);
+    return same;
+}
 static int64_t do_write(int fd,const void *buffer,uint64_t size) {
     int h=host_fd(fd);
     if (h<0) return -EBADF;
+    if (console_repeat(h,buffer,size)) { __atomic_add_fetch(&writes,1,__ATOMIC_RELAXED); return (int64_t)size; }
     ssize_t n=host_write(h,buffer,size);
     if (n<0) return -errno;
     __atomic_add_fetch(&writes,1,__ATOMIC_RELAXED);
