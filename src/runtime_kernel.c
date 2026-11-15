@@ -460,6 +460,21 @@ static ABI int32_t clear_event_flag(uint64_t id, uint64_t bit_pattern) {
  * satisfied wait clears: 0x10 every bit, 0x20 the pattern's bits. (They were read as OR = 0x01,
  * clear all = 0x02, clear pattern = 0x10: an AND wait woke on its first bit, and Red Dead
  * Redemption 2's main thread went on while its job threads still used its stack.) */
+/* Each wait mode once in the log (bringing up a game: how its threads wait for each other). */
+static void event_flag_note(const char *what, uint64_t id, uint64_t bit_pattern, uint32_t wait_mode) {
+    static uint32_t seen[16];
+    static int count;
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&lock);
+    int known = 0;
+    for (int i = 0; i < count; ++i) known |= seen[i] == wait_mode;
+    if (!known && count < 16) {
+        seen[count++] = wait_mode;
+        printf("Runtime: event flag %s, mode 0x%x (flag %llu, pattern 0x%llx)\n", what, wait_mode, (unsigned long long)id, (unsigned long long)bit_pattern);
+        fflush(stdout);
+    }
+    pthread_mutex_unlock(&lock);
+}
 static int event_flag_take(EventFlag *ef, uint64_t bit_pattern, uint32_t wait_mode, uint64_t *result_pattern) {
     int matched = (wait_mode & 0x02) ? (ef->pattern & bit_pattern) != 0 : (ef->pattern & bit_pattern) == bit_pattern;
     if (!matched) return 0;
@@ -469,6 +484,7 @@ static int event_flag_take(EventFlag *ef, uint64_t bit_pattern, uint32_t wait_mo
     return 1;
 }
 static ABI int32_t wait_event_flag(uint64_t id, uint64_t bit_pattern, uint32_t wait_mode, uint64_t *result_pattern, const uint32_t *timeout_usec) {
+    event_flag_note("wait", id, bit_pattern, wait_mode);
     if (!id || id >= MAX_EVENT_FLAGS) return ERR(22);
     EventFlag *ef = &event_flags[id];
     if (!ef->used) return ERR(22);
@@ -506,6 +522,7 @@ static ABI int32_t wait_event_flag(uint64_t id, uint64_t bit_pattern, uint32_t w
 }
 
 static ABI int32_t poll_event_flag(uint64_t id, uint64_t bit_pattern, uint32_t wait_mode, uint64_t *result_pattern) {
+    event_flag_note("poll", id, bit_pattern, wait_mode);
     if (!id || id >= MAX_EVENT_FLAGS) return ERR(22);
     EventFlag *ef = &event_flags[id];
     if (!ef->used) return ERR(22);

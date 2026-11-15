@@ -229,6 +229,32 @@ static void print_unwound_stack(const CONTEXT *c) {
     }
 }
 static int fatal_reported;
+/* The game's main thread (the process's), for crash reports of other threads: where it is. */
+static HANDLE g_main_thread;
+static DWORD g_main_thread_id;
+static void report_main_thread(void) {
+    if (!g_main_thread || GetCurrentThreadId()==g_main_thread_id) return;
+    if (SuspendThread(g_main_thread)==(DWORD)-1) return;
+    CONTEXT m={0};
+    m.ContextFlags=CONTEXT_CONTROL|CONTEXT_INTEGER;
+    if (GetThreadContext(g_main_thread,&m)) {
+        char where[MAX_PATH+64];
+        describe_address(where,sizeof(where),(uintptr_t)m.Rip);
+        fprintf(stderr,"  main thread: at %s, rsp=%016llx rbp=%016llx\n",where,m.Rsp,m.Rbp);
+        /* The game's return addresses on its stack, nearest first. */
+        int shown=0;
+        for (int i=0;i<4096 && shown<12;++i) {
+            uintptr_t value=0;
+            SIZE_T got=0;
+            if (!ReadProcessMemory(GetCurrentProcess(),(void *)(m.Rsp+8*(uintptr_t)i),&value,8,&got) || got!=8) break;
+            if (image && value>(uintptr_t)image && value<(uintptr_t)image+g_image_size) {
+                fprintf(stderr,"    [rsp+0x%x] guest offset 0x%" PRIxPTR "\n",i*8,value-(uintptr_t)image);
+                ++shown;
+            }
+        }
+    }
+    ResumeThread(g_main_thread);
+}
 static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     if (__atomic_exchange_n(&fatal_reported,1,__ATOMIC_ACQ_REL)) { Sleep(INFINITE); }
     const EXCEPTION_RECORD *record=info->ExceptionRecord;
@@ -248,6 +274,7 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
             c->Rax,c->Rbx,c->Rcx,c->Rdx,c->Rsi,c->Rdi,c->Rbp,c->Rsp);
     fprintf(stderr,"  r8=%016llx r9=%016llx r10=%016llx r11=%016llx\n  r12=%016llx r13=%016llx r14=%016llx r15=%016llx\n",
             c->R8,c->R9,c->R10,c->R11,c->R12,c->R13,c->R14,c->R15);
+    report_main_thread();
     /* The rare startup fault in the task queue pop (docs/ENGINE_RE.md): rbx = queue, [rbx] = its
      * header (head +0, tail +0x40, free list +0x80, count +0xc0), [rbx+0x148] = node array. */
     if (image && c->Rip==(uintptr_t)image+0x20aa22) {
@@ -1267,6 +1294,10 @@ static int cpu_supported(char *missing, size_t size) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    DuplicateHandle(GetCurrentProcess(),GetCurrentThread(),GetCurrentProcess(),&g_main_thread,0,FALSE,DUPLICATE_SAME_ACCESS);
+    g_main_thread_id=GetCurrentThreadId();
+#endif
     setvbuf(stdout, NULL, _IONBF, 0);
 #ifndef _WIN32
     /* Keep host heap objects handed to the guest (thread handles, TLS) in the
