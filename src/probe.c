@@ -614,11 +614,12 @@ static DWORD WINAPI win_hang_key_thread(LPVOID param) {
     const char *env=getenv("THEORDER_AUTO_HANG_REPORT");
     int automatic=!(env && *env=='0');
     unsigned ticks=0;
-    /* Also once per run: the game showed frames and then none for 12 seconds (a deadlock: where
-     * every thread waits). */
+    /* THEORDER_BRINGUP=1, once per run: the game showed frames and then none for 12 seconds (a
+     * deadlock: where every thread waits). */
     unsigned long long shown=0;
     ULONGLONG shown_at=GetTickCount64();
-    int presenting=automatic;
+    const char *bringup=getenv("THEORDER_BRINGUP"); /* another game's bring-up only */
+    int presenting=automatic && bringup && *bringup && *bringup!='0';
     for (;;) {
         Sleep(150);
         if (presenting && gpu_enabled) {

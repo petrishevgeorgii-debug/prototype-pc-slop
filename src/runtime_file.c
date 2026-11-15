@@ -556,7 +556,9 @@ static int console_repeat(int h,const void *buffer,uint64_t size) {
     static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
     static char last[512];
     static uint64_t last_size, repeats;
-    if ((h!=1 && h!=2) || size>sizeof(last)) return 0;
+    static int enabled=-1; /* THEORDER_BRINGUP=1 only: PROTOTYPE's log stays as the game writes it */
+    if (enabled<0) { const char *v=getenv("THEORDER_BRINGUP"); enabled=v && *v && *v!='0'; }
+    if (!enabled || (h!=1 && h!=2) || size>sizeof(last)) return 0;
     pthread_mutex_lock(&lock);
     int same=size==last_size && !memcmp(last,buffer,(size_t)size);
     if (same) {

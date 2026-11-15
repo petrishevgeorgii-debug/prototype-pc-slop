@@ -271,7 +271,10 @@ static int page_allows(uintptr_t address, int write, int *committed) {
  * copy stale GPU bytes over the game's heap (Red Dead Redemption 2: null pointers in its tables,
  * compressed data that would not decompress, threads waiting for the GPU for ever). */
 int runtime_memory_transient_fault(uintptr_t address, int write) {
-    if (address<USER_MIN || address>=USER_MAX) return 0;
+    /* THEORDER_BRINGUP=1 only, until it has run with PROTOTYPE (which rarely maps inside a view). */
+    static int enabled=-1;
+    if (enabled<0) { const char *v=getenv("THEORDER_BRINGUP"); enabled=v && *v && *v!='0'; }
+    if (!enabled || address<USER_MIN || address>=USER_MAX) return 0;
     for (int attempt=0; attempt<20000; ++attempt) {
         int committed;
         if (page_allows(address,write,&committed)) {
