@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdlib>
 #include <filesystem>
 #include <algorithm>
 #include <limits>
@@ -601,6 +602,19 @@ void TextureCache::InvalidateMemory(VAddr addr, size_t size) {
             // Untrack the image, so that the range is unprotected and the guest can write freely.
             InvalidateAlias(image);
             image.flags |= ImageFlagBits::CpuDirty;
+            // port (THEORDER_CPU_WRITE_DROPS_GPU=1, Red Dead Redemption 2 bring-up): the CPU's
+            // bytes win over the GPU's. A render target whose memory the game then reads a file
+            // into stayed GPU-modified and on the per-frame download list, so its old texels
+            // were copied back over the file (Oodle "LZ corruption" on every load).
+            static const bool cpu_write_drops_gpu = [] {
+                const char* v = std::getenv("THEORDER_CPU_WRITE_DROPS_GPU");
+                return v && *v && *v != '0';
+            }();
+            if (cpu_write_drops_gpu && True(image.flags & ImageFlagBits::GpuModified)) {
+                image.flags &= ~ImageFlagBits::GpuModified;
+                std::unique_lock dl{download_images_mutex};
+                download_images.erase(image_id);
+            }
             UntrackImage(image_id);
         } else if (pages_end < image_end) {
             // This page access may or may not modify the image.

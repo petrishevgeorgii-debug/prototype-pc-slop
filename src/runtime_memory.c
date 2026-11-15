@@ -827,6 +827,16 @@ static void *range_watcher(void *spec) {
     }
     return NULL;
 }
+/* The CPU is about to write [address, +size) outside the GPU's page tracking (a file read by
+ * the kernel): the GPU layer publishes what it still owes that memory and lets go of it.
+ * THEORDER_CPU_WRITE_DROPS_GPU=1 only (Red Dead Redemption 2 bring-up): it waits for the GPU's
+ * pending work on the range. */
+void runtime_memory_cpu_write(uintptr_t address, uint64_t size) {
+    static int enabled=-1;
+    if (enabled<0) { const char *v=getenv("THEORDER_CPU_WRITE_DROPS_GPU"); enabled=v && *v && *v!='0'; }
+    GpuRange hook=hook_invalidate;
+    if (enabled && hook && size && runtime_memory_is_mapped(address,size)) hook(address,size);
+}
 void runtime_memory_set_gpu_hooks(GpuRange map, GpuRange unmap, GpuRange invalidate) {
     const char *toggles=getenv("THEORDER_TOGGLE_FILE"), *watch=getenv("THEORDER_WATCH");
     static pthread_t watcher, range;
