@@ -384,7 +384,8 @@ static ABI int32_t posix_key_create(uint32_t *k,KeyDestructor d) { int32_t r=key
 static ABI int32_t posix_key_delete(uint32_t k) { int32_t r=key_delete(k); return r ? r&0xffff : 0; }
 static ABI int32_t posix_key_set(uint32_t k,void *v) { int32_t r=key_set_by(k,v,__builtin_return_address(0)); return r ? r&0xffff : 0; }
 
-#define MAX_EVENT_FLAGS 256
+/* Red Dead Redemption 2 makes a flag for each batch of jobs it waits for: hundreds live at once. */
+#define MAX_EVENT_FLAGS 8192
 typedef struct {
     int used;
     uint32_t attr;
@@ -414,6 +415,7 @@ static ABI int32_t create_event_flag(uint64_t *pEventFlag, const char *name, uin
         }
     }
     pthread_mutex_unlock(&ef_table_lock);
+    fprintf(stderr, "Runtime: event flag table full (%d): sceKernelCreateEventFlag fails\n", MAX_EVENT_FLAGS);
     return ERR(35);
 }
 
@@ -435,10 +437,13 @@ static ABI int32_t delete_event_flag(uint64_t id) {
     return 0;
 }
 
+static void event_flag_bad(const char *what, uint64_t id) {
+    static int reported;
+    if (reported++ < 8) fprintf(stderr, "Runtime: event flag %s on a flag that does not exist (%llu)\n", what, (unsigned long long)id);
+}
 static ABI int32_t set_event_flag(uint64_t id, uint64_t bit_pattern) {
-    if (!id || id >= MAX_EVENT_FLAGS) return ERR(22);
+    if (!id || id >= MAX_EVENT_FLAGS || !event_flags[id].used) { event_flag_bad("set", id); return ERR(22); }
     EventFlag *ef = &event_flags[id];
-    if (!ef->used) return ERR(22);
     pthread_mutex_lock(&ef->mutex);
     ef->pattern |= bit_pattern;
     pthread_cond_broadcast(&ef->cond);
@@ -485,9 +490,8 @@ static int event_flag_take(EventFlag *ef, uint64_t bit_pattern, uint32_t wait_mo
 }
 static ABI int32_t wait_event_flag(uint64_t id, uint64_t bit_pattern, uint32_t wait_mode, uint64_t *result_pattern, const uint32_t *timeout_usec) {
     event_flag_note("wait", id, bit_pattern, wait_mode);
-    if (!id || id >= MAX_EVENT_FLAGS) return ERR(22);
+    if (!id || id >= MAX_EVENT_FLAGS || !event_flags[id].used) { event_flag_bad("wait", id); return ERR(22); }
     EventFlag *ef = &event_flags[id];
-    if (!ef->used) return ERR(22);
 
     struct timespec ts;
     if (timeout_usec) {
