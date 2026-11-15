@@ -101,15 +101,25 @@ static ABI __attribute__((noreturn)) void unresolved(uint32_t id, uintptr_t argu
  * instead of stopping the game, and says so once, so one start shows how far the game gets and
  * every missing function on the way. */
 static unsigned char *g_stub_seen;
+/* Libraries whose missing functions answer with an error instead (a feature the port does not
+ * have, which the game then leaves alone): voice chat (Red Dead Redemption 2 divided by the
+ * frame size of a voice port that 0 left unset). */
+static uintptr_t stub_result(const char *name) {
+    static const char *const absent[] = {"#libSceVoice"};
+    for (size_t i = 0; i < sizeof(absent) / sizeof(absent[0]); ++i)
+        if (strstr(name, absent[i])) return (uint32_t)0x80ea0001;
+    return 0;
+}
 static ABI uintptr_t stubbed(uint32_t id, uintptr_t argument) {
     if (id >= import_count) fail("bad import trap index");
+    uintptr_t result = stub_result(names[id]);
     if (g_stub_seen && !g_stub_seen[id]) {
         g_stub_seen[id] = 1;
-        printf("STUB: %s (%s) returns 0; caller +0x%" PRIxPTR ", first argument 0x%" PRIxPTR "\n", names[id],
-               runtime_import_name(names[id]), (uintptr_t)__builtin_return_address(0) - (uintptr_t)image, argument);
+        printf("STUB: %s (%s) returns 0x%" PRIxPTR "; caller +0x%" PRIxPTR ", first argument 0x%" PRIxPTR "\n", names[id],
+               runtime_import_name(names[id]), result, (uintptr_t)__builtin_return_address(0) - (uintptr_t)image, argument);
         fflush(stdout);
     }
-    return 0;
+    return result;
 }
 #ifndef _WIN32
 /* enter_on_stack(entry, arg0, arg1, stack_top): call entry(arg0,arg1) on a new stack. */
