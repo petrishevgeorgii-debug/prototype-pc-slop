@@ -456,6 +456,18 @@ static ABI int32_t clear_event_flag(uint64_t id, uint64_t bit_pattern) {
     return 0;
 }
 
+/* The PS4's wait modes: AND 0x01 (every bit of the pattern), OR 0x02 (any of them); and what a
+ * satisfied wait clears: 0x10 every bit, 0x20 the pattern's bits. (They were read as OR = 0x01,
+ * clear all = 0x02, clear pattern = 0x10: an AND wait woke on its first bit, and Red Dead
+ * Redemption 2's main thread went on while its job threads still used its stack.) */
+static int event_flag_take(EventFlag *ef, uint64_t bit_pattern, uint32_t wait_mode, uint64_t *result_pattern) {
+    int matched = (wait_mode & 0x02) ? (ef->pattern & bit_pattern) != 0 : (ef->pattern & bit_pattern) == bit_pattern;
+    if (!matched) return 0;
+    if (result_pattern) *result_pattern = ef->pattern;
+    if (wait_mode & 0x10) ef->pattern = 0;
+    else if (wait_mode & 0x20) ef->pattern &= ~bit_pattern;
+    return 1;
+}
 static ABI int32_t wait_event_flag(uint64_t id, uint64_t bit_pattern, uint32_t wait_mode, uint64_t *result_pattern, const uint32_t *timeout_usec) {
     if (!id || id >= MAX_EVENT_FLAGS) return ERR(22);
     EventFlag *ef = &event_flags[id];
@@ -475,19 +487,16 @@ static ABI int32_t wait_event_flag(uint64_t id, uint64_t bit_pattern, uint32_t w
             pthread_mutex_unlock(&ef->mutex);
             return ERR(22);
         }
-        int is_or = (wait_mode & 1);
-        int matched = is_or ? ((ef->pattern & bit_pattern) != 0) : ((ef->pattern & bit_pattern) == bit_pattern);
-        if (matched) {
-            if (result_pattern) *result_pattern = ef->pattern;
-            if (wait_mode & 0x02) ef->pattern = 0;
-            else if (wait_mode & 0x10) ef->pattern &= ~bit_pattern;
+        if (event_flag_take(ef, bit_pattern, wait_mode, result_pattern)) {
             pthread_mutex_unlock(&ef->mutex);
             return 0;
         }
         if (timeout_usec) {
             int r = pthread_cond_timedwait(&ef->cond, &ef->mutex, &ts);
             if (r == ETIMEDOUT) {
+                if (result_pattern) *result_pattern = ef->pattern;
                 pthread_mutex_unlock(&ef->mutex);
+                if (timeout_usec) *(uint32_t *)timeout_usec = 0;
                 return ERR(60);
             }
         } else {
@@ -501,17 +510,13 @@ static ABI int32_t poll_event_flag(uint64_t id, uint64_t bit_pattern, uint32_t w
     EventFlag *ef = &event_flags[id];
     if (!ef->used) return ERR(22);
     pthread_mutex_lock(&ef->mutex);
-    int is_or = (wait_mode & 1);
-    int matched = is_or ? ((ef->pattern & bit_pattern) != 0) : ((ef->pattern & bit_pattern) == bit_pattern);
-    if (matched) {
-        if (result_pattern) *result_pattern = ef->pattern;
-        if (wait_mode & 0x02) ef->pattern = 0;
-        else if (wait_mode & 0x10) ef->pattern &= ~bit_pattern;
+    if (event_flag_take(ef, bit_pattern, wait_mode, result_pattern)) {
         pthread_mutex_unlock(&ef->mutex);
         return 0;
     }
+    if (result_pattern) *result_pattern = ef->pattern;
     pthread_mutex_unlock(&ef->mutex);
-    return ERR(35);
+    return ERR(16); /* EBUSY: not set yet */
 }
 static ABI int32_t kernel_chmod(const char *path, uint32_t mode) { (void)path; (void)mode; return 0; }
 static ABI int32_t kernel_utimes(const char *path, const void *times) { (void)path; (void)times; return 0; }
