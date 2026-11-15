@@ -344,6 +344,11 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
         uintptr_t rip=(uintptr_t)info->ContextRecord->Rip;
         if (skip_debug_trap(&rip)) { info->ContextRecord->Rip=(DWORD64)rip; return EXCEPTION_CONTINUE_EXECUTION; }
     }
+    /* A guest page that allows the access by now: its view was being mapped again (Windows cannot
+     * split a view); the instruction runs again and no page tracker hears of it. */
+    if (code==EXCEPTION_ACCESS_VIOLATION && record->NumberParameters>=2 && record->ExceptionInformation[0]<=1 &&
+        runtime_memory_transient_fault((uintptr_t)record->ExceptionInformation[1],record->ExceptionInformation[0]==1))
+        return EXCEPTION_CONTINUE_EXECUTION;
     if (code==EXCEPTION_ACCESS_VIOLATION && record->NumberParameters>=2) {
         /* GPU page tracking (write-protected guest pages) is resolved first. */
         if (gpu_enabled && theordergpu_handle_fault(info,(void *)record->ExceptionInformation[1])) return EXCEPTION_CONTINUE_EXECUTION;

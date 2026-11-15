@@ -231,14 +231,64 @@ static size_t carve_host(uintptr_t a, uintptr_t b) {
     free(runs);
     return at;
 }
+/* A view cannot be split: carve_host unmaps the views around the range and maps their remaining
+ * parts again. Until then other threads that touch those parts (the game's heap around a page it
+ * maps or unmaps) fault although nothing is wrong: the loader's fault handler asks
+ * runtime_memory_transient_fault and lets them try again. */
+static volatile long host_remapping;
+static unsigned long long transient_faults;
 static int host_map(uintptr_t address, uint64_t size, int prot, int reserved, uint64_t phys) {
+    __atomic_store_n(&host_remapping,1,__ATOMIC_SEQ_CST);
     size_t i=carve_host(address,address+size);
-    if (reserved) return 0;
-    regions[i].phys=phys; regions[i].mapped=1;
-    view_map(&regions[i],win_prot(prot));
+    if (!reserved) {
+        regions[i].phys=phys; regions[i].mapped=1;
+        view_map(&regions[i],win_prot(prot));
+    }
+    __atomic_store_n(&host_remapping,0,__ATOMIC_SEQ_CST);
     return 0;
 }
-static int host_unmap(uintptr_t address, uint64_t size) { carve_host(address,address+size); return 0; }
+static int host_unmap(uintptr_t address, uint64_t size) {
+    __atomic_store_n(&host_remapping,1,__ATOMIC_SEQ_CST);
+    carve_host(address,address+size);
+    __atomic_store_n(&host_remapping,0,__ATOMIC_SEQ_CST);
+    return 0;
+}
+/* 1 when the page allows the access (read, or write) now. */
+static int page_allows(uintptr_t address, int write, int *committed) {
+    MEMORY_BASIC_INFORMATION m;
+    *committed=0;
+    if (!VirtualQuery((void *)address,&m,sizeof(m)) || m.State!=MEM_COMMIT) return 0;
+    *committed=1;
+    if (m.Protect & PAGE_GUARD) return 0;
+    const DWORD p=m.Protect & 0xff;
+    if (write) return p==PAGE_READWRITE || p==PAGE_EXECUTE_READWRITE;
+    return p==PAGE_READONLY || p==PAGE_READWRITE || p==PAGE_EXECUTE_READ || p==PAGE_EXECUTE_READWRITE;
+}
+/* An access fault at a guest address: 1 when the page allows the access by now, so the fault came
+ * from a view being mapped again (or another thread's handler already dealt with the page) and
+ * the instruction only has to run again. Waits while a mapping change is under way. Neither the
+ * GPU's page tracking nor the game is told: a read fault taken for one of the tracker's made it
+ * copy stale GPU bytes over the game's heap (Red Dead Redemption 2: null pointers in its tables,
+ * compressed data that would not decompress, threads waiting for the GPU for ever). */
+int runtime_memory_transient_fault(uintptr_t address, int write) {
+    if (address<USER_MIN || address>=USER_MAX) return 0;
+    for (int attempt=0; attempt<20000; ++attempt) {
+        int committed;
+        if (page_allows(address,write,&committed)) {
+            if (__atomic_add_fetch(&transient_faults,1,__ATOMIC_RELAXED)==1)
+                printf("Runtime: an access at %p faulted while its view was mapped again: retried (counted from now on)\n",(void *)address);
+            return 1;
+        }
+        if (committed) return 0; /* protected: the page tracker's or the game's own */
+        if (!__atomic_load_n(&host_remapping,__ATOMIC_SEQ_CST)) {
+            /* No change under way: mapped by now, or nothing is there. */
+            if (page_allows(address,write,&committed)) { __atomic_add_fetch(&transient_faults,1,__ATOMIC_RELAXED); return 1; }
+            if (committed || !__atomic_load_n(&host_remapping,__ATOMIC_SEQ_CST)) return 0;
+        }
+        SwitchToThread();
+    }
+    return 0;
+}
 static int host_protect(uintptr_t address, uint64_t size, int prot) {
     DWORD protect=win_prot(prot), old;
     uintptr_t end=address+size;
@@ -303,6 +353,9 @@ static int host_map(uintptr_t address, uint64_t size, int prot, int reserved, ui
 }
 static int host_unmap(uintptr_t address, uint64_t size) { return munmap((void *)address,size); }
 static int host_protect(uintptr_t address, uint64_t size, int prot) { return mprotect((void *)address,size,prot); }
+/* mmap(MAP_FIXED) replaces a mapping at once: no thread sees the range without one. */
+static unsigned long long transient_faults;
+int runtime_memory_transient_fault(uintptr_t address, int write) { (void)address; (void)write; return 0; }
 static void host_discard(uint64_t phys, uint64_t size) {
     fallocate(pool_fd,FALLOC_FL_PUNCH_HOLE|FALLOC_FL_KEEP_SIZE,(off_t)phys,(off_t)size);
 }
@@ -960,5 +1013,6 @@ void runtime_memory_report(void) {
            allocations, maps, live_bytes, POOL_SIZE);
     printf("Runtime: flexible maps=%zu, in use=%" PRIu64 ", protects=%zu, queries=%zu, regions=%zu\n",
            flexible_maps, flexible_bytes, protects, queries, vma_count);
+    if (transient_faults) printf("Runtime: accesses retried after a view was mapped again=%llu\n", transient_faults);
 }
 
