@@ -15,6 +15,7 @@ import collections
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 from prepare import parse_self, read_self, span, unpack
 from link_libc import encode_id
@@ -80,8 +81,15 @@ def module(path):
                 sha256=hashlib.sha256(source).hexdigest(), missing=missing)
 
 
+# The stack protector's guard read from the thread block, `mov r64, fs:[0x28]` and `xor r64,
+# fs:[0x28]` (Red Dead Redemption 2; PROTOTYPE has none): moved to GS as well. Linux: GS is the
+# guest TCB, whose word 0x28 is zero and stays so; Windows: probe.c points them at a TEB slot.
+FS_CANARY = re.compile(rb'\x64[\x48\x4c][\x8b\x33\x2b\x3b][\x04\x0c\x14\x1c\x24\x2c\x34\x3c]\x25\x28\x00\x00\x00')
+
+
 def patch_fs_loads(image, ph, base):
-    """Rewrite initial-exec `mov rax, fs:[0]` to GS: glibc owns FS on Linux."""
+    """Rewrite initial-exec `mov rax, fs:[0]` (and the stack guard's fs:[0x28]) to GS: glibc owns
+    FS on Linux."""
     patched = 0
     for p in ph:
         if p['type'] != 1 or not p['flags'] & 1:
@@ -92,6 +100,9 @@ def patch_fs_loads(image, ph, base):
             image[at] = 0x65
             patched += 1
             at = image.find(FS_LOAD, at + len(FS_LOAD), end)
+        for match in FS_CANARY.finditer(image, start, end):
+            image[match.start()] = 0x65
+            patched += 1
     return patched
 
 

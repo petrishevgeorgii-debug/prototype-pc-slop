@@ -694,8 +694,17 @@ static ABI int32_t batch_map2(BatchEntry *entries, int count, int *processed, in
 static ABI int32_t batch_map(BatchEntry *entries, int count, int *processed) {
     return batch_map2(entries,count,processed,MAP_FIXED_FLAG);
 }
+/* sceKernelAvailableFlexibleMemorySize: what is left of the flexible span. */
+static ABI int32_t available_flexible(uint64_t *size) {
+    if (!size) return INVALID;
+    read_lock();
+    *size = FLEX_SPAN - flexible_bytes;
+    read_unlock();
+    return 0;
+}
 static const RuntimeExport exports[]={
     {"mmap",posix_mmap}, {"msync",posix_msync},
+    {"sceKernelAvailableFlexibleMemorySize",available_flexible},
     {"sceKernelGetDirectMemorySize",direct_size}, {"sceKernelAllocateDirectMemory",direct_allocate},
     {"sceKernelMapDirectMemory",direct_map}, {"sceKernelMapNamedDirectMemory",direct_map_named},
     {"sceKernelReleaseDirectMemory",direct_release}, {"sceKernelMunmap",direct_unmap}, {"munmap",direct_unmap},

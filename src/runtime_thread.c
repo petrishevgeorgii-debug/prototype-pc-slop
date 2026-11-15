@@ -77,6 +77,16 @@ uint32_t runtime_thread_tcb_offset(void) {
     }
     return 0x1480+8*(uint32_t)tls_slot;
 }
+/* The stack guard (gs:[0x28] after link_modules.py's rewrite): a slot of its own, never set, so
+ * zero on every thread; the guard only has to read the same value at a function's start and end. */
+static DWORD canary_slot=TLS_OUT_OF_INDEXES;
+uint32_t runtime_thread_canary_offset(void) {
+    if (canary_slot==TLS_OUT_OF_INDEXES) {
+        canary_slot=TlsAlloc();
+        if (canary_slot>=64) { fprintf(stderr,"STOP: no TEB TLS slot below 64 for the stack guard (got %lu)\n",canary_slot); exit(21); }
+    }
+    return 0x1480+8*(uint32_t)canary_slot;
+}
 static void set_gs(void *base) {
     runtime_thread_tcb_offset();
     if (!TlsSetValue(tls_slot,base)) { fprintf(stderr,"STOP: TlsSetValue failed (%lu)\n",GetLastError()); exit(21); }

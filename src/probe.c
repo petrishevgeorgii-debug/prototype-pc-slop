@@ -316,16 +316,30 @@ static LONG WINAPI unhandled_fault(EXCEPTION_POINTERS *info) { return fatal_exce
 /* Guest code reads its TCB with `mov rax, gs:[0]` (link_*.py rewrote fs:[0]); on Windows
  * the displacement becomes the TEB TLS slot that holds the guest TCB (runtime_thread.c). */
 uint32_t runtime_thread_tcb_offset(void);
+uint32_t runtime_thread_canary_offset(void);
+/* The stack guard's `mov/xor r64, gs:[0x28]` (link_modules.py moved them from FS). */
+static int is_canary_access(const unsigned char *at) {
+    return at[0]==0x65 && (at[1]==0x48 || at[1]==0x4c) && (at[2]==0x8b || at[2]==0x33 || at[2]==0x2b || at[2]==0x3b) &&
+           (at[3]&0xc7)==0x04 && at[4]==0x25 && at[5]==0x28 && !at[6] && !at[7] && !at[8];
+}
 static uint64_t patch_tcb_loads(const Segment *segments, uint64_t count) {
     static const unsigned char load[]={0x65,0x48,0x8b,0x04,0x25,0,0,0,0};
     uint32_t displacement=runtime_thread_tcb_offset();
-    uint64_t patched=0;
+    uint32_t canary=0;
+    uint64_t patched=0, guards=0;
     for (uint64_t s=0;s<count;++s) {
         if (!(segments[s].flags&1) || segments[s].size<sizeof(load)) continue;
         unsigned char *at=image+segments[s].address, *end=at+segments[s].size-sizeof(load);
-        for (; at<=end; ++at)
-            if (at[0]==0x65 && !memcmp(at,load,sizeof(load))) { memcpy(at+5,&displacement,4); ++patched; at+=sizeof(load)-1; }
+        for (; at<=end; ++at) {
+            if (at[0]!=0x65) continue;
+            if (!memcmp(at,load,sizeof(load))) { memcpy(at+5,&displacement,4); ++patched; at+=sizeof(load)-1; }
+            else if (is_canary_access(at)) {
+                if (!canary) canary=runtime_thread_canary_offset();
+                memcpy(at+5,&canary,4); ++guards; at+=8;
+            }
+        }
     }
+    if (guards) printf("Stack guard reads moved to a TEB slot: %" PRIu64 "\n",guards);
     return patched;
 }
 static DWORD WINAPI win_watchdog_thread(LPVOID param) {
