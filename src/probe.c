@@ -609,8 +609,21 @@ static DWORD WINAPI win_hang_key_thread(LPVOID param) {
     const char *env=getenv("THEORDER_AUTO_HANG_REPORT");
     int automatic=!(env && *env=='0');
     unsigned ticks=0;
+    /* Also once per run: the game showed frames and then none for 12 seconds (a deadlock: where
+     * every thread waits). */
+    unsigned long long shown=0;
+    ULONGLONG shown_at=GetTickCount64();
+    int presenting=automatic;
     for (;;) {
         Sleep(150);
+        if (presenting && gpu_enabled) {
+            const unsigned long long now=theordergpu_flip_count();
+            if (now!=shown) { shown=now; shown_at=GetTickCount64(); }
+            else if (shown>60 && GetTickCount64()-shown_at>12000) {
+                hang_report("automatic: the game stopped showing frames 12 seconds ago",2);
+                presenting=0;
+            }
+        }
         if (automatic && ++ticks%33==0) { /* every 5 s */
             char path[160], why[256];
             if (runtime_file_stalled(60000,path,sizeof(path))) {

@@ -330,6 +330,11 @@ extern "C" int theordergpu_handle_fault(void *ucontext, void *address) {
              : 0;
 }
 
+// Frames the game has shown so far (the loader's hang watch: a game that stops presenting).
+extern "C" unsigned long long theordergpu_flip_count(void) {
+  return PortStats::flips.load(std::memory_order_relaxed);
+}
+
 extern "C" unsigned theordergpu_symbol_count(void) {
   return unsigned(g_symbols.size());
 }

@@ -157,6 +157,8 @@ typedef struct TheOrderGameMenu {
 const TheOrderGameMenu *theordergpu_game_menu(void);
 /* Number of symbols registered by the vendored libraries (diagnostics). */
 unsigned theordergpu_symbol_count(void);
+/* Frames the game has shown so far (0 before the first). */
+unsigned long long theordergpu_flip_count(void);
 #ifdef __cplusplus
 }
 #endif
