@@ -710,6 +710,7 @@
 {"bnZxYgAFeA0#libkernel","sceKernelGetSanitizerNewReplaceExternal"},
 {"NWtTN10cJzE#libSceLibcInternalExt","sceLibcHeapGetTraceInfo"},
 {"aNz11fnnzi4#libkernel","sceKernelAvailableFlexibleMemorySize"},
+{"9bfdLIyuwCY#libkernel","sceKernelMtypeprotect"},
 {"WslcK1FQcGI#libkernel","sceKernelIsNeoMode"},
 {"8zLSfEfW5AU#libSceCoredump","sceCoredumpRegisterCoredumpHandler"},
 {"Wl2o5hOVZdw#libkernel","sceKernelPrintBacktraceWithModuleInfo"},

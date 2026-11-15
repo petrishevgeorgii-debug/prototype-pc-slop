@@ -694,6 +694,12 @@ static ABI int32_t batch_map2(BatchEntry *entries, int count, int *processed, in
 static ABI int32_t batch_map(BatchEntry *entries, int count, int *processed) {
     return batch_map2(entries,count,processed,MAP_FIXED_FLAG);
 }
+/* sceKernelMtypeprotect: a protection change with a memory type (the GPU's caching); the type
+ * means nothing here, the protection is applied as sceKernelMprotect's. */
+static ABI int32_t kernel_mtypeprotect(const void *address, uint64_t size, int mtype, int prot) {
+    (void)mtype;
+    return kernel_mprotect(address, size, prot);
+}
 /* sceKernelAvailableFlexibleMemorySize: what is left of the flexible span. */
 static ABI int32_t available_flexible(uint64_t *size) {
     if (!size) return INVALID;
@@ -704,7 +710,7 @@ static ABI int32_t available_flexible(uint64_t *size) {
 }
 static const RuntimeExport exports[]={
     {"mmap",posix_mmap}, {"msync",posix_msync},
-    {"sceKernelAvailableFlexibleMemorySize",available_flexible},
+    {"sceKernelAvailableFlexibleMemorySize",available_flexible}, {"sceKernelMtypeprotect",kernel_mtypeprotect},
     {"sceKernelGetDirectMemorySize",direct_size}, {"sceKernelAllocateDirectMemory",direct_allocate},
     {"sceKernelMapDirectMemory",direct_map}, {"sceKernelMapNamedDirectMemory",direct_map_named},
     {"sceKernelReleaseDirectMemory",direct_release}, {"sceKernelMunmap",direct_unmap}, {"munmap",direct_unmap},

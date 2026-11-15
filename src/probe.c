@@ -36,6 +36,25 @@ static char (*names)[128];
 static uint64_t import_count;
 static unsigned char *image;
 static uint64_t g_image_size; /* the game's mapped image (crash reports cover all of it) */
+/* `int 0x41` in the game's code: the PS4's trap for its debugger (Red Dead Redemption 2's checks
+ * end in one), which a retail console without one steps over. Windows and Linux report it as an
+ * access fault: the port steps over it too, saying so once per site. */
+static int skip_debug_trap(uintptr_t *rip) {
+    const unsigned char *at = (const unsigned char *)*rip;
+    if (!image || *rip < (uintptr_t)image || *rip + 2 > (uintptr_t)image + g_image_size || at[0] != 0xcd || at[1] != 0x41) return 0;
+    static uintptr_t seen[64];
+    static int seen_count;
+    uintptr_t offset = *rip - (uintptr_t)image;
+    int known = 0;
+    for (int i = 0; i < seen_count; ++i) known |= seen[i] == offset;
+    if (!known && seen_count < 64) {
+        seen[seen_count++] = offset;
+        printf("Debug trap (int 0x41) stepped over at guest offset 0x%" PRIxPTR "\n", offset);
+        fflush(stdout);
+    }
+    *rip += 2;
+    return 1;
+}
 static size_t page_size;
 typedef struct { uint64_t base, size, init, tls_address, tls_memsz, tls_filesz, tls_module; } LinkedModule;
 static LinkedModule modules[16];
@@ -293,6 +312,10 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
             info->ContextRecord->Rip=(DWORD64)rip;
             return EXCEPTION_CONTINUE_EXECUTION;
         }
+    }
+    if (code==EXCEPTION_ACCESS_VIOLATION) {
+        uintptr_t rip=(uintptr_t)info->ContextRecord->Rip;
+        if (skip_debug_trap(&rip)) { info->ContextRecord->Rip=(DWORD64)rip; return EXCEPTION_CONTINUE_EXECUTION; }
     }
     if (code==EXCEPTION_ACCESS_VIOLATION && record->NumberParameters>=2) {
         /* GPU page tracking (write-protected guest pages) is resolved first. */
@@ -584,6 +607,11 @@ static DWORD WINAPI win_hang_key_thread(LPVOID param) {
 static const int isa_gregs[16]={REG_RAX,REG_RCX,REG_RDX,REG_RBX,REG_RSP,REG_RBP,REG_RSI,REG_RDI,
                                 REG_R8,REG_R9,REG_R10,REG_R11,REG_R12,REG_R13,REG_R14,REG_R15};
 static void fault(int sig, siginfo_t *info, void *context) {
+    if (sig == SIGSEGV || sig == SIGBUS) {
+        greg_t *g = ((ucontext_t *)context)->uc_mcontext.gregs;
+        uintptr_t rip = (uintptr_t)g[REG_RIP];
+        if (skip_debug_trap(&rip)) { g[REG_RIP] = (greg_t)rip; return; }
+    }
     if (sig == SIGTRAP && isa_table) {
         /* An int3 ISA site (RIP is past the CC byte); any other trap ends in the report below. */
         greg_t *g = ((ucontext_t *)context)->uc_mcontext.gregs;
