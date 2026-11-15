@@ -35,6 +35,7 @@ typedef struct { uint64_t target, kind, value, addend; } Reloc;
 static char (*names)[128];
 static uint64_t import_count;
 static unsigned char *image;
+static uint64_t g_image_size; /* the game's mapped image (crash reports cover all of it) */
 static size_t page_size;
 typedef struct { uint64_t base, size, init, tls_address, tls_memsz, tls_filesz, tls_module; } LinkedModule;
 static LinkedModule modules[16];
@@ -304,7 +305,7 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
          * and system libraries may handle their own exceptions. */
         uintptr_t rip=(uintptr_t)info->ContextRecord->Rip;
         HMODULE self=GetModuleHandleA(NULL), module=NULL;
-        int in_image=(image && rip>=(uintptr_t)image && rip<(uintptr_t)image+0x3000000);
+        int in_image=(image && rip>=(uintptr_t)image && rip<(uintptr_t)image+(g_image_size ? g_image_size : 0x3000000));
         int in_self=(GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCSTR)rip,&module) && module==self);
         int ours=in_image || in_self;
         if (ours) return fatal_exception(info);
@@ -1371,6 +1372,7 @@ int main(int argc, char **argv) {
     char magic[8];
     if (fread(magic, 1, 8, f) != 8 || (memcmp(magic, "G3PROBE1", 8) && memcmp(magic, "G3PROBE2", 8) && memcmp(magic,"G3PROBE3",8) && memcmp(magic,"G3PROBE4",8) && memcmp(magic,"G3PROBE5",8))) fail("bad boot file signature");
     uint64_t size = read64(f), entry = read64(f), ns = read64(f), nr = read64(f);
+    g_image_size = size;
     import_count = read64(f);
     uint64_t capabilities = memcmp(magic, "G3PROBE1", 8) ? read64(f) : 0;
     if (capabilities & ~UINT64_C(1)) fail("unknown runtime capabilities");

@@ -195,6 +195,30 @@ static const char *canonical_name(const char *name, char out[128]) {
  * kept for when guest threads call their destructors. */
 static void *volatile thread_dtors;
 static ABI void guest_set_thread_dtors(void *dtors) { thread_dtors = dtors; }
+/* _sceKernelSetThreadAtexitCount / _sceKernelSetThreadAtexitReport: libc's per-thread atexit
+ * bookkeeping hooks (newer SDKs); kept, nothing calls them yet. */
+static void *volatile thread_atexit_count, *volatile thread_atexit_report;
+static ABI void guest_set_thread_atexit_count(void *f) { thread_atexit_count = f; }
+static ABI void guest_set_thread_atexit_report(void *f) { thread_atexit_report = f; }
+/* sceKernelGetSanitizer{Malloc,New}ReplaceExternal: no address sanitizer here. */
+static ABI uintptr_t guest_no_sanitizer(void) { return 0; }
+/* sceLibcHeapGetTraceInfo (libSceLibcInternalExt): newer SDKs' malloc asks where the heap's
+ * trace tables are; it reads and writes through these pointers, so they must be real. */
+typedef struct {
+    uint64_t size;
+    uint32_t flag;
+    uint32_t get_segment_info;
+    uint64_t *mspace_atomic_id_mask;
+    uint64_t *mstate_table;
+} HeapTraceInfo;
+static uint64_t heap_mspace_mask, heap_mstate_table[64];
+static ABI int guest_heap_trace_info(HeapTraceInfo *info) {
+    if (!info) return 0;
+    info->get_segment_info = 0;
+    info->mspace_atomic_id_mask = &heap_mspace_mask;
+    info->mstate_table = heap_mstate_table;
+    return 0;
+}
 uintptr_t runtime_resolve(const char *name, int is_data) {
     if (!(capabilities & 1)) return 0;
     char canonical[128];
@@ -227,6 +251,10 @@ uintptr_t runtime_resolve(const char *name, int is_data) {
     if (!strcmp(name, "959qrazPIrg#libkernel")) return (uintptr_t)guest_procparam;
     if (!strcmp(name, "p5EcQeEeJAE#libkernel")) return (uintptr_t)guest_set_heap_api;
     if (!strcmp(name, "rNhWz+lvOMU#libkernel")) return (uintptr_t)guest_set_thread_dtors;
+    if (!strcmp(name, "pB-yGZ2nQ9o#libkernel")) return (uintptr_t)guest_set_thread_atexit_count;
+    if (!strcmp(name, "WhCc1w3EhSI#libkernel")) return (uintptr_t)guest_set_thread_atexit_report;
+    if (!strcmp(name, "py6L8jiVAN8#libkernel") || !strcmp(name, "bnZxYgAFeA0#libkernel")) return (uintptr_t)guest_no_sanitizer;
+    if (!strcmp(name, "NWtTN10cJzE#libSceLibcInternalExt")) return (uintptr_t)guest_heap_trace_info;
     uintptr_t proto = runtime_proto_resolve(name);
     if (proto) return proto;
     uintptr_t mutex = runtime_mutex_resolve(name);
