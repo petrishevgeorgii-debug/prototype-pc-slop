@@ -191,6 +191,10 @@ static const char *canonical_name(const char *name, char out[128]) {
     snprintf(out,128,"%.*s#libkernel",(int)(posix-name),name);
     return out;
 }
+/* _sceKernelSetThreadDtors (newer SDKs' libc at start): the function run at a thread's end;
+ * kept for when guest threads call their destructors. */
+static void *volatile thread_dtors;
+static ABI void guest_set_thread_dtors(void *dtors) { thread_dtors = dtors; }
 uintptr_t runtime_resolve(const char *name, int is_data) {
     if (!(capabilities & 1)) return 0;
     char canonical[128];
@@ -222,6 +226,7 @@ uintptr_t runtime_resolve(const char *name, int is_data) {
     if (!strcmp(name, "vNe1w4diLCs#libkernel")) return (uintptr_t)guest_tls_get_addr;
     if (!strcmp(name, "959qrazPIrg#libkernel")) return (uintptr_t)guest_procparam;
     if (!strcmp(name, "p5EcQeEeJAE#libkernel")) return (uintptr_t)guest_set_heap_api;
+    if (!strcmp(name, "rNhWz+lvOMU#libkernel")) return (uintptr_t)guest_set_thread_dtors;
     uintptr_t proto = runtime_proto_resolve(name);
     if (proto) return proto;
     uintptr_t mutex = runtime_mutex_resolve(name);

@@ -96,6 +96,20 @@ static ABI __attribute__((noreturn)) void unresolved(uint32_t id, uintptr_t argu
     fflush(NULL);
     _exit(20); /* no destructors: GPU, audio and guest threads are still running */
 }
+/* THEORDER_STUB_IMPORTS=1 (bringing up another game): an import the runtime lacks returns 0
+ * instead of stopping the game, and says so once, so one start shows how far the game gets and
+ * every missing function on the way. */
+static unsigned char *g_stub_seen;
+static ABI uintptr_t stubbed(uint32_t id, uintptr_t argument) {
+    if (id >= import_count) fail("bad import trap index");
+    if (g_stub_seen && !g_stub_seen[id]) {
+        g_stub_seen[id] = 1;
+        printf("STUB: %s (%s) returns 0; caller +0x%" PRIxPTR ", first argument 0x%" PRIxPTR "\n", names[id],
+               runtime_import_name(names[id]), (uintptr_t)__builtin_return_address(0) - (uintptr_t)image, argument);
+        fflush(stdout);
+    }
+    return 0;
+}
 #ifndef _WIN32
 /* enter_on_stack(entry, arg0, arg1, stack_top): call entry(arg0,arg1) on a new stack. */
 void enter_on_stack(void *entry, void *arg0, void *arg1, void *top);
@@ -1484,11 +1498,17 @@ int main(int argc, char **argv) {
     unsigned char *traps = allocate(round_page((import_count + 1) * 32));
     unsigned char *data_traps = allocate((import_count + 1) * page_size);
     protect(data_traps, (import_count + 1) * page_size, 0);
+    const char *stub_env = getenv("THEORDER_STUB_IMPORTS");
+    if (stub_env && *stub_env && strcmp(stub_env, "0")) {
+        g_stub_seen = calloc(import_count ? import_count : 1, 1);
+        printf("Imports: missing ones return 0 (THEORDER_STUB_IMPORTS)\n");
+    }
     for (uint64_t i = 0; i < import_count; ++i) {
         unsigned char *t = traps + i * 32;
-        /* SysV: mov edi, index; movabs rax, handler; jmp rax. No fake return values. */
+        /* SysV: mov edi, index; movabs rax, handler; jmp rax. No fake return values (but with
+         * THEORDER_STUB_IMPORTS: 0). */
         uint32_t index = (uint32_t)i;
-        uintptr_t handler = (uintptr_t)unresolved;
+        uintptr_t handler = g_stub_seen ? (uintptr_t)stubbed : (uintptr_t)unresolved;
         t[0] = 0x48; t[1] = 0x89; t[2] = 0xfe; /* mov rsi,rdi: preserve arg0 */
         t[3] = 0xbf; memcpy(t + 4, &index, 4);
         t[8] = 0x48; t[9] = 0xb8; memcpy(t + 10, &handler, 8);

@@ -703,6 +703,7 @@
 {"VADc3MNQ3cM#libkernel","signal"},
 {"959qrazPIrg#libkernel","sceKernelGetProcParam"},
 {"p5EcQeEeJAE#libkernel","_sceKernelRtldSetApplicationHeapAPI"},
+{"rNhWz+lvOMU#libkernel","_sceKernelSetThreadDtors"},
 {"Wl2o5hOVZdw#libkernel","sceKernelPrintBacktraceWithModuleInfo"},
 {"mL8NDH86iQI#libkernel","sceKernelMapNamedFlexibleMemory"},
 {"3k6kx-zOOSQ#libkernel","sceKernelMlock"},
