@@ -53,4 +53,8 @@ void BeginChoice(const std::string& title, const std::vector<std::string>& items
                  std::vector<PortPng::Image> pictures, int focus);
 int PollChoice();
 
+/// Any thread: the trophy pop-up (top left, a few seconds; queued behind the one shown).
+/// `name` empty: "Trophy N"; `grade`: 0 unknown, 1 platinum, 2 gold, 3 silver, 4 bronze.
+void ShowTrophy(int id, const std::string& name, int grade, PortPng::Image picture);
+
 } // namespace PortOverlay

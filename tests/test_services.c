@@ -1,4 +1,4 @@
-/* System services contracts: dialogs (progress bars run until closed), PlayGo, trophies. */
+/* System services contracts: dialogs (progress bars run until closed), PlayGo. */
 #undef NDEBUG /* the checks are asserts; release builds define NDEBUG */
 #include "../src/runtime_services.c"
 #include <assert.h>
@@ -77,11 +77,6 @@ int main(void) {
     assert(playgo_progress(handle,&chunk,0,progress)==PLAYGO_BAD_SIZE);
     assert(playgo_todo(handle,&chunk,1)==0 && playgo_todo(handle,NULL,1)==PLAYGO_BAD_POINTER);
     assert(playgo_close(handle)==0 && playgo_close(handle)==PLAYGO_BAD_HANDLE && playgo_terminate()==0);
-
-    /* Trophies: nothing unlocked. */
-    uint32_t flags[4]={~0u,~0u,~0u,~0u}, count=7;
-    assert(trophy_unlock_state(1,1,flags,&count)==0 && !flags[0] && !flags[3] && count==0);
-    assert(trophy_unlock_state(1,1,NULL,&count)==TROPHY_INVALID && trophy_release(0)==TROPHY_INVALID);
 
     float ratio=0; assert(safe_area(&ratio)==0 && ratio==1.0f && safe_area(NULL)==SYSTEM_PARAMETER);
     puts("services test: ok");

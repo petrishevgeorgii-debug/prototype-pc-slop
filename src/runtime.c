@@ -255,6 +255,8 @@ uintptr_t runtime_resolve(const char *name, int is_data) {
     if (!strcmp(name, "WhCc1w3EhSI#libkernel")) return (uintptr_t)guest_set_thread_atexit_report;
     if (!strcmp(name, "py6L8jiVAN8#libkernel") || !strcmp(name, "bnZxYgAFeA0#libkernel")) return (uintptr_t)guest_no_sanitizer;
     if (!strcmp(name, "NWtTN10cJzE#libSceLibcInternalExt")) return (uintptr_t)guest_heap_trace_info;
+    uintptr_t trophy = runtime_trophy_resolve(name);
+    if (trophy) return trophy;
     uintptr_t proto = runtime_proto_resolve(name);
     if (proto) return proto;
     uintptr_t mutex = runtime_mutex_resolve(name);

@@ -49,7 +49,8 @@ struct Modal {
     float t0 = 0;
 } g_modal;
 
-const char *PAGES[] = {"home", "graphics", "display", "controls", "gamepad", "saves", "mods", "news", "folder"};
+const char *PAGES[] = {"home", "graphics", "display", "controls", "gamepad", "saves", "trophies", "mods", "news", "folder"};
+const int PAGE_COUNT = 10;
 
 void palettes() {
     P1 = {rgba(8, 8, 10), rgba(14, 13, 15, 0.72f), rgba(14, 13, 15), rgba(236, 228, 218, 0.10f), rgba(236, 228, 218, 0.18f),
@@ -238,6 +239,13 @@ void icon(int which, ImVec2 o, float size, ImU32 c) {
         line(7, 9, 14, 9); line(7, 12, 14, 12); line(7, 15, 11, 15);
         break;
     case 8: poly({{3, 6}, {10, 6}, {12, 8}, {21, 8}, {21, 19}, {3, 19}}, true); break;
+    case 9:  // a trophy cup
+        poly({{7, 4}, {17, 4}, {17, 10}, {15.5f, 12.6f}, {12, 14}, {8.5f, 12.6f}, {7, 10}}, true);
+        poly({{7, 6}, {4, 6}, {4, 8}, {7.4f, 11.2f}}, false);
+        poly({{17, 6}, {20, 6}, {20, 8}, {16.6f, 11.2f}}, false);
+        line(12, 14, 12, 17.5f);
+        poly({{8, 20.5f}, {16, 20.5f}, {15, 17.5f}, {9, 17.5f}}, true);
+        break;
     }
 }
 
@@ -381,25 +389,26 @@ void rail(float H) {
     DL->AddRectFilled(ImVec2(0, top), ImVec2(w, H), col(ImVec4(0, 0, 0, 0.42f)));
     vline(w - S, top, H, col(P.line));
     mark(ImVec2((w - 26 * S) / 2, top + 8 * S + (44 - 26) / 2 * S), 26 * S, col(P.accent_hi));
-    const char *labels[] = {"navHome", "navGraphics", "navDisplay", "navKeys", "navPad", "navSaves", "navMods", "navNews", "navFolder"};
-    float y = top + 8 * S + 44 * S + 10 * S, item = 62 * S;
+    const char *labels[] = {"navHome", "navGraphics", "navDisplay", "navKeys", "navPad", "navSaves", "navTrophies", "navMods", "navNews", "navFolder"};
+    float y = top + 8 * S + 44 * S + 10 * S, item = 58 * S;
     static float bar_y = -1;
     float target_bar = -1;
-    for (int i = 0; i < 9; ++i) {
-        float iy = i == 8 ? H - 12 * S - item : y + i * item;
+    for (int i = 0; i < PAGE_COUNT; ++i) {
+        float iy = i == PAGE_COUNT - 1 ? H - 12 * S - item : y + i * item;
         ImRect r(ImVec2(0, iy), ImVec2(w, iy + item));
         Hit h = hit(std::string("nav-") + PAGES[i], r);
         if (h.pressed) go(PAGES[i]);
         bool on = g_page == PAGES[i];
         float hv = approach((std::string("nav-h-") + PAGES[i]).c_str(), on || h.hovered ? 1.f : 0.f, 12);
         ImU32 c = col(mix(P.dim, P.text, hv));
-        icon(i, ImVec2((w - 19 * S) / 2, iy + 10 * S), 19 * S, c);
+        static const int ICONS[] = {0, 1, 2, 3, 4, 5, 9, 6, 7, 8};
+        icon(ICONS[i], ImVec2((w - 19 * S) / 2, iy + 10 * S), 19 * S, c);
         std::string label = t(labels[i]);
         float lw = text_width(BODY_M, 10, label, 0.02f);
         text(BODY_M, 10, (w - lw) / 2, iy + 10 * S + 19 * S + 5 * S, c, label, 0.02f);
-        char k[2] = {(char)('1' + i), 0};
+        char k[2] = {(char)(i == PAGE_COUNT - 1 ? '0' : '1' + i), 0};
         text(MONO, 8.5f, w - 15 * S, iy + 6 * S, col(P.dim, 0.5f + 0.5f * hv), k);
-        if (i == 7 && ST["update"]["newer"].truthy())
+        if (i == 8 && ST["update"]["newer"].truthy())
             DL->AddCircleFilled(ImVec2(w / 2 + 12 * S, iy + 10 * S), 2.5f * S, col(P.accent_hi));
         if (on) target_bar = iy;
     }
@@ -691,6 +700,7 @@ void page_area(float x, float y, float W, float H) {
     if (g_page == "home") content = page_home(px, py, pw);
     else if (g_page == "controls") content = page_controls(px, py, pw);
     else if (g_page == "saves") content = page_saves(px, py, pw);
+    else if (g_page == "trophies") content = page_trophies(px, py, pw);
     else if (g_page == "mods") content = page_mods(px, py, pw);
     else if (g_page == "news") content = page_news(px, py, pw);
     else if (g_page == "folder") content = page_folder(px, py, pw);
@@ -736,6 +746,7 @@ void on_key(const SDL_KeyboardEvent &e) {
     }
     if (e.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) return;
     if (e.scancode >= SDL_SCANCODE_1 && e.scancode <= SDL_SCANCODE_9) go(PAGES[e.scancode - SDL_SCANCODE_1]);
+    else if (e.scancode == SDL_SCANCODE_0) go(PAGES[PAGE_COUNT - 1]);
     else if (e.scancode == SDL_SCANCODE_RETURN || e.scancode == SDL_SCANCODE_KP_ENTER) play();
     else if (e.scancode == SDL_SCANCODE_ESCAPE && g_boot_shown) g_boot_shown = false;
 }

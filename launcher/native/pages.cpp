@@ -415,12 +415,14 @@ void hero(float x, float y, float size, const std::string &first, const std::str
     } else draw(0, 0, col(P.text), col(P.accent_hi));
 }
 
-std::string folder_pick;
+// A folder dialog's answer (any thread): the folder and what it is for (set_folder, shadps4).
+std::string folder_pick, folder_action;
 std::mutex folder_lock;
-void SDLCALL folder_chosen(void *, const char *const *files, int) {
+void SDLCALL folder_chosen(void *action, const char *const *files, int) {
     if (files && files[0]) {
         std::lock_guard<std::mutex> g(folder_lock);
         folder_pick = files[0];
+        folder_action = static_cast<const char *>(action);
     }
 }
 }  // namespace
@@ -444,15 +446,17 @@ void wall_tick() {
             set_feed(g_mons[i], i);
         }
     }
-    std::string pick;
+    std::string pick, action;
     {
         std::lock_guard<std::mutex> g(folder_lock);
         pick.swap(folder_pick);
+        action.swap(folder_action);
     }
     if (!pick.empty()) {
         Json j = Json::object();
         j.set("path", pick);
-        act("set_folder", j, [](const Json &) { wall_reset(); });
+        if (action == "shadps4") act("shadps4", j);
+        else act("set_folder", j, [](const Json &) { wall_reset(); });
     }
 }
 
@@ -868,6 +872,121 @@ float page_saves(float x, float y, float w) {
     return cy - y;
 }
 
+// ================================================================ trophies
+namespace {
+ImVec4 grade_color(const std::string &g) {
+    if (g == "P") return rgba(196, 214, 236);
+    if (g == "G") return rgba(232, 186, 72);
+    if (g == "S") return rgba(200, 204, 212);
+    if (g == "B") return rgba(205, 127, 70);
+    return rgba(120, 118, 124);
+}
+// The grade's cup: a small trophy outline filled with its colour.
+void cup(float x, float y, float s, ImU32 c) {
+    DL->AddRectFilled(ImVec2(x + 2 * s, y), ImVec2(x + 8 * s, y + 5 * s), c, 2.5f * s, ImDrawFlags_RoundCornersBottom);
+    DL->AddRectFilled(ImVec2(x + 4.4f * s, y + 5 * s), ImVec2(x + 5.6f * s, y + 7.5f * s), c);
+    DL->AddRectFilled(ImVec2(x + 2.5f * s, y + 7.5f * s), ImVec2(x + 7.5f * s, y + 9 * s), c);
+    DL->AddCircle(ImVec2(x + 2 * s, y + 2.4f * s), 1.5f * s, c, 8, 0.9f * s);
+    DL->AddCircle(ImVec2(x + 8 * s, y + 2.4f * s), 1.5f * s, c, 8, 0.9f * s);
+}
+}  // namespace
+
+float page_trophies(float x, float y, float w) {
+    float cy = y + title_block(x, y, w, t("navTrophies"), t("trophiesLede"));
+    const Json &set = ST["trophies"][ST["game"].str()];
+    if (set.is_null() || !set["total"].integer()) {
+        cy += para(BODY, BODY_M, 14, x, cy + 10 * S, ImMin(w, 560 * S), col(P.muted), col(P.text), t("noTrophies")) + 40 * S;
+        return cy - y;
+    }
+    const std::string dir = ST["artDir"].str() + "/";
+    // The set: its picture, progress and the count of each grade.
+    float ph = 120 * S, pw = ph * 320 / 176;
+    ImRect pic(ImVec2(x, cy), ImVec2(x + pw, cy + ph));
+    DL->AddRectFilled(pic.Min, pic.Max, col(P.panel_solid));
+    if (!set["icon"].str().empty()) draw_picture(picture(dir + set["icon"].str() + ".bmp"), pic, 0, 1, 1);
+    DL->AddRect(pic.Min, pic.Max, col(P.line), 0, S);
+    float tx = pic.Max.x + 24 * S, tw = x + w - tx;
+    int total = set["total"].integer(), got = set["unlocked"].integer(), pct = total ? got * 100 / total : 0;
+    std::string title = set["title"].str().empty() ? game_name() : set["title"].str();
+    text(DISPLAY_M, 22, tx, cy + 2 * S, col(P.text), upper(title), 0.05f, tw);
+    std::string big = std::to_string(pct) + "%";
+    float bw = text(DISPLAY_M, 30, tx, cy + 34 * S, col(P.text), big);
+    text(MONO, 11, tx + bw + 12 * S, cy + 48 * S, col(P.muted), t("trophyProgress", {{"n", std::to_string(got)}, {"total", std::to_string(total)}}));
+    float barw = ImMin(tw, 420 * S), bary = cy + 78 * S;
+    DL->AddRectFilled(ImVec2(tx, bary), ImVec2(tx + barw, bary + 4 * S), col(P.line_strong));
+    float fill = approach("trophy-bar", (float)pct / 100.f, 6);
+    DL->AddRectFilled(ImVec2(tx, bary), ImVec2(tx + barw * fill, bary + 4 * S), col(P.accent_hi));
+    float gx = tx, gy = cy + 94 * S;
+    for (const char *g : {"P", "G", "S", "B"}) {
+        const Json &c = set["grades"][g];
+        if (!c.size() || !c[0].integer()) continue;
+        cup(gx, gy + 2 * S, 1.25f * S, col(grade_color(g)));
+        gx += 18 * S;
+        std::string label = std::to_string(c[1].integer()) + "/" + std::to_string(c[0].integer());
+        gx += text(MONO, 11.5f, gx, gy, col(P.text), label) + 18 * S;
+    }
+    cy += ph + 22 * S;
+    if (!set["named"].truthy()) {
+        cy += note(x, cy - 16 * S, ImMin(w, 760 * S), t("trophyNamesNote"));
+        cy += 12 * S;
+        if (button("tr-shadps4", x, cy, t("shadps4Folder")))
+            SDL_ShowOpenFolderDialog(folder_chosen, (void *)"shadps4", app_window(), nullptr, false);
+        cy += 32 * S + 24 * S;
+    }
+    // The trophies: a card each, the unlocked in colour with their date.
+    const Json &list = set["trophies"];
+    int cols = ImMax(1, (int)((w + 12 * S) / (340 * S + 12 * S)));
+    float cardw = (w - 12 * S * (cols - 1)) / cols, cardh = 88 * S, icon = cardh - 20 * S;
+    for (size_t n = 0; n < list.size(); ++n) {
+        const Json &tr = list[n];
+        float cx = x + (n % cols) * (cardw + 12 * S), ry = cy + (n / cols) * (cardh + 12 * S);
+        ImRect r(ImVec2(cx, ry), ImVec2(cx + cardw, ry + cardh));
+        std::string id = "trophy-" + std::to_string(tr["id"].integer());
+        Hit h = hit(id, r);
+        float hv = approach((id + "h").c_str(), h.hovered ? 1.f : 0.f, 10);
+        bool unlocked = tr["time"].num() > 0, named = !tr["name"].str().empty(), secret = !unlocked && tr["hidden"].truthy();
+        DL->AddRectFilled(r.Min, r.Max, col(P.panel_solid));
+        ImRect ib(ImVec2(cx + 10 * S, ry + 10 * S), ImVec2(cx + 10 * S + icon, ry + 10 * S + icon));
+        if (!tr["icon"].str().empty() && !secret)
+            draw_picture(picture(dir + tr["icon"].str() + ".bmp"), ib, unlocked ? 0 : 1, unlocked ? 1 : 0.45f + 0.25f * hv, 1);
+        else DL->AddRectFilled(ib.Min, ib.Max, col(rgba(28, 27, 31)));
+        if (secret) {
+            float qw = text_width(DISPLAY_M, 26, "?");
+            text(DISPLAY_M, 26, ib.GetCenter().x - qw / 2, ib.GetCenter().y - 16 * S, col(P.dim), "?");
+        }
+        float ix = ib.Max.x + 14 * S, iw = r.Max.x - ix - 12 * S, iy = ry + 12 * S;
+        std::string name = secret ? t("trophyHidden") : named ? tr["name"].str() : t("trophyN", {{"n", std::to_string(tr["id"].integer())}});
+        text(BODY_M, 14, ix, iy, col(unlocked ? P.text : P.muted), name, 0, iw);
+        iy += 14 * 1.2f * S + 4 * S;
+        if (named && !secret) text(BODY, 12, ix, iy, col(P.muted), tr["detail"].str(), 0, iw);
+        iy = r.Max.y - 12 * S - 12 * S;
+        std::string grade = tr["grade"].str();
+        float fx = ix;
+        if (!grade.empty()) {
+            cup(fx, iy + 1 * S, 1.05f * S, col(grade_color(grade), unlocked ? 1.f : 0.55f));
+            fx += 16 * S;
+        }
+        std::string when = unlocked ? fmt_date((long long)tr["time"].num()) : t("trophyLocked");
+        text(MONO, 10.5f, fx, iy, col(unlocked ? P.muted : P.dim), when, 0, r.Max.x - fx - 12 * S);
+        if (unlocked) DL->AddRectFilled(ImVec2(r.Min.x, r.Min.y), ImVec2(r.Min.x + 2 * S, r.Max.y), col(grade_color(grade.empty() ? "B" : grade)));
+        DL->AddRect(r.Min, r.Max, col(mix(P.line, P.line_strong, hv)), 0, S);
+        // The whole description on hover, where the card cuts it.
+        if (h.hovered && named && !secret && text_width(BODY, 12, tr["detail"].str()) > iw) {
+            float tipw = ImMin(420 * S, w), tiph = para(BODY, BODY_M, 12, 0, 0, tipw - 24 * S, 0, 0, tr["detail"].str(), 1.45f, false) + 20 * S;
+            float tipx = ImMin(cx, x + w - tipw), tipy = r.Max.y + 6 * S;
+            if (tipy + tiph > ImGui::GetIO().DisplaySize.y - 96 * S) tipy = r.Min.y - 6 * S - tiph;
+            ImDrawList *keep = DL;
+            DL = ImGui::GetForegroundDrawList();
+            DL->AddRectFilled(ImVec2(tipx, tipy), ImVec2(tipx + tipw, tipy + tiph), col(rgba(12, 12, 14, 0.97f)));
+            DL->AddRect(ImVec2(tipx, tipy), ImVec2(tipx + tipw, tipy + tiph), col(P.line_strong), 0, S);
+            para(BODY, BODY_M, 12, tipx + 12 * S, tipy + 10 * S, tipw - 24 * S, col(P.text), col(P.text), tr["detail"].str(), 1.45f);
+            DL = keep;
+        }
+    }
+    if (list.size()) cy += ((list.size() + cols - 1) / cols) * (cardh + 12 * S) - 12 * S;
+    return cy + 30 * S - y;
+}
+
 // ================================================================ mods
 float page_mods(float x, float y, float w) {
     float cw = (w - GAP * S) / 2, cy = y + title_block(x, y, w, t("navMods"), t("modsLede"));
@@ -995,7 +1114,7 @@ float page_folder(float x, float y, float w) {
     if (button("fd-change", box.Max.x + 8 * S, cy + 1 * S, t("change"))) {
         static std::string start;
         start = ST["gameDir"].str();
-        SDL_ShowOpenFolderDialog(folder_chosen, nullptr, app_window(), start.empty() ? nullptr : start.c_str(), false);
+        SDL_ShowOpenFolderDialog(folder_chosen, (void *)"set_folder", app_window(), start.empty() ? nullptr : start.c_str(), false);
     }
     cy += 34 * S + 16 * S;
     hline(x, x + pw, cy, col(P.line));

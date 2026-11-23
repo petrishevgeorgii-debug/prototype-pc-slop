@@ -38,10 +38,11 @@
     <button class="nav" data-page="controls"><span class="k">4</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h18v10H3z"/><path d="M6 10h1M9 10h1M12 10h1M15 10h1M7 14h10"/></svg><span data-t="navKeys"></span></button>
     <button class="nav" data-page="gamepad"><span class="k">5</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 8h10a4 4 0 0 1 4 4l-.6 4.2a2.4 2.4 0 0 1-4.2 1.2L14.5 15h-5l-1.7 2.4a2.4 2.4 0 0 1-4.2-1.2L3 12a4 4 0 0 1 4-4z"/><path d="M7.5 11v3M6 12.5h3"/></svg><span data-t="navPad"></span></button>
     <button class="nav" data-page="saves"><span class="k">6</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg><span data-t="navSaves"></span></button>
-    <button class="nav" data-page="mods"><span class="k">7</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span data-t="navMods"></span></button>
-    <button class="nav" data-page="news"><span class="k">8</span><span class="badge" id="news-badge" hidden></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12h7M7 15h4"/></svg><span data-t="navNews"></span></button>
+    <button class="nav" data-page="trophies"><span class="k">7</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 4h10v6l-1.5 2.6L12 14l-3.5-1.4L7 10zM7 6H4v2l3.4 3.2M17 6h3v2l-3.4 3.2M12 14v3.5M8 20.5h8l-1-3H9z"/></svg><span data-t="navTrophies"></span></button>
+    <button class="nav" data-page="mods"><span class="k">8</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span data-t="navMods"></span></button>
+    <button class="nav" data-page="news"><span class="k">9</span><span class="badge" id="news-badge" hidden></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12h7M7 15h4"/></svg><span data-t="navNews"></span></button>
     <div class="grow"></div>
-    <button class="nav" data-page="folder"><span class="k">9</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h7l2 2h9v11H3z"/></svg><span data-t="navFolder"></span></button>
+    <button class="nav" data-page="folder"><span class="k">0</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h7l2 2h9v11H3z"/></svg><span data-t="navFolder"></span></button>
   </nav>
 
   <main class="main" id="main">
@@ -120,6 +121,12 @@
       </div>
       <div class="save-grid" id="sv-grid"></div>
       <div class="backups group"><h3 data-t="backups"></h3><div id="sv-backups"></div></div>
+    </section>
+
+    <section class="page" id="page-trophies">
+      <h2 class="title" data-t="navTrophies"></h2>
+      <p class="lede" data-t="trophiesLede"></p>
+      <div id="tr-body"></div>
     </section>
 
     <section class="page" id="page-mods">

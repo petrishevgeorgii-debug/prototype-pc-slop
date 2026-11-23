@@ -1,5 +1,5 @@
 /* PROTOTYPE BIOHAZARD BUNDLE (CUSA06545): the PS4 APIs this game uses that The Order: 1886
- * never did - fibers, POSIX semaphores, PlayGo language/to-do lists, trophy icons,
+ * never did - fibers, POSIX semaphores, PlayGo language/to-do lists,
  * local-time conversion, module listing and LoadExec (Prototype 1 starting Prototype 2). */
 #define _GNU_SOURCE
 #include "runtime.h"
@@ -343,13 +343,6 @@ static ABI int32_t playgo_get_todo_list(uint32_t handle,void *list,uint32_t coun
     return 0;
 }
 
-/* -------------------------------------------------------------- trophies --- */
-/* No icon files: the game shows its trophy list without pictures. */
-static ABI int32_t trophy_icon(int32_t context,int32_t handle,void *buffer,uint64_t *size) {
-    (void)context; (void)handle; (void)buffer; if (size) *size=0;
-    return (int32_t)0x80551608;
-}
-
 /* ------------------------------------------------------------- local time --- */
 static int64_t local_offset(int64_t utc,int *dst) {
     time_t t=(time_t)utc; struct tm lt, gt;
@@ -424,7 +417,6 @@ static const RuntimeExport exports[]={
     {"sem_wait",posix_sem_wait}, {"sem_trywait",posix_sem_trywait}, {"sem_timedwait",posix_sem_timedwait},
     {"sem_getvalue",posix_sem_getvalue},
     {"scePlayGoSetLanguageMask",playgo_set_language_mask}, {"scePlayGoGetToDoList",playgo_get_todo_list},
-    {"sceNpTrophyGetGameIcon",trophy_icon}, {"sceNpTrophyGetTrophyIcon",trophy_icon},
     {"sceKernelConvertUtcToLocaltime",utc_to_local}, {"sceKernelConvertLocaltimeToUtc",local_to_utc},
     {"sceKernelGetModuleList",module_list}, {"sceKernelGetModuleInfo",module_info},
     {"sceKernelGetModuleInfoForUnwind",module_info_for_unwind},

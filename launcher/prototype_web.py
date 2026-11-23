@@ -147,12 +147,32 @@ class Backend:
         if not game or not Path(game).is_dir():
             self.art = {'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': []}
             return
+        self.load_trophies(game)
         try:
             import launcher_art
             self.art = launcher_art.generate(game, self.art_dir, log=print)
         except Exception as error:  # the page shows no pictures
             print(f'launcher: art: {error}')
             self.art = {'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': []}
+
+    def load_trophies(self, game):
+        """The trophy sets' pictures and, when shadPS4 has them, names (scripts/trophies.py)."""
+        try:
+            import trophies
+            trophies.generate(game, self.art_dir, self.L.PORT_DIR / 'user', self.values.get('shadps4_dir'), log=print)
+        except Exception as error:  # the page shows the trophies without pictures
+            print(f'launcher: trophies: {error}')
+
+    def trophies(self):
+        game = self.values.get('game_dir')
+        if not game or not Path(game).is_dir():
+            return {}
+        try:
+            import trophies
+            return trophies.summary(game, self.art_dir, self.L.PORT_DIR / 'user')
+        except Exception as error:
+            print(f'launcher: trophies: {error}')
+            return {}
 
     def watch_pad(self):
         """The connected gamepad (theorder-probe --gamepad), every 20 s."""
@@ -358,7 +378,7 @@ class Backend:
             'controls': self.controls(), 'pad': self.pad, 'update': self.update,
             'cache': {'mb': round(size / 1e6), 'files': files}, 'prepared': {g: self.prepared(g) for g in ('p1', 'p2')},
             'playTime': v.get('play_time', {}), 'launch': self.launch_state(), 'notice': notice,
-            'releases': RELEASES_PAGE, 'artDir': str(self.art_dir),
+            'releases': RELEASES_PAGE, 'artDir': str(self.art_dir), 'trophies': self.trophies(),
         }
 
     # ---- actions (from the page)
@@ -548,6 +568,39 @@ class Backend:
         self.refresh()
         self.art = None
         threading.Thread(target=self.load_art, daemon=True).start()
+        return self.state()
+
+    def do_shadps4(self, path=None):
+        """shadPS4's folder (its trophy copies or key give the trophy names): the native window's
+        dialog passes it, the web page asks here."""
+        if path is None:
+            result = {}
+
+            def ask():
+                try:
+                    import tkinter as tk
+                    from tkinter import filedialog
+                    root = tk.Tk()
+                    root.withdraw()
+                    root.attributes('-topmost', True)
+                    result['path'] = filedialog.askdirectory(parent=root, title='shadPS4')
+                    root.destroy()
+                except Exception as error:
+                    result['error'] = str(error)
+            thread = threading.Thread(target=ask)
+            thread.start()
+            thread.join()
+            path = result.get('path')
+        if not path or not Path(path).is_dir():
+            return self.state()
+        before = sum(1 for s in self.trophies().values() if s.get('named'))
+        self.values['shadps4_dir'] = str(Path(path))
+        self.save()
+        game = self.values.get('game_dir')
+        if game and Path(game).is_dir():
+            self.load_trophies(game)
+        after = sum(1 for s in self.trophies().values() if s.get('named'))
+        self.notice = {'kind': '', 'key': 'trophyNames'} if after > before else {'kind': 'bad', 'key': 'trophyNoNames'}
         return self.state()
 
     def do_prepare(self):

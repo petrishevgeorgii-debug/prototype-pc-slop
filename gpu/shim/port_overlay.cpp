@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <vector>
 
@@ -109,6 +110,20 @@ std::atomic<int> choice_result{-1}; // -1 open, -2 cancelled, else the chosen in
 std::vector<PortPng::Image> choice_pictures;
 std::vector<ImTextureData*> choice_textures, choice_retired;
 std::atomic<bool> choice_retiring{false};
+// Trophy pop-ups (ShowTrophy, any thread): queued under toast_mutex; the present thread shows one
+// at a time (toast, its picture a texture retired like the save pictures').
+struct Toast {
+    int id = 0, grade = 0;
+    std::string name;
+    PortPng::Image picture;
+};
+std::mutex toast_mutex;
+std::deque<Toast> toast_queue;
+std::atomic<bool> toast_waiting{false}, toast_showing{false};
+Toast toast;
+ImTextureData* toast_texture = nullptr;
+std::chrono::steady_clock::time_point toast_start{};
+constexpr float kToastIn = 0.35f, kToastHold = 5.5f, kToastOut = 0.45f;
 float base_scale = 1.0f;
 ImFont* menu_font = nullptr; // Tektur (the PROTOTYPE menu)
 // The Lua console (the key under Esc): open, its input line, the history position (-1: none),
@@ -1514,6 +1529,105 @@ void FpsCounter() {
     ImGui::End();
 }
 
+// imgui_mutex held, before UpdateChoiceTextures: the shown pop-up ends after its time, the next
+// queued one starts.
+void UpdateToast() {
+    const auto now = std::chrono::steady_clock::now();
+    if (toast_showing) {
+        if (std::chrono::duration<float>(now - toast_start).count() < kToastIn + kToastHold + kToastOut) {
+            return;
+        }
+        if (toast_texture) {
+            toast_texture->WantDestroyNextFrame = true;
+            choice_retired.push_back(toast_texture);
+            toast_texture = nullptr;
+            choice_retiring = true;
+        }
+        toast_showing = false;
+    }
+    std::scoped_lock lock{toast_mutex};
+    if (toast_queue.empty()) {
+        toast_waiting = false;
+        return;
+    }
+    toast = std::move(toast_queue.front());
+    toast_queue.pop_front();
+    toast_waiting = !toast_queue.empty();
+    if (!toast.picture.rgba.empty()) {
+        toast_texture = IM_NEW(ImTextureData)();
+        toast_texture->Create(ImTextureFormat_RGBA32, toast.picture.width, toast.picture.height);
+        std::memcpy(toast_texture->GetPixels(), toast.picture.rgba.data(), toast.picture.rgba.size());
+        ImGui::RegisterUserTexture(toast_texture);
+        toast.picture = {};
+    }
+    toast_start = now;
+    toast_showing = true;
+}
+
+// The PS4's trophy notice: top left, slides in, stays a few seconds, fades.
+void TrophyToast() {
+    const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - toast_start).count();
+    const float in = std::clamp(t / kToastIn, 0.0f, 1.0f);
+    const float ease = 1.0f - (1.0f - in) * (1.0f - in) * (1.0f - in);
+    const float alpha = 1.0f - std::clamp((t - kToastIn - kToastHold) / kToastOut, 0.0f, 1.0f);
+    const auto fade = [alpha](ImU32 c) {
+        const u32 a = u32(float((c >> IM_COL32_A_SHIFT) & 0xFF) * alpha);
+        return (c & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
+    };
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float s = base_scale, margin = 40.0f * s, pad = 14.0f * s;
+    const ImVec2 size(470.0f * s, 96.0f * s);
+    const ImVec2 pos(viewport->WorkPos.x + margin - (1.0f - ease) * (size.x + margin),
+                     viewport->WorkPos.y + margin);
+    const ImVec2 end(pos.x + size.x, pos.y + size.y);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(ImVec2(pos.x + 3.0f * s, pos.y + 5.0f * s), ImVec2(end.x + 3.0f * s, end.y + 5.0f * s),
+                      fade(IM_COL32(0, 0, 0, 90)), 9.0f * s);
+    dl->AddRectFilled(pos, end, fade(IM_COL32(22, 23, 28, 238)), 9.0f * s);
+    dl->AddRect(pos, end, fade(IM_COL32(255, 255, 255, 30)), 9.0f * s, 0, 1.0f);
+
+    // Grade colours, the console's: platinum, gold, silver, bronze (unknown: grey).
+    static const ImU32 grades[] = {IM_COL32(170, 170, 176, 255), IM_COL32(196, 214, 236, 255),
+                                   IM_COL32(232, 186, 72, 255), IM_COL32(200, 204, 212, 255),
+                                   IM_COL32(205, 127, 70, 255)};
+    const ImU32 grade = grades[toast.grade >= 0 && toast.grade <= 4 ? toast.grade : 0];
+    const float icon = size.y - pad * 2.0f;
+    const ImVec2 icon_min(pos.x + pad, pos.y + pad), icon_max(icon_min.x + icon, icon_min.y + icon);
+    if (toast_texture) {
+        dl->AddImageRounded(toast_texture->GetTexRef(), icon_min, icon_max, ImVec2(0, 0), ImVec2(1, 1),
+                            fade(IM_COL32_WHITE), 6.0f * s);
+    } else {
+        dl->AddRectFilled(icon_min, icon_max, fade(IM_COL32(40, 41, 48, 255)), 6.0f * s);
+        dl->AddCircleFilled(ImVec2(icon_min.x + icon * 0.5f, icon_min.y + icon * 0.5f), icon * 0.22f, fade(grade));
+    }
+
+    ImFont* font = ImGui::GetFont();
+    const float fs = ImGui::GetFontSize();
+    const float x = icon_max.x + 16.0f * s, right = end.x - pad;
+    // First line: the grade's cup (a disc) and the notice.
+    const float small = fs * 0.8f;
+    const ImVec2 cup(x + small * 0.4f, pos.y + pad + 4.0f * s + small * 0.5f);
+    dl->AddCircleFilled(cup, small * 0.36f, fade(grade));
+    dl->AddCircle(cup, small * 0.36f, fade(IM_COL32(0, 0, 0, 120)), 0, 1.0f);
+    const char* head = Proto::russian() ? "Вы получили трофей." : "You've earned a trophy.";
+    dl->AddText(font, small, ImVec2(x + small * 1.1f, pos.y + pad + 4.0f * s), fade(IM_COL32(170, 172, 180, 255)), head);
+    // Second line: its name (cut to the panel).
+    char fallback[48];
+    std::snprintf(fallback, sizeof(fallback), Proto::russian() ? "Трофей %d" : "Trophy %d", toast.id);
+    std::string name = toast.name.empty() ? std::string(fallback) : toast.name;
+    const float big = fs * 1.08f;
+    if (font->CalcTextSizeA(big, FLT_MAX, 0.0f, name.c_str()).x > right - x) {
+        while (!name.empty() && font->CalcTextSizeA(big, FLT_MAX, 0.0f, (name + "...").c_str()).x > right - x) {
+            do {
+                name.pop_back();
+            } while (!name.empty() && (static_cast<unsigned char>(name.back()) & 0xC0) == 0x80);
+            if (!name.empty() && (static_cast<unsigned char>(name.back()) & 0xC0) == 0xC0) name.pop_back();
+        }
+        name += "...";
+    }
+    dl->AddText(font, big, ImVec2(x, pos.y + size.y * 0.5f + 2.0f * s), fade(IM_COL32(240, 240, 244, 255)), name.c_str());
+}
+
 void BackgroundLoading() {
     const u32 done = background_done, total = std::max(background_total.load(), 1u);
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -1838,7 +1952,7 @@ void SetLoading(bool active, u32 done, u32 total) {
 bool Visible() {
     const auto& s = PortSettings::Get();
     return initialized && (loading || background_total || menu_open || console_open || text_entry_active || choice_active ||
-                           choice_retiring || s.show_fps);
+                           choice_retiring || toast_waiting || toast_showing || s.show_fps);
 }
 
 bool CapturesInput() {
@@ -1860,6 +1974,12 @@ void BeginChoice(const std::string& title, const std::vector<std::string>& items
 
 int PollChoice() {
     return choice_result;
+}
+
+void ShowTrophy(int id, const std::string& name, int grade, PortPng::Image picture) {
+    std::scoped_lock lock{toast_mutex};
+    toast_queue.push_back(Toast{id, grade, name, std::move(picture)});
+    toast_waiting = true;
 }
 
 void SetTextEntry(bool active, const std::string& prompt, const std::string& text) {
@@ -1894,6 +2014,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
         base_scale = scale;
     }
 
+    UpdateToast();
     UpdateChoiceTextures();
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
@@ -1921,6 +2042,9 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     }
     if (choice_active && !menu_open) {
         ChoiceBox();
+    }
+    if (toast_showing) {
+        TrophyToast();
     }
     ImGui::Render();
 

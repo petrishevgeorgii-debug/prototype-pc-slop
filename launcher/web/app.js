@@ -12,6 +12,11 @@ const TEXT = {
   ru: {
     brandSub: 'BIOHAZARD BUNDLE · ПОРТ НА ПК', p1Sub: '2009 · АЛЕКС МЕРСЕР', p2Sub: '2012 · ДЖЕЙМС ХЕЛЛЕР',
     navHome: 'Главная', navGraphics: 'Графика', navDisplay: 'Экран', navKeys: 'Клавиши', navPad: 'Геймпад',
+    navTrophies: 'Трофеи', trophiesLede: 'Трофеи как на PS4: когда вы получаете трофей, в игре всплывает уведомление, а здесь видно всё, что уже открыто. Картинки берутся из ваших файлов игры.',
+    trophyProgress: '{n} из {total}', trophyLocked: 'не получен', trophyHidden: 'Скрытый трофей', trophyN: 'Трофей {n}',
+    noTrophies: 'Трофеи появятся, когда будет выбрана папка игры.',
+    trophyNamesNote: 'Названия и описания трофеев зашифрованы ключом PS4, поэтому пока видны только картинки. Если вы запускали игру в <b>shadPS4</b> с ключом трофеев, укажите его папку: лаунчер возьмёт названия оттуда. В самом порте ключа нет.',
+    shadps4Folder: 'Указать папку shadPS4', n_trophyNames: 'Названия трофеев найдены', n_trophyNoNames: 'В этой папке нет ни трофеев игры, ни ключа трофеев',
     navSaves: 'Сохранения', navMods: 'Моды', navNews: 'Новое', navNewsTitle: 'Что нового', navFolder: 'Папка',
     rec: 'ЗАПИСЬ', lastSave: 'Последнее сохранение', launchSettings: 'НАСТРОЙКИ ЗАПУСКА',
     imageBoth: 'Изображение — для обеих игр', onlyFor: 'Только для {game}',
@@ -113,6 +118,11 @@ const TEXT = {
   en: {
     brandSub: 'BIOHAZARD BUNDLE · PC PORT', p1Sub: '2009 · ALEX MERCER', p2Sub: '2012 · JAMES HELLER',
     navHome: 'Home', navGraphics: 'Graphics', navDisplay: 'Display', navKeys: 'Keys', navPad: 'Gamepad',
+    navTrophies: 'Trophies', trophiesLede: 'Trophies as on the PS4: a notice pops up in game when you earn one, and this page shows everything unlocked so far. The pictures come from your game files.',
+    trophyProgress: '{n} of {total}', trophyLocked: 'locked', trophyHidden: 'Hidden trophy', trophyN: 'Trophy {n}',
+    noTrophies: 'The trophies appear once the game folder is set.',
+    trophyNamesNote: 'Trophy names and descriptions are encrypted with the PS4’s key, so only the pictures show for now. If you ran the game in <b>shadPS4</b> with its trophy key, choose its folder: the launcher takes the names from there. The port itself has no key.',
+    shadps4Folder: 'Choose the shadPS4 folder', n_trophyNames: 'Trophy names found', n_trophyNoNames: 'That folder has neither the game’s trophies nor a trophy key',
     navSaves: 'Saves', navMods: 'Mods', navNews: 'News', navNewsTitle: 'What’s new', navFolder: 'Folder',
     rec: 'REC', lastSave: 'Last save', launchSettings: 'LAUNCH SETTINGS',
     imageBoth: 'Image — both games', onlyFor: '{game} only',
@@ -369,7 +379,7 @@ function render() {
     setTimeout(() => { art.style.backgroundImage = url; art.classList.remove('swap'); }, art.dataset.url ? 300 : 0);
     art.dataset.url = url;
   }
-  renderHome(); renderSettings(); renderKeys(); renderSaves(); renderMods(); renderNews(); renderFolder(); renderDock();
+  renderHome(); renderSettings(); renderKeys(); renderSaves(); renderTrophies(); renderMods(); renderNews(); renderFolder(); renderDock();
   $('#news-badge').hidden = !(S.update && S.update.newer);
 }
 
@@ -621,6 +631,49 @@ addEventListener('contextmenu', e => { if (capture || e.target.closest('.keyrow 
 addEventListener('auxclick', e => { if (capture) e.preventDefault(); });
 
 // ---------------------------------------------------------------- saves, mods, news, folder
+function renderTrophies() {
+  const body = $('#tr-body'), set = S.trophies && S.trophies[S.game];
+  body.innerHTML = '';
+  if (!set || !set.total) { body.append(el('p', 'lede', t('noTrophies'))); return; }
+  const pct = Math.floor(set.unlocked * 100 / set.total);
+  const head = el('div', 'tr-head'), pic = el('div', 'pic'), sum = el('div', 'sum');
+  if (set.icon) pic.style.backgroundImage = `url("/art/${set.icon}.png")`;
+  sum.append(el('h3', '', set.title || (S.game === 'p2' ? 'PROTOTYPE 2' : 'PROTOTYPE')));
+  const big = el('div', 'pct', pct + '%'); big.append(el('small', '', t('trophyProgress', { n: set.unlocked, total: set.total })));
+  const bar = el('div', 'bar'), fill = el('i'); fill.style.width = pct + '%'; bar.append(fill);
+  const grades = el('div', 'grades');
+  for (const g of ['P', 'G', 'S', 'B']) {
+    const c = set.grades[g];
+    if (!c || !c[0]) continue;
+    const span = el('span', ''); span.append(el('i', 'cup g-' + g), `${c[1]}/${c[0]}`); grades.append(span);
+  }
+  sum.append(big, bar, grades); head.append(pic, sum); body.append(head);
+  if (!set.named) {
+    const note = el('div', 'note'); note.innerHTML = t('trophyNamesNote'); body.append(note);
+    const b = el('button', 'btn', t('shadps4Folder')); b.type = 'button'; b.style.marginTop = '12px';
+    b.onclick = () => act('shadps4');
+    body.append(b);
+  }
+  const grid = el('div', 'tr-grid');
+  for (const tr of set.trophies) {
+    const unlocked = tr.time > 0, secret = !unlocked && tr.hidden;
+    const card = el('div', 'trophy g-' + (tr.grade || 'B') + (unlocked ? '' : ' locked'));
+    const ic = el('div', 'ic', secret ? '?' : '');
+    if (tr.icon && !secret) ic.style.backgroundImage = `url("/art/${tr.icon}.png")`;
+    const tx = el('div', 'tx');
+    const name = secret ? t('trophyHidden') : tr.name || t('trophyN', { n: tr.id });
+    const strong = el('strong', '', name); strong.style.color = 'var(--' + (unlocked ? 'text' : 'muted') + ')';
+    tx.append(strong);
+    if (tr.name && !secret) { const p = el('p', '', tr.detail); p.title = tr.detail; p.style.color = 'var(--muted)'; tx.append(p); }
+    const when = el('time', '');
+    if (tr.grade) when.append(el('i', 'cup g-' + tr.grade));
+    when.append(unlocked ? fmtDate(tr.time) : t('trophyLocked'));
+    tx.append(when);
+    card.append(ic, tx); grid.append(card);
+  }
+  body.append(grid);
+}
+
 function renderSaves() {
   const list = S.saves[S.game];
   $('#sv-count').textContent = `${count(list.length, t('cells'))} · ${S.game === 'p1' ? 'PROTOTYPE' : 'PROTOTYPE 2'}`;
@@ -759,7 +812,7 @@ async function play() {
 }
 
 // ---------------------------------------------------------------- pages
-const PAGES = ['home', 'graphics', 'display', 'controls', 'gamepad', 'saves', 'mods', 'news', 'folder'];
+const PAGES = ['home', 'graphics', 'display', 'controls', 'gamepad', 'saves', 'trophies', 'mods', 'news', 'folder'];
 function go(p) {
   if (!PAGES.includes(p)) p = 'home';
   page = p; stopCapture();
@@ -826,7 +879,7 @@ async function init() {
   };
   addEventListener('keydown', e => {
     if (capture || !$('#modal').hidden || e.target.closest('input')) return;
-    if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey) go(PAGES[+e.key - 1]);
+    if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.altKey) go(PAGES[e.key === '0' ? PAGES.length - 1 : +e.key - 1]);
     else if (e.key === 'Enter' && (document.activeElement === document.body || !document.activeElement)) play();
     else if (e.key === 'Escape' && bootShown) { bootShown = false; renderBoot(); }
   });

@@ -3,6 +3,11 @@
 All releases of the PROTOTYPE native PC port. Each version's full notes are in
 [docs/releases](docs/releases) and on the [Releases page](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases).
 
+## Unreleased (1.2.0 test builds)
+
+### Added
+- **Trophies, as on the PS4** (both games): the games' own trophy calls are kept now. An unlocked trophy pops up over the game for a few seconds, top left, with its picture and grade, the way the console shows it (`gpu/shim/port_overlay.cpp`); unlocking every other trophy brings the platinum. What is unlocked is saved in `user/trophies/<NP comm id>.txt` and handed back to the game at every start, and the game's own trophy list gets the pictures (`src/runtime_trophy.c`). The launcher has a **Trophies** page (native and web): progress, the count of each grade and a card for every trophy, in colour with its date once unlocked. The pictures come from the player's `sce_sys/trophy/trophyNN.trp` (`scripts/trophies.py`, cached in `out/launcher/trophies`); nothing ships. Names, grades and descriptions are encrypted with the console's trophy key, which the port does not have: they are taken from shadPS4 when it has them (its decrypted copy of the set, or the trophy key in its `config.toml`; **Choose the shadPS4 folder** on the page, `%APPDATA%\shadPS4` is looked at by itself). Without them a trophy is "Trophy N" and trophy 0 counts as the platinum.
+
 ## 1.1.0 — November 12, 2026 ([notes](docs/releases/v1.1.0.md))
 
 ### Added

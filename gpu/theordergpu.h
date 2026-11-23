@@ -37,6 +37,10 @@ int theordergpu_choice_poll(void);
  * and its folder (the game's files, for the mission's picture) for the game's save screen, before
  * theordergpu_choice_begin; the items are the saves only. */
 void theordergpu_choice_rows(const char *const *names, const char *const *details, const char *const *folders, int count);
+/* A trophy was unlocked: the PS4's pop-up over the game for a few seconds (queued). name: NULL when
+ * unknown ("Trophy N"); grade: SceNpTrophyGrade (0 unknown, 1 platinum, 2 gold, 3 silver, 4 bronze);
+ * png: its picture from the game's trophy set (copied; NULL: none). */
+void theordergpu_trophy_popup(int id, const char *name_utf8, int grade, const void *png, uint64_t size);
 /* 1 while the in-game settings menu is open: the game's pad input is held neutral. */
 int theordergpu_overlay_captures_input(void);
 /* The game's field of view constants in the loaded image (writable): the in-game menu scales them. */

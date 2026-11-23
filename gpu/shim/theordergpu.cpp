@@ -463,6 +463,12 @@ extern "C" int theordergpu_choice_poll(void) {
   return PortOverlay::PollChoice();
 }
 
+extern "C" void theordergpu_trophy_popup(int id, const char *name, int grade, const void *png, uint64_t size) {
+  PortPng::Image picture;
+  if (png && size) PortPng::DecodeRgba(static_cast<const unsigned char *>(png), size, picture);
+  PortOverlay::ShowTrophy(id, name ? name : "", grade, std::move(picture));
+}
+
 extern "C" int theordergpu_text_input_poll(char *out, uint64_t size) {
   if (!g_window)
     return 2;

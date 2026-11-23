@@ -57,6 +57,7 @@ uintptr_t runtime_kernel_resolve(const char *name);
 void runtime_set_guest_args(int argc, const char **argv);
 uintptr_t runtime_file_resolve(const char *name);
 uintptr_t runtime_services_resolve(const char *name);
+uintptr_t runtime_trophy_resolve(const char *name);
 void runtime_file_report(void);
 /* The last files the game opened, oldest first (the F10 hang report, probe.c). */
 void runtime_file_report_recent(void);
