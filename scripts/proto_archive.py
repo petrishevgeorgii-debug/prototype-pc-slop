@@ -94,6 +94,22 @@ def _scan(path, size):
     return sorted(found, key=lambda m: m.offset)
 
 
+def describe(path):
+    """A line about an archive's header and directory (the diagnostics): magic, version bytes,
+    directory offset and length, entries, how many point past the file's end."""
+    size = path.stat().st_size
+    with open(path, 'rb') as f:
+        head = f.read(0x40)
+        magic = head.startswith(proto_prompts.RCF_MAGIC)
+        offset, length = struct.unpack_from('<II', head, 0x24) if len(head) >= 0x2c else (0, 0)
+        f.seek(0)
+        entries = proto_prompts.rcf_entries(f) if magic else []
+    past = [e for e in entries if e[2] + e[3] > size]
+    far = max((e[2] + e[3] for e in entries), default=0)
+    return (f'magic {"yes" if magic else "no: " + head[:24].hex()}, bytes 0x20-0x23 {head[0x20:0x24].hex()}, directory at {offset:#x} '
+            f'({length} bytes), {len(entries)} entries, {len(past)} past the end (furthest {far >> 20} MB of {size >> 20} MB)')
+
+
 def bink_seconds(head):
     """A Bink film's length (s) from its header, or 0."""
     if len(head) < 36 or head[:3] != b'BIK':

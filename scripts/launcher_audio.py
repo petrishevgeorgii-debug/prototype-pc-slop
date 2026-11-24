@@ -10,11 +10,20 @@
 
 The tracks are MP3 inside the banks; theorder-probe --extract-audio (src/runtime_music.c) writes
 them as WAVs into the launcher's cache, a track when it is first played.
+
+Dumps straight from the PS4 package keep p1 in archives (p1/audio.rcf, audio_play_go.rcf...): a
+bank there is known by its first sound's name (a bank of one track is named after it; boot_strap
+starts with air_brake and holds ui_fe_ht_*, front_end_sounds starts with front_end_surround), and
+is copied out of its archive into the launcher's cache when a track of it is wanted ("rcf:<name>").
 """
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 UI_SOUNDS = ['ui_fe_ht_tab', 'ui_fe_ht_nav', 'ui_fe_ht_select', 'ui_fe_ht_back', 'ui_fe_ht_slider',
              'ui_fe_main_nav', 'ui_fe_main_select', 'ui_fe_main_back']
@@ -41,17 +50,88 @@ TRACK = re.compile(r'(e\d\dm\d\d)_(fr_)?([a-z_]+?)(\d*)$')
 GROUPS = ['menu', 'ambient', 'combat', 'suspense', 'story']
 
 
+AUDIO_BANK = 0xFE000000  # a sound bank's first chunk
+FIRST = {'boot_strap': 'air_brake', 'front_end_sounds': 'front_end_surround'}  # multi-sound banks: their first sound
+_BANKS = {}
+
+
+def archive_banks(game):
+    """{first sound's name: proto_archive.Member} of the sound banks in p1/*.rcf."""
+    import proto_archive
+    key = tuple((str(p), p.stat().st_size) for p in proto_archive.archives(game))
+    if key in _BANKS:
+        return _BANKS[key]
+    found = {}
+    for m in proto_archive.members(game):
+        if m.kind != 'p3d' or m.chunk != AUDIO_BANK:
+            continue
+        head = m.read(160)
+        at = head.find(b'AudioFile\0')
+        if at < 0 or at + 18 > len(head):
+            continue
+        n = struct.unpack_from('<I', head, at + 14)[0]
+        name = head[at + 18:at + 18 + n].split(b'\0')[0].decode('latin-1', 'replace')
+        if name == 'air_brake' and b'ui_fe_ht_tab' not in m.read():  # boot_strap starts so; others may too
+            continue
+        if name and name not in found:
+            found[name] = m
+    _BANKS.clear()
+    _BANKS[key] = found
+    return found
+
+
+def _archived(game):
+    """True for a dump without loose sound banks that has archives."""
+    import proto_archive
+    return not (Path(game) / AUDIO / 'boot_strap.p3d').is_file() and bool(proto_archive.archives(game))
+
+
+def bank_file(game, bank, cache):
+    """The file of a bank: the loose one, or for "rcf:<name>" its copy out of the archive (made once)."""
+    if not str(bank).startswith('rcf:'):
+        return Path(game) / bank
+    name = str(bank)[4:]
+    m = archive_banks(game).get(FIRST.get(name, name))
+    if not m:
+        return None
+    target, stamp = Path(cache) / f'{name}.p3d', Path(cache) / f'{name}.src'
+    source = f'{m.archive}|{m.offset}|{m.length}'
+    try:
+        if target.is_file() and stamp.read_text(encoding='utf-8') == source:
+            return target
+    except OSError:
+        pass
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(m.read())
+    stamp.write_text(source, encoding='utf-8')
+    return target
+
+
 def soundtrack(game, missions=None):
     """[{id, bank, title, titleEn, group}] of the game's music, the menus first."""
     game, missions = Path(game), missions or {}
     out = []
-    for ident, (bank, ru, en) in SPECIAL.items():
-        if (game / AUDIO / bank).is_file():
-            out.append({'id': ident, 'bank': str(AUDIO / bank), 'title': ru, 'titleEn': en, 'group': 'menu'})
-    try:
-        names = sorted(p.stem for p in (game / FILES).glob('e??m??_*.p3d'))
-    except OSError:
-        names = []
+    archived = _archived(game)
+    names = []
+    if archived:
+        try:
+            banks = archive_banks(game)
+        except OSError:
+            banks = {}
+        for ident, (bank, ru, en) in SPECIAL.items():
+            first = 'front_end_surround' if bank == 'front_end_sounds.p3d' else ident
+            if first in banks:
+                out.append({'id': ident, 'bank': 'rcf:' + ('front_end_sounds' if bank == 'front_end_sounds.p3d' else ident),
+                            'title': ru, 'titleEn': en, 'group': 'menu'})
+        names = sorted(n for n in banks if re.fullmatch(r'e\d\dm\d\d_[a-z_0-9]+', n))
+    else:
+        for ident, (bank, ru, en) in SPECIAL.items():
+            if (game / AUDIO / bank).is_file():
+                out.append({'id': ident, 'bank': str(AUDIO / bank), 'title': ru, 'titleEn': en, 'group': 'menu'})
+        try:
+            names = sorted(p.stem for p in (game / FILES).glob('e??m??_*.p3d'))
+        except OSError:
+            names = []
     for name in names:
         m = TRACK.fullmatch(name)
         if not m:
@@ -64,7 +144,7 @@ def soundtrack(game, missions=None):
         place = missions.get(mission) or mission.upper()
         ru_kind = ru + (', свободная игра' if free else '') + (f' {int(number)}' if number else '')
         en_kind = en + (', free roam' if free else '') + (f' {int(number)}' if number else '')
-        out.append({'id': name, 'bank': str(FILES / f'{name}.p3d'), 'title': f'{place} — {ru_kind}',
+        out.append({'id': name, 'bank': ('rcf:' + name) if archived else str(FILES / f'{name}.p3d'), 'title': f'{place} — {ru_kind}',
                     'titleEn': f'{mission.upper()} — {en_kind}', 'mission': mission, 'group': group})
     return out
 
@@ -85,10 +165,14 @@ def _env(probe, windows):
 def extract(game, port_dir, windows, bank, names, out_dir, flags=0, log=print):
     """Writes <out_dir>/<name>.wav for each name of the bank; True when they are there."""
     probe = _probe(port_dir, windows)
-    bank = Path(game) / bank
-    if not probe or not bank.is_file():
-        return False
     out_dir = Path(out_dir)
+    try:
+        bank = bank_file(game, bank, out_dir.parent / 'banks')
+    except OSError as error:
+        log(f'launcher audio: {error}')
+        bank = None
+    if not probe or not bank or not bank.is_file():
+        return False
     out_dir.mkdir(parents=True, exist_ok=True)
     try:
         r = subprocess.run([str(probe), '--extract-audio', str(bank), str(out_dir), *names], stdin=subprocess.DEVNULL,
@@ -105,16 +189,23 @@ def ui_sounds(game, port_dir, windows, art_dir, flags=0, log=print):
     """The menus' sounds in <art>/sounds (once per boot_strap.p3d)."""
     bank = Path(game) / AUDIO / 'boot_strap.p3d'
     out = Path(art_dir) / 'sounds'
+    source = AUDIO / 'boot_strap.p3d'
     if not bank.is_file():
-        return False
+        if not _archived(game):
+            return False
+        m = archive_banks(game).get('air_brake')
+        if not m:
+            return False
+        source, key = 'rcf:boot_strap', f'1 rcf {m.archive.name} {m.offset} {m.length}'
+    else:
+        key = f'1 {bank.stat().st_size} {int(bank.stat().st_mtime)}'
     stamp = out / 'stamp.txt'
-    key = f'1 {bank.stat().st_size} {int(bank.stat().st_mtime)}'
     try:
         if stamp.read_text(encoding='ascii') == key and all((out / f'{n}.wav').is_file() for n in UI_SOUNDS):
             return True
     except OSError:
         pass
-    ok = extract(game, port_dir, windows, AUDIO / 'boot_strap.p3d', UI_SOUNDS, out, flags, log)
+    ok = extract(game, port_dir, windows, source, UI_SOUNDS, out, flags, log)
     if ok:
         stamp.write_text(key, encoding='ascii')
     return ok

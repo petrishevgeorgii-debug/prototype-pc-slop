@@ -131,7 +131,7 @@ class LoreTest(unittest.TestCase):
         # The films: each film next to its subtitles, in the names' order.
         write_rcf(p1 / '00woi_ep4_9.rcf', [bink(3), subtitles('woiec1', ['It began'], 2),
                                            bink(5), subtitles('woi001', ['He ran', 'He hid'], 4),
-                                           subtitles('woi003', ['Alone'], 2), bink(1)])
+                                           subtitles('woi003', ['Alone'], 2), bink(60)])
         lore = launcher_lore.generate(self.game, self.out, log=lambda *_: None)
         self.check(lore, lambda s: s.count('|') == 2 and Path(s.split('|')[0]).is_file())
         self.assertTrue(lore['source'].startswith('art.rcf@'))

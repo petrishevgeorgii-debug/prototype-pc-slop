@@ -31,7 +31,7 @@ import proto_archive  # noqa: E402
 import proto_prompts  # noqa: E402
 import proto_presence  # noqa: E402
 
-VERSION = 4
+VERSION = 5
 WOI = Path('p1') / 'movies' / 'woi'
 
 # The bestiary: (id, name, danger 1-5, where, notes), the port's own words in Russian and English.
@@ -264,11 +264,23 @@ def films(game, log=print):
         return None
     # Which side a film sits on (before its subtitles when packed by name: .bik < .p3d): the side most have.
     step = -1 if sum(1 for i, _, _ in found if neighbour(i, -1)) >= sum(1 for i, _, _ in found if neighbour(i, 1)) else 1
+    used = set()
     for i, ident, last in found:
         film = neighbour(i, step)
         seconds = proto_archive.bink_seconds(film.read(64)) if film else 0
         if film and seconds and seconds + 1 >= last:
             srcs[ident] = film.source()
+            used.add(film.source())
+    # Packed some other way (the films apart from their subtitles): the film whose length fits the
+    # subtitles best, if no other fits nearly as well.
+    lengths = {m.source(): proto_archive.bink_seconds(m.read(64)) for m in members if m.kind == 'bink' and m.source() not in used}
+    for i, ident, last in found:
+        if ident in srcs or last <= 0:
+            continue
+        fits = sorted((sec - last, src) for src, sec in lengths.items() if src not in used and last - 0.5 <= sec <= last + 20)
+        if fits and (len(fits) == 1 or fits[1][0] - fits[0][0] > 0.75):
+            srcs[ident] = fits[0][1]
+            used.add(fits[0][1])
     if every:
         log(f'launcher lore: {len(every)} films in the archives, {len(srcs)} matched with their subtitles')
     return subs, srcs, every
@@ -374,10 +386,54 @@ def generate(game, out, log=print):
         problem('abilities', error)
     out.mkdir(parents=True, exist_ok=True)
     stamp.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+    try:
+        report(game, out, result, every)
+    except Exception as error:  # noqa: BLE001 - a report is not worth failing for
+        log(f'launcher lore: report: {error}')
     log(f'launcher lore: text from {result["source"] or "nowhere"}: {len(result["hints"])} tips, {len(days)} days, '
         f'{len(nodes)} Web of Intrigue targets, {len(result["powers"])} abilities, {len(result["films"])} films '
         f'({len(every)} for the wallpaper)')
     return result
+
+
+def report(game, out, result, every):
+    """out/diagnostics.txt: what the launcher found in the game folder (to send when something is
+    missing; no game data in it, only counts and file names)."""
+    game = Path(game)
+    lines = [f'game folder: {game}', f'lore version {VERSION}']
+    hud, woi = game / proto_prompts.HUD, game / WOI
+    lines.append(f'loose p1/art/hud: {"yes" if hud.is_dir() else "no"}; text bibles: {[p.name for p in sorted(hud.glob("*textbible*"))] if hud.is_dir() else []}')
+    lines.append(f'loose p1/movies/woi: {"yes, %d files" % len(list(woi.iterdir())) if woi.is_dir() else "no"}')
+    audio = game / 'p1' / 'audio'
+    lines.append(f'loose p1/audio: {"yes" if (audio / "boot_strap.p3d").is_file() else "no"}')
+    for path in proto_archive.archives(game):
+        kinds = {}
+        ms = [m for m in proto_archive.members(game) if m.archive == path]
+        for m in ms:
+            k = (m.kind or '?') + ('/rz' if m.packed else '')
+            kinds[k] = kinds.get(k, 0) + 1
+        lines.append(f'archive {path.name}: {path.stat().st_size >> 20} MB, {len(ms)} members {dict(sorted(kinds.items()))}')
+        try:
+            lines.append(f'  {proto_archive.describe(path)}')
+        except OSError as error:
+            lines.append(f'  {error}')
+    if not proto_archive.archives(game):
+        lines.append('archives p1/*.rcf: none')
+    lines.append(f'text from: {result.get("source") or "nowhere"}; tips {len(result["hints"])}, days {len(result["days"])}, '
+                 f'Web of Intrigue {len(result["woi"])}, abilities {len(result["powers"])}')
+    lines.append(f'films matched with subtitles: {len(result["films"])}; films for the wallpaper: {len(every)}')
+    for k, v in list(result['films'].items())[:5]:
+        lines.append(f'  {k}: {v}')
+    try:
+        import launcher_audio
+        banks = launcher_audio.archive_banks(game) if launcher_audio._archived(game) else {}
+        tracks = launcher_audio.soundtrack(game)
+        lines.append(f'sound banks in archives: {len(banks)}; soundtrack tracks: {len(tracks)}; boot_strap: {"yes" if "air_brake" in banks else "loose" if (audio / "boot_strap.p3d").is_file() else "no"}')
+    except Exception as error:  # noqa: BLE001
+        lines.append(f'sound: {type(error).__name__}: {error}')
+    for problem in result.get('problems', []):
+        lines.append(f'problem: {problem}')
+    (Path(out) / 'diagnostics.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def readable_hints(hints, symbols):
