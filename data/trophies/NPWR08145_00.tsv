@@ -1,0 +1,42 @@
+title	PROTOTYPE	PROTOTYPE
+0	P	0	Platinum Trophy	Obtain all trophies.	Платиновый трофей	Получите все трофеи.
+1	B	0	Crossing The T	Complete the Hunter Boss Encounter.	Точка над «i»	Победите босса-Охотника.
+2	B	0	Errand Boy	Complete the Specialist Boss Fight.	Мальчик на побегушках	Победите босса-Специалиста.
+3	B	0	Children Of Blacklight	Complete the Supreme Hunter Boss Battle.	Дети невидимого света	Победите Супер-Охотника.
+4	B	0	On Instinct	Complete the Mother Boss Battle.	На инстинкте	Победите Мать.
+5	S	0	One Thousand Suns	Complete the Supreme Hybrid Boss Battle.	Одна тысяча солнц	Победите Высшего гибрида.
+6	G	0	Revenge Revisited	Complete Story Mode on hard difficulty.	Месть, снова	Пройдите сюжет на высокой сложности.
+7	B	0	Endless Hunger	Consume 200 characters to boost your health.	Бесконечный голод	Поглотите 200 персонажей, чтобы восстановить здоровье.
+8	S	0	Trail Of Corpses	Kill 53,596 infected.	Дорога из трупов	Убейте 53 596 заражённых.
+9	B	0	Wrecking Yard	Destroy 2,000 vehicles.	Свалка	Уничтожьте 2000 машин.
+10	B	0	Misconception	Destroy 25 Infected Water Towers before they hatch.	Выкидыш	Уничтожьте 25 заражённых водонапорных башен, пока из них не вылупились монстры.
+11	B	0	Brain Trust	Complete all Consume Events.	Мозговой центр	Пройдите все испытания поглощения.
+12	S	0	Streetwise	Collect all Landmark collectibles scattered across New York City.	Знаток улиц	Найдите все ориентиры, разбросанные по Нью-Йорку.
+13	S	0	Polymath	Collect all Hint Collectibles scattered across New York City.	Эрудит	Найдите все подсказки, разбросанные по Нью-Йорку.
+14	B	0	Half-Truths	Complete a mission without causing a single Military Alert.	Полуправда	Пройдите задание, ни разу не подняв военную тревогу.
+15	S	0	Mankind Is Your Mask	Complete 3 missions without causing a single Military Alert.	Человечество — твоя маска	Пройдите 3 задания, ни разу не подняв военную тревогу.
+16	S	0	The Butcher	Kill 50 characters in 5 seconds.	Мясник	Убейте 50 персонажей за 5 секунд.
+17	B	0	Return Fire	Catch any object tossed by a Hydra; and throw it back.	Ответный огонь	Поймайте то, что бросила Гидра, и киньте обратно.
+18	B	0	Gunning	Destroy 20 Helicopters in a single Helicopter flight.	Стрелок	Уничтожьте 20 вертолётов за один полёт на вертолёте.
+19	B	0	Cleanup	Kill 15 characters with a single Whipfist attack.	Уборка	Убейте 15 персонажей одной атакой кнутом.
+20	B	0	The First Thread	Unlock the Web of Intrigue.	Первая нить	Откройте Цепь событий.
+21	B	0	Self-Deception	Discover what happened to Alex Mercer through the Web of Intrigue.	Самообман	Узнайте из Цепи событий, что случилось с Алексом Мерсером.
+22	B	0	Hope	Discover the truth behind Hope, Idaho through the Web of Intrigue.	Хоуп	Узнайте из Цепи событий правду о городе Хоуп в Айдахо.
+23	B	0	Origin	Discover the history of Elizabeth Greene through the Web of Intrigue.	Происхождение	Узнайте из Цепи событий историю Элизабет Грин.
+24	G	0	Web Of Knowledge	Acquire all nodes of the Web of Intrigue.	Сеть знаний	Откройте все звенья Цепи событий.
+25	B	0	It's Him!	Patsy 5 military personnel.	Это он!	Подставьте 5 военных.
+26	B	0	In Plain Sight	Evade 10 strike teams.	У всех на виду	Уйдите от 10 ударных групп.
+27	B	0	Infiltrator	Infiltrate 10 Military Bases disguised as a Commander.	Лазутчик	Проникните на 10 военных баз в облике командира.
+28	B	0	Threat Elevated	Destroy 25 strike teams.	Угроза растёт	Уничтожьте 25 ударных групп.
+29	B	0	Repossession	Seize 50 vehicles from enemy hands.	Конфискация	Отберите у врага 50 машин.
+30	B	0	SME	Gain the ability to drive and fly all vehicles.	Специалист	Научитесь водить и пилотировать всю технику.
+31	B	0	Surface-To-Air	Shoot down 50 helicopters while driving armor.	Земля — воздух	Сбейте 50 вертолётов, управляя бронетехникой.
+32	B	0	Evolutionary Step	Use the Upgrade Menu to acquire an Upgrade.	Шаг эволюции	Купите улучшение в меню улучшений.
+33	S	0	Unnatural Selection	Acquire all available upgrades.	Неестественный отбор	Получите все доступные улучшения.
+34	S	0	The Cleaner	Destroy 10 Military Bases or Infected Hives in New York City.	Чистильщик	Уничтожьте 10 военных баз или ульев заражённых в Нью-Йорке.
+35	B	0	In The Web	Consume 50 Web Targets.	В паутине	Поглотите 50 целей из Цепи событий.
+36	S	0	Au	Achieve a rating of Gold or better in all Events.	Au	Получите золото или выше во всех испытаниях.
+37	S	0	Nice Guy	Complete the game while consuming 10 Civilians or fewer.	Хороший парень	Пройдите игру, поглотив не больше 10 мирных жителей.
+38	G	0	Hard To Kill	Complete Story Mode in any difficulty without dying.	Крепкий орешек	Пройдите сюжет на любой сложности, ни разу не погибнув.
+39	B	0	Speed Bumps	Run over 500 characters in a single tank.	Лежачие полицейские	Задавите 500 персонажей, не выходя из одного танка.
+40	G	0	Pt	Achieve a Platinum Medal in all Events.	Pt	Получите платиновую медаль во всех испытаниях.

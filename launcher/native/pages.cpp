@@ -460,8 +460,112 @@ void wall_tick() {
     }
 }
 
+// ================================================================ the gamepad card
+namespace {
+// A gamepad's outline (the rail's icon, 24 units) at o, `size` wide.
+void pad_shape(ImVec2 o, float size, ImU32 c, float th) {
+    float k = size / 24;
+    auto p = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
+    DL->PathLineTo(p(7, 8));
+    DL->PathLineTo(p(17, 8));
+    DL->PathArcTo(p(17, 12), 4 * k, -IM_PI / 2, 0, 12);
+    DL->PathLineTo(p(20.4f, 16.2f));
+    DL->PathArcTo(p(18.2f, 16.f), 2.2f * k, 0.1f, IM_PI * 0.75f, 10);
+    DL->PathLineTo(p(14.5f, 15));
+    DL->PathLineTo(p(9.5f, 15));
+    DL->PathArcTo(p(5.8f, 16.f), 2.2f * k, IM_PI * 0.25f, IM_PI * 0.9f, 10);
+    DL->PathLineTo(p(3, 12));
+    DL->PathArcTo(p(7, 12), 4 * k, IM_PI, IM_PI * 1.5f, 12);
+    DL->PathStroke(c, th, ImDrawFlags_Closed);
+    DL->AddLine(p(7.5f, 10.5f), p(7.5f, 13.5f), c, th);
+    DL->AddLine(p(6, 12), p(9, 12), c, th);
+    for (auto q : {ImVec2(16.5f, 10.6f), ImVec2(18, 12), ImVec2(15, 12), ImVec2(16.5f, 13.4f)})
+        DL->AddCircleFilled(p(q.x, q.y), 0.65f * k, c, 10);
+}
+}  // namespace
+
+// The connected gamepad: kind, name, link and battery (theorder-probe --gamepad, every 20 s).
+float pad_card(float x, float y, float w) {
+    const Json &pad = ST["pad"];
+    float h = 112 * S;
+    ImRect r(ImVec2(x, y), ImVec2(x + w, y + h));
+    DL->AddRectFilled(r.Min, r.Max, col(P.panel));
+    DL->AddRect(r.Min, r.Max, col(P.line), 0, S);
+    text(MONO, 10, x + 16 * S, y + 12 * S, col(P.dim), upper(t("padTitle")), 0.12f);
+    float icon = 72 * S;
+    bool on = !pad.is_null();
+    float pulse = on ? 0.75f + 0.25f * sinf(g_time * 2.0f) : 1.f;
+    pad_shape(ImVec2(x + 14 * S, y + 22 * S), icon, col(on ? mix(P.text, P.accent_hi, 0.35f) : P.dim, on ? pulse : 0.6f), 1.6f * S);
+    float tx = x + 14 * S + icon + 14 * S, tw = r.Max.x - tx - 16 * S, ty = y + 30 * S;
+    if (!on) {
+        text(DISPLAY_M, 16, tx, ty, col(P.muted), upper(t("padNone")), 0.05f, tw);
+        para(BODY, BODY_M, 12, tx, ty + 24 * S, tw, col(P.dim), col(P.text), t("padNoneHint"));
+        return h;
+    }
+    std::string kind = pad["kind"].str() == "xbox" ? "XBOX" : upper(pad["type"].str().empty() ? "PLAYSTATION" : pad["type"].str());
+    if (kind == "PS5") kind = "DUALSENSE";
+    if (kind == "PS4") kind = "DUALSHOCK 4";
+    text(DISPLAY_M, 18, tx, ty - 4 * S, col(P.text), kind, 0.05f, tw);
+    text(BODY, 12, tx, ty + 20 * S, col(P.muted), pad["name"].str(), 0, tw);
+    // Link and battery.
+    std::string link = pad["link"].str() == "usb" ? t("padUsb") : pad["link"].str() == "wireless" ? t("padWireless") : "";
+    std::string power = pad["power"].str();
+    int battery = pad["battery"].is_null() ? -1 : pad["battery"].integer();
+    float by = ty + 44 * S, bx = tx;
+    if (!link.empty()) bx += text(MONO, 10.5f, bx, by, col(P.muted), upper(link), 0.06f) + 14 * S;
+    if (power == "battery" || power == "charging" || power == "charged") {
+        // A battery: its level, red below 20 %.
+        float bw = 30 * S, bh = 12 * S, level = battery >= 0 ? battery / 100.f : (power == "charged" ? 1.f : 0.5f);
+        ImVec4 c = level < 0.2f ? P.accent_hi : level < 0.45f ? WARN : OK;
+        DL->AddRect(ImVec2(bx, by + 1 * S), ImVec2(bx + bw, by + 1 * S + bh), col(P.muted), 2 * S, S);
+        DL->AddRectFilled(ImVec2(bx + bw, by + 4.5f * S), ImVec2(bx + bw + 2.5f * S, by + bh - 2.5f * S), col(P.muted));
+        float fill = approach("pad-battery", level, 4);
+        DL->AddRectFilled(ImVec2(bx + 2 * S, by + 3 * S), ImVec2(bx + 2 * S + (bw - 4 * S) * fill, by + bh - 1 * S), col(c), S);
+        bx += bw + 10 * S;
+        std::string label = battery >= 0 ? std::to_string(battery) + "%" : "";
+        if (power == "charging") label += (label.empty() ? "" : " · ") + t("padCharging");
+        if (power == "charged") label = t("padCharged");
+        text(MONO, 10.5f, bx, by, col(level < 0.2f && power == "battery" ? P.accent_hi : P.text), label, 0.04f, r.Max.x - bx - 16 * S);
+    } else if (power == "wired") {
+        text(MONO, 10.5f, bx, by, col(P.muted), t("padWired"), 0.04f);
+    }
+    text(MONO, 9.5f, tx, r.Max.y - 12 * S - 11 * S, col(P.dim), t("padHint"), 0.04f, tw);
+    return h;
+}
+
+// The wide home's third column: the gamepad and the trophies.
+float home_side(float x, float y, float w) {
+    float cy = y;
+    text(MONO, 10.5f, x, cy, col(P.muted), upper(t("sideTitle")), 0.14f);
+    cy += 10.5f * 1.2f * S + 10 * S;
+    cy += pad_card(x, cy, w) + 14 * S;
+    const Json &set = ST["trophies"][ST["game"].str()];
+    if (!set.is_null() && set["total"].integer()) {
+        float h = 96 * S;
+        ImRect r(ImVec2(x, cy), ImVec2(x + w, cy + h));
+        Hit hc = hit("side-trophies", r);
+        if (hc.pressed) go("trophies");
+        float hv = approach("side-trophies-h", hc.hovered ? 1.f : 0.f, 14);
+        DL->AddRectFilled(r.Min, r.Max, col(P.panel));
+        DL->AddRect(r.Min, r.Max, col(mix(P.line, P.line_strong, hv)), 0, S);
+        text(MONO, 10, x + 16 * S, cy + 12 * S, col(P.dim), upper(t("navTrophies")), 0.12f);
+        int total = set["total"].integer(), got = set["unlocked"].integer(), pct = total ? got * 100 / total : 0;
+        float bw = text(DISPLAY_M, 28, x + 16 * S, cy + 30 * S, col(P.text), std::to_string(pct) + "%");
+        text(MONO, 10.5f, x + 16 * S + bw + 10 * S, cy + 44 * S, col(P.muted), t("trophyProgress", {{"n", std::to_string(got)}, {"total", std::to_string(total)}}));
+        float bar = approach("side-trophy-bar", pct / 100.f, 6);
+        DL->AddRectFilled(ImVec2(x + 16 * S, cy + 74 * S), ImVec2(x + w - 16 * S, cy + 77 * S), col(P.line_strong));
+        DL->AddRectFilled(ImVec2(x + 16 * S, cy + 74 * S), ImVec2(x + 16 * S + (w - 32 * S) * bar, cy + 77 * S), col(P.accent_hi));
+        cy += h + 14 * S;
+    }
+    return cy - y;
+}
+
 // ================================================================ home
 float page_home(float x, float y, float w) {
+    // Wide windows: a third column (the gamepad, trophies) beside the file and the wall.
+    bool wide = w >= 1500 * S;
+    float side = wide ? ImMin(360 * S, w * 0.24f) : 0;
+    if (wide) w -= side + 44 * S;
     float cw = (w - 44 * S) / 2, cy = y;
     // The file.
     bool blink = fmodf(g_time, 1.6f) < 1.1f;
@@ -586,7 +690,10 @@ float page_home(float x, float y, float w) {
         if (hp.pressed) go(prof[i].page);
     }
     cy += gh * 2;
+    if (!wide) cy += 22 * S + pad_card(x, cy + 22 * S, sw);
     float left_h = cy - y;
+    float side_h = 0;
+    if (wide) side_h = home_side(x + w + 44 * S, y, side);
     // ---- the wall
     float wx = x + cw + 44 * S, wy = y;
     text(MONO, 10.5f, wx, wy, col(P.muted), t((ST["game"].str() + "Wall").c_str()), 0.14f);
@@ -612,7 +719,7 @@ float page_home(float x, float y, float w) {
     wy += mh * 2 + 6 * S + 10 * S;
     std::string foot = ST["art"].is_null() ? "" : wall_ids().empty() ? t("noArt") : t((ST["game"].str() + "Foot").c_str());
     if (!foot.empty()) wy += para(BODY, BODY_M, 11.5f, wx, wy, cw, col(P.dim), col(P.text), foot);
-    return ImMax(left_h, wy - y);
+    return ImMax(ImMax(left_h, side_h), wy - y);
 }
 
 // ================================================================ graphics, display, gamepad
@@ -907,7 +1014,8 @@ float page_trophies(float x, float y, float w) {
     DL->AddRect(pic.Min, pic.Max, col(P.line), 0, S);
     float tx = pic.Max.x + 24 * S, tw = x + w - tx;
     int total = set["total"].integer(), got = set["unlocked"].integer(), pct = total ? got * 100 / total : 0;
-    std::string title = set["title"].str().empty() ? game_name() : set["title"].str();
+    std::string title = ru() && !set["titleRu"].str().empty() ? set["titleRu"].str() : set["title"].str();
+    if (title.empty()) title = game_name();
     text(DISPLAY_M, 22, tx, cy + 2 * S, col(P.text), upper(title), 0.05f, tw);
     std::string big = std::to_string(pct) + "%";
     float bw = text(DISPLAY_M, 30, tx, cy + 34 * S, col(P.text), big);
@@ -945,6 +1053,9 @@ float page_trophies(float x, float y, float w) {
         Hit h = hit(id, r);
         float hv = approach((id + "h").c_str(), h.hovered ? 1.f : 0.f, 10);
         bool unlocked = tr["time"].num() > 0, named = !tr["name"].str().empty(), secret = !unlocked && tr["hidden"].truthy();
+        bool in_ru = ru() && !tr["nameRu"].str().empty();
+        const std::string tname = in_ru ? tr["nameRu"].str() : tr["name"].str();
+        const std::string detail = in_ru && !tr["detailRu"].str().empty() ? tr["detailRu"].str() : tr["detail"].str();
         DL->AddRectFilled(r.Min, r.Max, col(P.panel_solid));
         ImRect ib(ImVec2(cx + 10 * S, ry + 10 * S), ImVec2(cx + 10 * S + icon, ry + 10 * S + icon));
         if (!tr["icon"].str().empty() && !secret)
@@ -955,10 +1066,10 @@ float page_trophies(float x, float y, float w) {
             text(DISPLAY_M, 26, ib.GetCenter().x - qw / 2, ib.GetCenter().y - 16 * S, col(P.dim), "?");
         }
         float ix = ib.Max.x + 14 * S, iw = r.Max.x - ix - 12 * S, iy = ry + 12 * S;
-        std::string name = secret ? t("trophyHidden") : named ? tr["name"].str() : t("trophyN", {{"n", std::to_string(tr["id"].integer())}});
+        std::string name = secret ? t("trophyHidden") : named ? tname : t("trophyN", {{"n", std::to_string(tr["id"].integer())}});
         text(BODY_M, 14, ix, iy, col(unlocked ? P.text : P.muted), name, 0, iw);
         iy += 14 * 1.2f * S + 4 * S;
-        if (named && !secret) text(BODY, 12, ix, iy, col(P.muted), tr["detail"].str(), 0, iw);
+        if (named && !secret) text(BODY, 12, ix, iy, col(P.muted), detail, 0, iw);
         iy = r.Max.y - 12 * S - 12 * S;
         std::string grade = tr["grade"].str();
         float fx = ix;
@@ -971,19 +1082,243 @@ float page_trophies(float x, float y, float w) {
         if (unlocked) DL->AddRectFilled(ImVec2(r.Min.x, r.Min.y), ImVec2(r.Min.x + 2 * S, r.Max.y), col(grade_color(grade.empty() ? "B" : grade)));
         DL->AddRect(r.Min, r.Max, col(mix(P.line, P.line_strong, hv)), 0, S);
         // The whole description on hover, where the card cuts it.
-        if (h.hovered && named && !secret && text_width(BODY, 12, tr["detail"].str()) > iw) {
-            float tipw = ImMin(420 * S, w), tiph = para(BODY, BODY_M, 12, 0, 0, tipw - 24 * S, 0, 0, tr["detail"].str(), 1.45f, false) + 20 * S;
+        if (h.hovered && named && !secret && text_width(BODY, 12, detail) > iw) {
+            float tipw = ImMin(420 * S, w), tiph = para(BODY, BODY_M, 12, 0, 0, tipw - 24 * S, 0, 0, detail, 1.45f, false) + 20 * S;
             float tipx = ImMin(cx, x + w - tipw), tipy = r.Max.y + 6 * S;
             if (tipy + tiph > ImGui::GetIO().DisplaySize.y - 96 * S) tipy = r.Min.y - 6 * S - tiph;
             ImDrawList *keep = DL;
             DL = ImGui::GetForegroundDrawList();
             DL->AddRectFilled(ImVec2(tipx, tipy), ImVec2(tipx + tipw, tipy + tiph), col(rgba(12, 12, 14, 0.97f)));
             DL->AddRect(ImVec2(tipx, tipy), ImVec2(tipx + tipw, tipy + tiph), col(P.line_strong), 0, S);
-            para(BODY, BODY_M, 12, tipx + 12 * S, tipy + 10 * S, tipw - 24 * S, col(P.text), col(P.text), tr["detail"].str(), 1.45f);
+            para(BODY, BODY_M, 12, tipx + 12 * S, tipy + 10 * S, tipw - 24 * S, col(P.text), col(P.text), detail, 1.45f);
             DL = keep;
         }
     }
     if (list.size()) cy += ((list.size() + cols - 1) / cols) * (cardh + 12 * S) - 12 * S;
+    return cy + 30 * S - y;
+}
+
+// ================================================================ the archive
+namespace {
+std::string g_archive_tab = "chronicle";
+
+// Tabs: returns the chosen one.
+void tabs(float x, float y, std::initializer_list<std::pair<const char *, std::string>> items, std::string &current) {
+    float tx = x;
+    for (auto &it : items) {
+        float tw = text_width(DISPLAY_M, 14, upper(it.second), 0.08f);
+        ImRect r(ImVec2(tx, y), ImVec2(tx + tw, y + 30 * S));
+        Hit h = hit(std::string("tab-") + it.first, r);
+        if (h.pressed) current = it.first;
+        bool on = current == it.first;
+        float hv = approach((std::string("tab-h-") + it.first).c_str(), on || h.hovered ? 1.f : 0.f, 14);
+        text(DISPLAY_M, 14, tx, y + 4 * S, col(mix(P.dim, P.text, hv)), upper(it.second), 0.08f);
+        if (on) DL->AddRectFilled(ImVec2(tx, y + 28 * S), ImVec2(tx + tw, y + 30 * S), col(P.accent_hi));
+        tx += tw + 28 * S;
+    }
+    hline(x, x + ImMax(tx - x, 0.f), y + 30 * S, col(P.line));
+}
+
+bool visible(float y0, float y1) { return y1 > -50 * S && y0 < ImGui::GetIO().DisplaySize.y + 50 * S; }
+
+// A dialogue line: the questions (the one asking) dim, the answers in full.
+float dialogue(float x, float y, float w, const Json &lines) {
+    float cy = y;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        std::string ln = lines[i].str();
+        bool ask = !ln.empty() && (ln.back() == '?' || ln.size() < 40);
+        float h = para(BODY, BODY_M, ask ? 12.5f : 13.5f, x + (ask ? 14 * S : 0), cy, w - (ask ? 14 * S : 0), 0, 0, ln, 1.55f, false);
+        if (visible(cy, cy + h)) {
+            if (ask) DL->AddRectFilled(ImVec2(x, cy + 3 * S), ImVec2(x + 2 * S, cy + h - 3 * S), col(P.line_strong));
+            para(BODY, BODY_M, ask ? 12.5f : 13.5f, x + (ask ? 14 * S : 0), cy, w - (ask ? 14 * S : 0), col(ask ? P.muted : P.text), col(P.text), ln, 1.55f);
+        }
+        cy += h + 8 * S;
+    }
+    return cy - y;
+}
+
+float chronicle(float x, float y, float w) {
+    float cy = y;
+    const Json &days = LORE["days"];
+    // The infection: the share of Manhattan by day.
+    std::vector<std::pair<int, int>> pts;
+    for (size_t i = 0; i < days.size(); ++i)
+        if (!days[i]["infected"].is_null()) pts.push_back({days[i]["day"].integer(), days[i]["infected"].integer()});
+    std::sort(pts.begin(), pts.end());
+    if (pts.size() >= 2) {
+        cy += group_head(x, cy, ImMin(w, 760 * S), t("infectionChart"));
+        float cw = ImMin(w, 760 * S), ch = 190 * S, left = x + 34 * S, right = x + cw - 10 * S, top = cy + 14 * S, bottom = cy + ch - 26 * S;
+        auto px = [&](float day) { return left + (right - left) * day / 18.f; };
+        auto py = [&](float pct) { return bottom - (bottom - top) * pct / 100.f; };
+        for (int g : {0, 25, 50, 75, 100}) {
+            hline(left, right, py((float)g), col(P.line));
+            std::string l = std::to_string(g) + "%";
+            text(MONO, 9.5f, x, py((float)g) - 7 * S, col(P.dim), l);
+        }
+        float reveal = approach("chart-reveal", 1.f, 2.5f);
+        std::vector<ImVec2> line;
+        for (auto &p : pts) line.push_back(ImVec2(px((float)p.first), py(p.second * reveal)));
+        // The area under the line, then the line and its points.
+        for (size_t i = 1; i < line.size(); ++i)
+            DL->AddQuadFilled(line[i - 1], line[i], ImVec2(line[i].x, bottom), ImVec2(line[i - 1].x, bottom), col(P.accent_hi, 0.12f));
+        DL->AddPolyline(line.data(), (int)line.size(), col(P.accent_hi), 2 * S, 0);
+        for (size_t i = 0; i < pts.size(); ++i) {
+            DL->AddCircleFilled(line[i], 3.5f * S, col(P.accent_hi));
+            std::string v = std::to_string(pts[i].second) + "%";
+            text(MONO, 10, line[i].x - text_width(MONO, 10, v) / 2, line[i].y - 18 * S, col(P.text), v);
+            std::string d = std::to_string(pts[i].first);
+            text(MONO, 9.5f, line[i].x - text_width(MONO, 9.5f, d) / 2, bottom + 6 * S, col(P.muted), d);
+        }
+        // Day 18: where the game begins.
+        float x18 = px(18);
+        for (float yy = top; yy < bottom; yy += 6 * S) DL->AddRectFilled(ImVec2(x18, yy), ImVec2(x18 + S, yy + 3 * S), col(P.muted));
+        std::string now = t("dayN", {{"n", "18"}});
+        text(MONO, 9.5f, x18 - text_width(MONO, 9.5f, now) - 6 * S, top - 4 * S, col(P.text), upper(now), 0.06f);
+        cy += ch + 20 * S;
+    }
+    // The days in the game's order: the prologue (day 18), then the flashback.
+    float lw = 168 * S, tw = ImMin(w - lw - 24 * S, 720 * S);
+    for (size_t i = 0; i < days.size(); ++i) {
+        const Json &d = days[i];
+        float h = dialogue(x + lw + 24 * S, cy, tw, d["story"]);
+        float head = 0;
+        std::string big = t("dayN", {{"n", std::to_string(d["day"].integer())}});
+        if (visible(cy, cy + ImMax(h, 90 * S))) {
+            if (d["chapter"].integer() == 0) text(MONO, 10, x, cy, col(P.accent_hi), upper(t("prologue")), 0.14f);
+            head = 14 * S;
+            text(DISPLAY_B, 26, x, cy + head, col(P.text), upper(big), 0.02f, lw);
+            if (!d["detail"].str().empty())
+                para(MONO, MONO, 10, x, cy + head + 36 * S, lw - 8 * S, col(P.muted), col(P.text), d["detail"].str(), 1.5f);
+        }
+        float rh = ImMax(h, 90 * S) + 18 * S;
+        DL->AddRectFilled(ImVec2(x + lw + 10 * S, cy + 4 * S), ImVec2(x + lw + 11 * S, cy + rh - 14 * S), col(P.line));
+        cy += rh;
+        hline(x, x + lw + 24 * S + tw, cy - 9 * S, col(P.line));
+    }
+    // The missions, episode by episode: done up to the last save's.
+    cy += 16 * S;
+    cy += group_head(x, cy, w, t("missionsTitle"));
+    std::string last;
+    long long last_t = 0;
+    const Json &saves = ST["saves"]["p1"];
+    for (size_t i = 0; i < saves.size(); ++i)
+        if (saves[i]["time"].num() > last_t && !saves[i]["mission"].str().empty()) last_t = (long long)saves[i]["time"].num(), last = saves[i]["mission"].str();
+    const Json &eps = LORE["episodes"];
+    const Json &art = ST["art"]["p1"];
+    int cols = ImMax(2, (int)((w + 10 * S) / (196 * S)));
+    float cardw = (w - 10 * S * (cols - 1)) / cols, shot = cardw * 9 / 16;
+    for (size_t e = 0; e < eps.size(); ++e) {
+        text(MONO, 10.5f, x, cy + 8 * S, col(P.muted), upper(t("episodeN", {{"n", std::to_string(eps[e]["episode"].integer())}})), 0.14f);
+        cy += 30 * S;
+        const Json &ms = eps[e]["missions"];
+        for (size_t m = 0; m < ms.size(); ++m) {
+            std::string id = ms[m]["id"].str();
+            bool done = !last.empty() && id <= last;
+            float cx = x + (m % cols) * (cardw + 10 * S), ry = cy + (m / cols) * (shot + 40 * S);
+            ImRect r(ImVec2(cx, ry), ImVec2(cx + cardw, ry + shot + 30 * S));
+            if (visible(r.Min.y, r.Max.y)) {
+                DL->AddRectFilled(r.Min, r.Max, col(P.panel_solid));
+                ImRect pic(r.Min, ImVec2(r.Max.x, ry + shot));
+                if (art.contains_string(id)) draw_picture(picture(ST["artDir"].str() + "/p1/" + id + ".bmp"), pic, done ? 0.f : 1.f, done ? 1.f : 0.5f, 1);
+                text(BODY_M, 12.5f, cx + 10 * S, ry + shot + 7 * S, col(done ? P.text : P.muted), ms[m]["name"].str(), 0, cardw - 34 * S);
+                if (done) {
+                    float mx = r.Max.x - 16 * S, my = ry + shot + 15 * S;
+                    DL->AddLine(ImVec2(mx - 5 * S, my), ImVec2(mx - 1.5f * S, my + 3.5f * S), col(OK), 1.6f * S);
+                    DL->AddLine(ImVec2(mx - 1.5f * S, my + 3.5f * S), ImVec2(mx + 5 * S, my - 3.5f * S), col(OK), 1.6f * S);
+                }
+                DL->AddRect(r.Min, r.Max, col(P.line), 0, S);
+            }
+        }
+        cy += ((ms.size() + cols - 1) / cols) * (shot + 40 * S) + 6 * S;
+    }
+    return cy - y;
+}
+
+float web_of_intrigue(float x, float y, float w) {
+    float cy = y;
+    const Json &nodes = LORE["woi"];
+    text(MONO, 10.5f, x, cy, col(P.muted), upper(t("woiCount", {{"n", std::to_string(nodes.size())}})), 0.14f);
+    cy += 26 * S;
+    // Two columns: each card goes under the shorter one.
+    int cols = w > 900 * S ? 2 : 1;
+    float gap = 14 * S, cw = (w - gap * (cols - 1)) / cols;
+    float col_y[2] = {cy, cy};
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        const Json &n = nodes[i];
+        int c = cols == 2 && col_y[1] < col_y[0] ? 1 : 0;
+        float cx = x + c * (cw + gap), ry = col_y[c], pad = 16 * S;
+        float body = 0;
+        const Json &mem = n["memory"];
+        for (size_t k = 0; k < mem.size(); ++k) body += para(BODY, BODY_M, 12.5f, 0, 0, cw - pad * 2 - 14 * S, 0, 0, mem[k].str(), 1.5f, false) + 6 * S;
+        float h = pad + 18 * S + 10 * S + (mem.size() ? body : 18 * S) + pad;
+        if (visible(ry, ry + h)) {
+            ImRect r(ImVec2(cx, ry), ImVec2(cx + cw, ry + h));
+            DL->AddRectFilled(r.Min, r.Max, col(P.panel_solid));
+            DL->AddRect(r.Min, r.Max, col(P.line), 0, S);
+            char num[16];
+            snprintf(num, sizeof num, "#%03d", n["id"].integer());
+            float nw = text(MONO, 10.5f, cx + pad, ry + pad + 3 * S, col(P.accent_hi), num, 0.06f);
+            text(DISPLAY_M, 15, cx + pad + nw + 10 * S, ry + pad, col(P.text), upper(n["name"].str()), 0.05f, cw - pad * 2 - nw - 10 * S);
+            float ty = ry + pad + 28 * S;
+            if (!mem.size()) text(BODY, 12, cx + pad, ty, col(P.dim), t("woiNoMemory"));
+            for (size_t k = 0; k < mem.size(); ++k) {
+                std::string ln = mem[k].str();
+                bool ask = !ln.empty() && ln.back() == '?';
+                float lh = para(BODY, BODY_M, 12.5f, cx + pad + 14 * S, ty, cw - pad * 2 - 14 * S, col(ask ? P.muted : P.text), col(P.text), ln, 1.5f);
+                DL->AddRectFilled(ImVec2(cx + pad, ty + 4 * S), ImVec2(cx + pad + 2 * S, ty + lh - 4 * S), col(ask ? P.line_strong : P.accent_hi, ask ? 1.f : 0.6f));
+                ty += lh + 6 * S;
+            }
+        }
+        col_y[c] = ry + h + gap;
+    }
+    return ImMax(col_y[0], col_y[1]) - y;
+}
+
+float bestiary(float x, float y, float w) {
+    float cy = y;
+    const Json &list = LORE["bestiary"];
+    int cols = ImMax(1, (int)((w + 14 * S) / (380 * S)));
+    float gap = 14 * S, cw = (w - gap * (cols - 1)) / cols, pad = 16 * S;
+    float row_y = cy, row_h = 0;
+    for (size_t i = 0; i < list.size(); ++i) {
+        const Json &b = list[i];
+        std::string name = ru() ? b["name"].str() : b["nameEn"].str(), note = ru() ? b["note"].str() : b["noteEn"].str();
+        std::string where = ru() ? b["where"].str() : b["whereEn"].str();
+        float nh = para(BODY, BODY_M, 12.5f, 0, 0, cw - pad * 2, 0, 0, note, 1.5f, false);
+        float h = pad + 20 * S + 22 * S + nh + pad;
+        if (i % cols == 0) { row_y += row_h; row_h = 0; }
+        row_h = ImMax(row_h, h + gap);
+        float cx = x + (i % cols) * (cw + gap), ry = row_y;
+        if (!visible(ry, ry + h)) continue;
+        ImRect r(ImVec2(cx, ry), ImVec2(cx + cw, ry + h));
+        DL->AddRectFilled(r.Min, r.Max, col(P.panel_solid));
+        DL->AddRect(r.Min, r.Max, col(P.line), 0, S);
+        text(DISPLAY_M, 16, cx + pad, ry + pad, col(P.text), upper(name), 0.05f, cw - pad * 2 - 80 * S);
+        // The threat: five marks.
+        int danger = b["danger"].integer();
+        for (int k = 0; k < 5; ++k) {
+            float mx = r.Max.x - pad - (5 - k) * 12 * S;
+            DL->AddRectFilled(ImVec2(mx, ry + pad + 5 * S), ImVec2(mx + 8 * S, ry + pad + 13 * S), col(k < danger ? P.accent_hi : P.line_strong));
+        }
+        text(MONO, 10, cx + pad, ry + pad + 24 * S, col(P.muted), upper(where), 0.08f, cw - pad * 2);
+        para(BODY, BODY_M, 12.5f, cx + pad, ry + pad + 42 * S, cw - pad * 2, col(P.text), col(P.text), note, 1.5f);
+    }
+    return row_y + row_h - y;
+}
+}  // namespace
+
+float page_archive(float x, float y, float w) {
+    float cy = y + title_block(x, y, w, t("navArchive"), t("archiveLede"));
+    tabs(x, cy, {{"chronicle", t("tabChronicle")}, {"web", t("tabWeb")}, {"bestiary", t("tabBestiary")}}, g_archive_tab);
+    cy += 30 * S + 22 * S;
+    if (ST["game"].str() == "p2") cy += note(x, cy - 16 * S, ImMin(w, 760 * S), t("archiveP1")) + 14 * S;
+    if (!LORE["ready"].truthy() || (!LORE["days"].size() && !LORE["woi"].size())) {
+        cy += para(BODY, BODY_M, 14, x, cy + 10 * S, ImMin(w, 560 * S), col(P.muted), col(P.text), t("archiveWait")) + 40 * S;
+        return cy - y;
+    }
+    if (g_archive_tab == "web") cy += web_of_intrigue(x, cy, w);
+    else if (g_archive_tab == "bestiary") cy += bestiary(x, cy, w);
+    else cy += chronicle(x, cy, w);
     return cy + 30 * S - y;
 }
 
@@ -1168,6 +1503,9 @@ float page_folder(float x, float y, float w) {
     std::vector<std::pair<Json, std::string>> langs = {{Json("auto"), t("langAuto")}, {Json("en"), "English"}, {Json("ru"), "Русский"}};
     Json lang = V("ui_language").str().empty() ? Json("auto") : V("ui_language");
     Json minimise = V("minimize_on_play").is_null() ? Json(true) : V("minimize_on_play");
-    cy += group(x, cy, ImMin(w, (w - GAP * S) / 2), t("launcher"), {options_row("language", lang, langs, sv("ui_language")), toggle_row("minimize", minimise, sv("minimize_on_play"))});
+    Json live = V("live_wallpaper").is_null() ? Json(true) : V("live_wallpaper");
+    cy += group(x, cy, ImMin(w, (w - GAP * S) / 2), t("launcher"), {options_row("language", lang, langs, sv("ui_language")), toggle_row("minimize", minimise, sv("minimize_on_play")),
+                                                                  toggle_row("liveWallpaper", live, sv("live_wallpaper")),
+                                                                  toggle_row("menuMusic", V("menu_music").is_null() ? Json(true) : V("menu_music"), sv("menu_music"))});
     return cy - y;
 }

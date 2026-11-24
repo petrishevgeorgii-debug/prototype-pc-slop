@@ -2,8 +2,9 @@
  *   /app0/sce_sys/trophy/trophyNN.trp   the set's pictures (PNG): the game's trophy list asks for
  *                                        them, and the unlock pop-up over the game shows them
  *   <user>/trophies/<NP comm id>.txt     what is unlocked: "<id> <unix time>" a line (written here)
- *   <user>/trophies/<NP comm id>.tsv     names, grades and descriptions when the launcher could read
- *                                        them (scripts/trophies.py); without it a trophy is "Trophy N"
+ *   <user>/trophies/<NP comm id>.tsv     names, grades and descriptions (scripts/trophies.py: the port's
+ *                                        data/trophies, or shadPS4's), Russian ones after the English when
+ *                                        the game speaks Russian; without it a trophy is "Trophy N"
  * The set is trophyNN.trp for the context's service label, else the running game's (PROTOTYPE 01,
  * PROTOTYPE 2 02: THEORDER_EBOOT names prototype2_ps4f.elf), else the first one there is; its NP
  * comm id (the name of its files) comes from sce_sys/npbind.dat. One set per process: one game runs.
@@ -97,18 +98,27 @@ static char *field(char **line) {
     if (tab) { *tab=0; *line=tab+1; } else *line=start+strlen(start);
     return start;
 }
+/* The game's language is Russian (THEORDER_LANGUAGE 8): the names' Russian columns. */
+static int russian(void) { const char *lang=getenv("THEORDER_LANGUAGE"); return lang && !strcmp(lang,"8"); }
 static void read_names(void) {
-    char path[700], line[2048];
+    char path[700], line[4096];
+    const int ru=russian();
     user_path(path,sizeof(path),".tsv");
     FILE *f=fopen(path,"rb");
     if (!f) return;
     while (fgets(line,sizeof(line),f)) {
         line[strcspn(line,"\r\n")]=0;
         char *p=line, *first=field(&p);
-        if (!strcmp(first,"title")) { snprintf(set.title,sizeof(set.title),"%s",field(&p)); continue; }
+        if (!strcmp(first,"title")) {
+            const char *en=field(&p), *other=field(&p);
+            snprintf(set.title,sizeof(set.title),"%s",ru && *other ? other : en);
+            continue;
+        }
         char *end; long id=strtol(first,&end,10);
         if (*end || id<0 || id>=TROPHY_MAX) continue;
         const char *grade=field(&p), *hidden=field(&p), *name=field(&p), *detail=field(&p);
+        const char *name_ru=field(&p), *detail_ru=field(&p);
+        if (ru && *name_ru) { name=name_ru; detail=*detail_ru ? detail_ru : detail; }
         set.grade[id]=*grade=='P' ? GRADE_PLATINUM : *grade=='G' ? GRADE_GOLD : *grade=='S' ? GRADE_SILVER :
                       *grade=='B' ? GRADE_BRONZE : GRADE_UNKNOWN;
         set.hidden[id]=*hidden=='1';

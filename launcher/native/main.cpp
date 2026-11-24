@@ -17,6 +17,7 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 Json ST;
+Json LORE;
 std::string g_page = "home";
 Capture g_capture;
 extern bool g_in_modal;
@@ -49,8 +50,8 @@ struct Modal {
     float t0 = 0;
 } g_modal;
 
-const char *PAGES[] = {"home", "graphics", "display", "controls", "gamepad", "saves", "trophies", "mods", "news", "folder"};
-const int PAGE_COUNT = 10;
+const char *PAGES[] = {"home", "graphics", "display", "controls", "gamepad", "saves", "trophies", "archive", "mods", "news", "folder"};
+const int PAGE_COUNT = 11;
 
 void palettes() {
     P1 = {rgba(8, 8, 10), rgba(14, 13, 15, 0.72f), rgba(14, 13, 15), rgba(236, 228, 218, 0.10f), rgba(236, 228, 218, 0.18f),
@@ -124,10 +125,28 @@ void notice(const Json &n) {
     toast(t(key.c_str(), {{"n", std::to_string(n["n"].integer())}}), kind);
 }
 
+// The archive's texts and the loading tips (launcher_lore.py): fetched once the pictures are made,
+// again when the buttons the tips name change.
+static bool g_lore_pending = false;
+static std::string g_lore_for;
+void fetch_lore() {
+    if (g_offline || g_lore_pending || ST["art"].is_null()) return;
+    std::string want = ST["game"].str() + "|" + V("prompts").str() + "|" + ST["pad"]["kind"].str() + "|" + ST["lang"].str();
+    if (want == g_lore_for && LORE["ready"].truthy()) return;
+    g_lore_pending = true;
+    Ipc::request("lore", Json::object(), [want](const Json &r, const std::string &err) {
+        g_lore_pending = false;
+        if (!err.empty()) return;
+        LORE = r;
+        g_lore_for = want;
+    });
+}
+
 void apply_state(const Json &s) {
     std::string old_game = ST["game"].str();
     bool had_art = !ST["art"].is_null();
     ST = s;
+    fetch_lore();
     if (!old_game.empty() && old_game != ST["game"].str()) hero_glitch();
     if (!had_art && !ST["art"].is_null()) wall_reset();
     // The window's icon: the game's own (made from sce_sys/icon0.png with the pictures).
@@ -239,6 +258,10 @@ void icon(int which, ImVec2 o, float size, ImU32 c) {
         line(7, 9, 14, 9); line(7, 12, 14, 12); line(7, 15, 11, 15);
         break;
     case 8: poly({{3, 6}, {10, 6}, {12, 8}, {21, 8}, {21, 19}, {3, 19}}, true); break;
+    case 10:  // an open file (the archive)
+        poly({{4, 6}, {10, 6}, {12, 8}, {20, 8}, {20, 19}, {4, 19}}, true);
+        line(7, 12, 17, 12); line(7, 15, 14, 15);
+        break;
     case 9:  // a trophy cup
         poly({{7, 4}, {17, 4}, {17, 10}, {15.5f, 12.6f}, {12, 14}, {8.5f, 12.6f}, {7, 10}}, true);
         poly({{7, 6}, {4, 6}, {4, 8}, {7.4f, 11.2f}}, false);
@@ -293,8 +316,60 @@ void background(float W, float H) {
         quad_h_gradient((ImTextureID)(intptr_t)pic->gray, r, ImVec2(0, 0), ImVec2(1, 1), stops, alphas, 4, col(tint, 0.5f * a));
         quad_h_gradient((ImTextureID)(intptr_t)pic->color, r, ImVec2(0, 0), ImVec2(1, 1), stops, alphas, 4, col(tint, 0.5f * a * 0.45f));
     };
-    draw_art(g_art_from, 1 - fade);
-    draw_art(g_art_to, fade);
+    // Live wallpaper: now and then the key art gives way to one of the game's mission pictures,
+    // drifting closer, and the screen glitches between them.
+    bool live = V("live_wallpaper").is_null() || V("live_wallpaper").truthy();
+    float montage = 0;
+    static std::string m_pic;
+    static int m_cycle = -1;
+    const float period = 16.f;
+    const Json &ids = ST["art"][ST["game"].str() == "p2" ? "p2" : "p1"];
+    if (live && ids.size()) {
+        float phase = fmodf(g_time, period);
+        int cycle = (int)(g_time / period);
+        if (cycle != m_cycle) { m_cycle = cycle; m_pic = ids[(size_t)((cycle * 7 + 3) % (int)ids.size())].str(); }
+        montage = phase < 9.f ? 0.f : phase < 10.2f ? ease_in_out((phase - 9.f) / 1.2f) : phase < 14.8f ? 1.f : 1 - ease_in_out((phase - 14.8f) / 1.2f);
+    }
+    draw_art(g_art_from, (1 - fade) * (1 - montage * 0.85f));
+    draw_art(g_art_to, fade * (1 - montage * 0.85f));
+    if (montage > 0.001f && !m_pic.empty()) {
+        if (Picture *pic = picture(art_dir() + sep() + (ST["game"].str() == "p2" ? "p2" : "p1") + sep() + m_pic + ".bmp")) {
+            // Ken Burns over the art's place: the picture's 16:9 cut to the art's frame, zooming in.
+            float phase = fmodf(g_time, period) - 9.f;
+            float z = 1.08f + phase * 0.012f, aspect = (r.GetWidth() / r.GetHeight()) / ((float)pic->w / pic->h);
+            float uw = ImMin(1.f, aspect) / z, uh = ImMin(1.f, 1 / aspect) / z;
+            ImVec2 uv0(0.5f - uw / 2 + phase * 0.004f, 0.5f - uh / 2), uv1(uv0.x + uw, uv0.y + uh);
+            ImVec4 tint(0.95f, 0.85f, 0.85f, 1);
+            quad_h_gradient((ImTextureID)(intptr_t)pic->gray, r, uv0, uv1, stops, alphas, 4, col(tint, 0.42f * montage));
+            quad_h_gradient((ImTextureID)(intptr_t)pic->color, r, uv0, uv1, stops, alphas, 4, col(tint, 0.18f * montage));
+        }
+    }
+    // The glitch at each change: torn slices of the art.
+    if (live && ids.size()) {
+        float phase = fmodf(g_time, period);
+        bool tear = (phase > 9.f && phase < 9.25f) || (phase > 14.8f && phase < 15.0f);
+        for (int i = 0; tear && i < 7; ++i) {
+            float yy = r.Min.y + (float)(rand() % 1000) / 1000.f * r.GetHeight(), hh = (4 + rand() % 26) * S;
+            DL->AddRectFilled(ImVec2(r.Min.x, yy), ImVec2(r.Max.x, yy + hh), col(P.accent, 0.05f + 0.05f * (rand() % 3)));
+            DL->AddRectFilled(ImVec2(r.Min.x + (rand() % 60 - 30) * S, yy + hh * 0.4f), ImVec2(r.Max.x, yy + hh * 0.5f), col(P.text, 0.06f));
+        }
+    }
+    // Spores: the virus drifting up through the window.
+    if (live) {
+        static float seeds[48][4];
+        static bool seeded = false;
+        if (!seeded) {
+            for (auto &sd : seeds) for (float &v : sd) v = (float)(rand() % 10000) / 10000.f;
+            seeded = true;
+        }
+        for (auto &sd : seeds) {
+            float life = fmodf(g_time * (0.018f + sd[2] * 0.03f) + sd[1], 1.f);
+            float px = W * (0.35f + 0.65f * sd[0]) + sinf(g_time * 0.6f + sd[3] * 6.28f) * 18 * S;
+            float py = H * (1.05f - life * 1.1f);
+            float a = 0.35f * sinf(life * IM_PI) * (0.4f + 0.6f * sd[3]);
+            DL->AddCircleFilled(ImVec2(px, py), (0.8f + 1.8f * sd[2]) * S, col(P.accent_hi, a), 8);
+        }
+    }
     // Tint: the radial one around the art, then the left-to-right one under the text.
     float rx = 1100 * S, ry = 760 * S, cx = W * 0.8f, cy = H * 0.28f;
     ImU32 v = col(P.void_);
@@ -389,8 +464,8 @@ void rail(float H) {
     DL->AddRectFilled(ImVec2(0, top), ImVec2(w, H), col(ImVec4(0, 0, 0, 0.42f)));
     vline(w - S, top, H, col(P.line));
     mark(ImVec2((w - 26 * S) / 2, top + 8 * S + (44 - 26) / 2 * S), 26 * S, col(P.accent_hi));
-    const char *labels[] = {"navHome", "navGraphics", "navDisplay", "navKeys", "navPad", "navSaves", "navTrophies", "navMods", "navNews", "navFolder"};
-    float y = top + 8 * S + 44 * S + 10 * S, item = 58 * S;
+    const char *labels[] = {"navHome", "navGraphics", "navDisplay", "navKeys", "navPad", "navSaves", "navTrophies", "navArchive", "navMods", "navNews", "navFolder"};
+    float y = top + 8 * S + 44 * S + 10 * S, item = 54 * S;
     static float bar_y = -1;
     float target_bar = -1;
     for (int i = 0; i < PAGE_COUNT; ++i) {
@@ -401,14 +476,14 @@ void rail(float H) {
         bool on = g_page == PAGES[i];
         float hv = approach((std::string("nav-h-") + PAGES[i]).c_str(), on || h.hovered ? 1.f : 0.f, 12);
         ImU32 c = col(mix(P.dim, P.text, hv));
-        static const int ICONS[] = {0, 1, 2, 3, 4, 5, 9, 6, 7, 8};
+        static const int ICONS[] = {0, 1, 2, 3, 4, 5, 9, 10, 6, 7, 8};
         icon(ICONS[i], ImVec2((w - 19 * S) / 2, iy + 10 * S), 19 * S, c);
         std::string label = t(labels[i]);
         float lw = text_width(BODY_M, 10, label, 0.02f);
         text(BODY_M, 10, (w - lw) / 2, iy + 10 * S + 19 * S + 5 * S, c, label, 0.02f);
-        char k[2] = {(char)(i == PAGE_COUNT - 1 ? '0' : '1' + i), 0};
+        char k[2] = {(char)(i == PAGE_COUNT - 1 ? '0' : i < 9 ? '1' + i : 0), 0};
         text(MONO, 8.5f, w - 15 * S, iy + 6 * S, col(P.dim, 0.5f + 0.5f * hv), k);
-        if (i == 8 && ST["update"]["newer"].truthy())
+        if (i == 9 && ST["update"]["newer"].truthy())
             DL->AddCircleFilled(ImVec2(w / 2 + 12 * S, iy + 10 * S), 2.5f * S, col(P.accent_hi));
         if (on) target_bar = iy;
     }
@@ -508,83 +583,143 @@ void dock(float x, float W, float H) {
     }
 }
 
-// ---------------------------------------------------------------- the launch panel
+// ---------------------------------------------------------------- music
+// PROTOTYPE's main menu music (launcher_art's menu_music.wav, made by theorder-probe --menu-music),
+// looped while the launcher is in front: it fades out when the game starts or the window hides.
+struct Music {
+    SDL_AudioStream *stream = nullptr;
+    Uint8 *wav = nullptr;
+    Uint32 len = 0, pos = 0, second = 0;
+    float gain = 0;
+    bool failed = false;
+} g_music;
+
+void music_tick(bool minimised) {
+    std::string path = ST["music"].str();
+    bool on = V("menu_music").is_null() || V("menu_music").truthy();
+    bool want = !g_offline && on && !path.empty() && !ST["launch"]["running"].truthy() && !minimised;
+    if (want && !g_music.stream && !g_music.failed) {
+        if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) { g_music.failed = true; return; }
+        SDL_AudioSpec spec;
+        if (SDL_LoadWAV(path.c_str(), &spec, &g_music.wav, &g_music.len) && g_music.len) {
+            g_music.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+            g_music.second = (Uint32)(SDL_AUDIO_FRAMESIZE(spec) * spec.freq);
+            if (g_music.stream) SDL_SetAudioStreamGain(g_music.stream, 0), SDL_ResumeAudioStreamDevice(g_music.stream);
+        }
+        if (!g_music.stream) g_music.failed = true;
+    }
+    if (!g_music.stream) return;
+    float target = want ? 0.32f : 0.f;
+    g_music.gain += (target - g_music.gain) * (1 - expf(-g_dt * (want ? 0.8f : 3.f)));
+    if (!want && g_music.gain < 0.003f) g_music.gain = 0;
+    SDL_SetAudioStreamGain(g_music.stream, g_music.gain);
+    if (g_music.gain <= 0) { SDL_ClearAudioStream(g_music.stream); return; }
+    // A second at a time, round and round.
+    while (SDL_GetAudioStreamQueued(g_music.stream) < (int)g_music.second) {
+        Uint32 n = ImMin(g_music.second, g_music.len - g_music.pos);
+        n -= n % 4;
+        if (!n) { g_music.pos = 0; continue; }
+        SDL_PutAudioStreamData(g_music.stream, g_music.wav + g_music.pos, (int)n);
+        g_music.pos = (g_music.pos + n) % g_music.len;
+    }
+}
+
+// ---------------------------------------------------------------- the launch screen
+// While the game starts: a loading screen in the game's style over the window's middle (a mission
+// picture drifting under red static, LOADING, the game's own loading tips in the player's buttons)
+// and the live log in a corner.
 void boot_panel(float W, float H) {
     const Json &l = ST["launch"];
     bool on = l["running"].truthy() && g_boot_shown;
-    float a = approach("boot-on", on ? 1.f : 0.f, 10);
-    float dim = approach("boot-dim", on ? 1.f : 0.f, 4);
-    if (dim > 0.01f) {
-        ImGui::SetNextWindowPos(ImVec2(0, 0));
-        ImGui::SetNextWindowSize(ImVec2(W, H));
-        ImGui::Begin("##dim", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs |
-                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-        DL = ImGui::GetWindowDrawList();
-        DL->AddRectFilled(ImVec2(0, 0), ImVec2(W, 52 * S), col(ImVec4(0, 0, 0, 0.55f * dim)));
-        DL->AddRectFilled(ImVec2(0, 52 * S), ImVec2(W, H - 88 * S), col(ImVec4(0, 0, 0, 0.55f * dim)));
-        ImGui::End();
-    }
+    float a = approach("boot-on", on ? 1.f : 0.f, 6);
     if (a < 0.01f) return;
-    float x = 76 * S + 40 * S, w = ImMin(680 * S, W - 76 * S - 80 * S), h = 18 * S + 22 * S + 10 * S + 2 * S + 10 * S + 196 * S + 10 * S + 30 * S + 16 * S;
-    float y = H - 88 * S - 14 * S - h + (1 - ease_out(a)) * 12 * S;
-    ImGui::SetNextWindowPos(ImVec2(x, y));
-    ImGui::SetNextWindowSize(ImVec2(w, h));
+    static float t0 = -1;
+    static std::string picture_id;
+    static int tip = -1;
+    if (on && t0 < 0) {
+        t0 = g_time;
+        const Json &list = ST["art"][l["game"].str() == "p2" ? "p2" : "p1"];
+        picture_id = list.size() ? list[(size_t)(rand() % list.size())].str() : "";
+        tip = LORE["hints"].size() ? rand() % (int)LORE["hints"].size() : -1;
+    }
+    if (!on && a < 0.05f) t0 = -1;
+    float x0 = 76 * S, y0 = 52 * S, x1 = W, y1 = H - 88 * S;
+    ImGui::SetNextWindowPos(ImVec2(x0, y0));
+    ImGui::SetNextWindowSize(ImVec2(x1 - x0, y1 - y0));
     ImGui::Begin("##boot", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
     DL = ImGui::GetWindowDrawList();
     float old = g_alpha;
     g_alpha = a;
-    DL->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), col(rgba(10, 9, 11, 0.97f)));
-    DL->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), col(P.line_strong), 0, S);
-    float px = x + 20 * S, pw = w - 40 * S, cy = y + 18 * S;
+    float age = t0 < 0 ? 0 : g_time - t0;
+    // The picture: slowly closer, grey, under red.
+    DL->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), col(rgba(6, 5, 7)));
+    if (!picture_id.empty()) {
+        std::string game = l["game"].str() == "p2" ? "p2" : "p1";
+        draw_picture(picture(ST["artDir"].str() + sep() + game + sep() + picture_id + ".bmp"), ImRect(ImVec2(x0, y0), ImVec2(x1, y1)),
+                     0.85f, 0.42f, a, 1.06f + age * 0.004f, ImVec2(-age * 0.6f * S, 0));
+    }
+    DL->AddRectFilledMultiColor(ImVec2(x0, y0), ImVec2(x1, y1), col(P.accent, 0.10f), col(P.accent, 0.02f), col(rgba(0, 0, 0), 0.85f), col(rgba(0, 0, 0), 0.85f));
+    for (float yy = y0; yy < y1; yy += 3 * S) DL->AddRectFilled(ImVec2(x0, yy), ImVec2(x1, yy + S), col(rgba(0, 0, 0), 0.22f));
+    // A band of static rolling down, as the game's transitions.
+    float band = y0 + fmodf(age * 90 * S, (y1 - y0) + 120 * S) - 60 * S;
+    for (int i = 0; i < 18; ++i) {
+        float yy = band + i * 3 * S, xx = x0 + (float)(rand() % 1000) / 1000.f * (x1 - x0);
+        DL->AddRectFilled(ImVec2(xx, yy), ImVec2(xx + (20 + rand() % 160) * S, yy + S), col(P.text, 0.05f));
+    }
+    // LOADING... and the bar.
+    float px = x0 + 40 * S, bottom = y1 - 40 * S, pw = ImMin(620 * S, (x1 - x0) * 0.5f);
     long long secs = ImMax(0LL, (long long)(time(nullptr) - (long long)l["since"].num()));
-    std::string title = t("starting", {{"game", l["game"].str() == "p2" ? "PROTOTYPE 2" : "PROTOTYPE"}});
-    text(DISPLAY_M, 18, px, cy, col(P.text), title, 0.14f);
-    std::string tsec = std::to_string(secs) + " s";
-    text(MONO, 11, px + pw - text_width(MONO, 11, tsec), cy + 6 * S, col(P.muted), tsec);
-    cy += 22 * S + 10 * S;
-    DL->AddRectFilled(ImVec2(px, cy), ImVec2(px + pw, cy + 2 * S), col(P.line));
+    std::string dots(1 + (int)(age * 2.5f) % 3, '.');
+    float tipy = bottom - 132 * S;
+    text(MONO, 11, px, tipy - 96 * S, col(P.accent_hi), upper(t("starting", {{"game", l["game"].str() == "p2" ? "PROTOTYPE 2" : "PROTOTYPE"}})), 0.14f);
+    text(DISPLAY_B, 54, px, tipy - 80 * S, col(P.text), upper(t("loadingTitle")) + dots, 0.03f);
+    DL->AddRectFilled(ImVec2(px, tipy - 6 * S), ImVec2(px + pw, tipy - 4 * S), col(P.line_strong));
     float prog = approach("boot-bar", ImMin(1.f, secs / 12.f), 3);
-    DL->AddRectFilled(ImVec2(px, cy), ImVec2(px + pw * prog, cy + 2 * S), col(P.accent_hi));
-    if (prog < 1) {  // a glint running along the bar while it fills
+    DL->AddRectFilled(ImVec2(px, tipy - 6 * S), ImVec2(px + pw * prog, tipy - 4 * S), col(P.accent_hi));
+    if (prog < 1) {
         float gx = px + pw * prog * fmodf(g_time * 0.8f, 1.f);
-        DL->AddRectFilled(ImVec2(gx - 12 * S, cy), ImVec2(gx, cy + 2 * S), col(ImVec4(1, 1, 1, 0.35f)));
+        DL->AddRectFilled(ImVec2(gx - 14 * S, tipy - 6 * S), ImVec2(gx, tipy - 4 * S), col(ImVec4(1, 1, 1, 0.4f)));
     }
-    cy += 2 * S + 10 * S;
-    float lh = 11.5f * 1.7f * S;
-    int fit = (int)(196 * S / lh);
-    const Json &log = l["log"];
-    int n = (int)log.size(), from = ImMax(0, n - fit);
-    DL->PushClipRect(ImVec2(px, cy), ImVec2(px + pw, cy + 196 * S), true);
-    for (int i = from; i < n; ++i) {
-        std::string line = log[i].str();
-        std::string low = line;
-        for (auto &ch : low) ch = (char)tolower((unsigned char)ch);
-        bool ok = low.find("ready") != std::string::npos || low.find(" ok") != std::string::npos || low.find("up to date") != std::string::npos ||
-                  low.find("backed up") != std::string::npos;
-        bool bad = low.find("error") != std::string::npos || low.find("failed") != std::string::npos || low.find("fatal") != std::string::npos;
-        ImVec4 c = bad ? P.text : ok ? OK : P.muted;
-        // The newest line types itself in.
-        std::string shown = line;
-        if (i == n - 1) {
-            static std::string last_line;
-            static float since = 0;
-            if (line != last_line) last_line = line, since = g_time;
-            size_t chars = (size_t)((g_time - since) * 240);
-            if (chars < shown.size()) shown = shown.substr(0, chars);
+    // The tip: a new one every 9 seconds, faded over.
+    const Json &hints = LORE["hints"];
+    if (hints.size() && tip >= 0) {
+        int n = (int)hints.size(), shown = (tip + (int)(age / 9.f)) % n;
+        float phase = fmodf(age, 9.f), fade = ImMin(1.f, ImMin(phase / 0.4f, (9.f - phase) / 0.4f));
+        float old2 = g_alpha;
+        g_alpha = a * ImClamp(fade, 0.f, 1.f);
+        text(MONO, 10, px, tipy + 14 * S, col(P.muted), upper(t("tipN", {{"n", std::to_string(shown + 1)}, {"total", std::to_string(n)}})), 0.14f);
+        para(BODY, BODY_M, 15, px, tipy + 34 * S, pw, col(P.text), col(P.text), hints[(size_t)shown].str(), 1.5f);
+        g_alpha = old2;
+    } else {
+        text(BODY, 13, px, tipy + 14 * S, col(P.muted), secs < 12 ? t("launchNote") : t("launchRunning"));
+    }
+    // The log: the newest lines in the corner.
+    float lw = ImMin(460 * S, (x1 - x0) - pw - 120 * S), lx = x1 - 40 * S - lw, lh = 11 * 1.6f * S;
+    if (lw > 200 * S) {
+        int fit = 7;
+        float ly = bottom - fit * lh - 38 * S;
+        DL->AddRectFilled(ImVec2(lx - 12 * S, ly - 12 * S), ImVec2(x1 - 28 * S, bottom + 4 * S), col(rgba(0, 0, 0), 0.55f));
+        text(MONO, 9.5f, lx, ly - 2 * S, col(P.dim), upper(t("log")) + " · " + std::to_string(secs) + " s", 0.14f);
+        ly += 16 * S;
+        const Json &log = l["log"];
+        int n = (int)log.size(), from = ImMax(0, n - fit);
+        for (int i = from; i < n; ++i) {
+            std::string line = log[i].str(), low = line;
+            for (auto &ch : low) ch = (char)tolower((unsigned char)ch);
+            bool bad = low.find("error") != std::string::npos || low.find("failed") != std::string::npos;
+            bool ok = low.find("ready") != std::string::npos || low.find(" ok") != std::string::npos;
+            text(MONO, 10.5f, lx, ly + (i - from) * lh, col(bad ? P.accent_hi : ok ? OK : P.muted), line, 0, lw);
         }
-        text(MONO, 11.5f, px, cy + (i - from) * lh + (lh - 11.5f * 1.2f * S) / 2, col(c), shown, 0, pw);
     }
-    DL->PopClipRect();
-    cy += 196 * S + 10 * S;
-    text(BODY, 12, px, cy + 7 * S, col(P.muted), secs < 12 ? t("launchNote") : t("launchRunning"));
+    // Hide: back to the launcher while the game starts.
     std::string hide = t("hide");
     float hw = text_width(BODY_M, 12.5f, hide) + 28 * S;
-    ImRect hr(ImVec2(px + pw - hw, cy), ImVec2(px + pw, cy + 30 * S));
+    ImRect hr(ImVec2(x1 - 40 * S - hw, y0 + 24 * S), ImVec2(x1 - 40 * S, y0 + 54 * S));
     Hit hh = hit("boot-hide", hr);
     float hv = approach("boot-hide-h", hh.hovered ? 1.f : 0.f);
-    DL->AddRectFilled(hr.Min, hr.Max, col(ImVec4(1, 1, 1, 0.05f * hv)));
+    DL->AddRectFilled(hr.Min, hr.Max, col(ImVec4(0, 0, 0, 0.5f + 0.1f * hv)));
     DL->AddRect(hr.Min, hr.Max, col(mix(P.line_strong, P.muted, hv)), 0, S);
-    text(BODY_M, 12.5f, hr.Min.x + 14 * S, cy + 7 * S, col(P.text), hide);
+    text(BODY_M, 12.5f, hr.Min.x + 14 * S, hr.Min.y + 7 * S, col(P.text), hide);
     if (hh.pressed) g_boot_shown = false;
     g_alpha = old;
     ImGui::End();
@@ -696,11 +831,15 @@ void page_area(float x, float y, float W, float H) {
     g_alpha = ease_out(tp);
     float slide = (1 - ease_out(tp)) * 10 * S;
     float px = x + 40 * S, pw = W - x - 40 * S - 34 * S, py = y - g_scroll + 30 * S + slide;
+    // Wide windows: lists and settings keep a readable width; home, saves and trophies use it all.
+    if (g_page != "home" && g_page != "saves" && g_page != "trophies" && g_page != "archive")
+        pw = ImMin(pw, 1320 * S);
     float content = 0;
     if (g_page == "home") content = page_home(px, py, pw);
     else if (g_page == "controls") content = page_controls(px, py, pw);
     else if (g_page == "saves") content = page_saves(px, py, pw);
     else if (g_page == "trophies") content = page_trophies(px, py, pw);
+    else if (g_page == "archive") content = page_archive(px, py, pw);
     else if (g_page == "mods") content = page_mods(px, py, pw);
     else if (g_page == "news") content = page_news(px, py, pw);
     else if (g_page == "folder") content = page_folder(px, py, pw);
@@ -876,12 +1015,13 @@ void capture_box(ImRect r) { g_capture_box = r; }
 
 // ================================================================ main
 int main(int argc, char **argv) {
-    std::string state_file, shot, start_page, start_game;
+    std::string state_file, shot, start_page, start_game, lore_file;
     int frames = 0, size_w = 0, size_h = 0;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
         if (a == "--state") state_file = next();
+        else if (a == "--lore") lore_file = next();
         else if (a == "--shot") shot = next();
         else if (a == "--page") start_page = next();
         else if (a == "--game") start_game = next();
@@ -897,6 +1037,7 @@ int main(int argc, char **argv) {
     g_offline = !state_file.empty();
     if (g_offline) {
         ST = Json::parse(read_file(state_file.c_str()));
+        if (!lore_file.empty()) LORE = Json::parse(read_file(lore_file.c_str()));
         if (!start_game.empty()) ST.set("game", start_game);
     } else if (!Ipc::start()) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "PROTOTYPE", "Start Prototype.exe: this window is its launcher.", nullptr);
@@ -1001,6 +1142,7 @@ int main(int argc, char **argv) {
         g_script.insert(g_script.end(), later.begin(), later.end());
         SDL_Event e;
         bool minimised = SDL_GetWindowFlags(g_win) & SDL_WINDOW_MINIMIZED;
+        music_tick(minimised);
         if (minimised && SDL_WaitEventTimeout(&e, 250)) SDL_PushEvent(&e);
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(g_win))) running = false;

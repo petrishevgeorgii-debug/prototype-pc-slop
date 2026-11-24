@@ -113,6 +113,8 @@ float page_settings(const std::string &page, float x, float y, float w);
 float page_controls(float x, float y, float w);
 float page_saves(float x, float y, float w);
 float page_trophies(float x, float y, float w);
+float page_archive(float x, float y, float w);
+extern Json LORE;                // the archive and the loading tips (lore action)
 float page_mods(float x, float y, float w);
 float page_news(float x, float y, float w);
 float page_folder(float x, float y, float w);

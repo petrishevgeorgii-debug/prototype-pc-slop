@@ -1332,6 +1332,10 @@ int main(int argc, char **argv) {
         else puts("CPU: complete");
         return 0;
     }
+    if (argc == 5 && !strcmp(argv[1], "--menu-music")) {
+        /* The launcher's music (runtime_music.c): a sound bank's track as a stereo WAV. */
+        return runtime_menu_music(argv[2], argv[3], argv[4]);
+    }
     if (argc == 2 && !strcmp(argv[1], "--gamepad")) {
         /* Before the memory reservation: this only asks SDL, nothing of the game is set up yet. */
         runtime_pad_describe();

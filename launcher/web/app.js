@@ -12,6 +12,14 @@ const TEXT = {
   ru: {
     brandSub: 'BIOHAZARD BUNDLE · ПОРТ НА ПК', p1Sub: '2009 · АЛЕКС МЕРСЕР', p2Sub: '2012 · ДЖЕЙМС ХЕЛЛЕР',
     navHome: 'Главная', navGraphics: 'Графика', navDisplay: 'Экран', navKeys: 'Клавиши', navPad: 'Геймпад',
+    padTitle: 'Геймпад', padNone: 'Не подключён', padNoneHint: 'Подключите DualSense, DualShock 4 или Xbox: лаунчер заметит его в течение 20 секунд.',
+    padUsb: 'USB', padWireless: 'Bluetooth', padCharging: 'заряжается', padCharged: 'заряжен', padWired: 'питание по проводу',
+    padHint: 'R3 + L2 — меню порта в игре', sideTitle: 'Оборудование',
+    navArchive: 'Архив', archiveLede: 'История PROTOTYPE из файлов самой игры: хроника заражения по дням с рассказом Алекса, все цели Цепи событий с их воспоминаниями и враги, которые встретятся в Нью-Йорке.',
+    tabChronicle: 'Хроника', tabWeb: 'Цепь событий', tabBestiary: 'Бестиарий', infectionChart: 'Заражено населения', dayN: 'День {n}', prologue: 'Пролог',
+    missionsTitle: 'Задания', episodeN: 'Эпизод {n}', woiCount: 'Целей: {n}', woiNoMemory: 'У этой цели нет записанного воспоминания.',
+    archiveWait: 'Архив собирается из файлов игры: он появится, когда будет выбрана папка игры.', archiveP1: 'Архив сделан по PROTOTYPE. У PROTOTYPE 2 свои файлы, их добавим позже.',
+    loadingTitle: 'Загрузка', tipN: 'Совет {n} из {total}',
     navTrophies: 'Трофеи', trophiesLede: 'Трофеи как на PS4: когда вы получаете трофей, в игре всплывает уведомление, а здесь видно всё, что уже открыто. Картинки берутся из ваших файлов игры.',
     trophyProgress: '{n} из {total}', trophyLocked: 'не получен', trophyHidden: 'Скрытый трофей', trophyN: 'Трофей {n}',
     noTrophies: 'Трофеи появятся, когда будет выбрана папка игры.',
@@ -108,7 +116,9 @@ const TEXT = {
       lightbar: ['Световая панель', 'Подсвечивается цветами игры, как на PS4.'],
       haptics: ['HD-вибрация', 'DualSense по USB: у каждого движения своя отдача — щелчок хлыста, шаги по стене.'],
       soundHaptics: ['Звуки в вибрации', 'HD-вибрация повторяет звуки игры: взрывы, стрельбу, танки. Музыку — нет.'],
-      language: ['Язык лаунчера', 'Язык самой игры зависит от ваших файлов игры.'],
+      menuMusic: ['Музыка из меню игры', 'Пока открыт лаунчер, играет музыка главного меню PROTOTYPE из ваших файлов игры. Затихает, когда игра запускается.'],
+      liveWallpaper: ['Живые обои', 'Фон лаунчера оживает: ключевой арт сменяется кадрами миссий, по экрану плывут споры вируса.'],
+    language: ['Язык лаунчера', 'Язык самой игры зависит от ваших файлов игры.'],
       minimize: ['Сворачивать во время игры', 'Лаунчер сворачивается, пока идёт игра, и возвращается, когда вы из неё выйдете.']
     },
     opt: { asGame: 'Как в игре', windowed: 'В окне', borderless: 'Без рамки', fullscreen: 'Полный экран', auto: 'Авто',
@@ -118,6 +128,14 @@ const TEXT = {
   en: {
     brandSub: 'BIOHAZARD BUNDLE · PC PORT', p1Sub: '2009 · ALEX MERCER', p2Sub: '2012 · JAMES HELLER',
     navHome: 'Home', navGraphics: 'Graphics', navDisplay: 'Display', navKeys: 'Keys', navPad: 'Gamepad',
+    padTitle: 'Gamepad', padNone: 'Not connected', padNoneHint: 'Connect a DualSense, DualShock 4 or Xbox pad: the launcher notices it within 20 seconds.',
+    padUsb: 'USB', padWireless: 'Bluetooth', padCharging: 'charging', padCharged: 'charged', padWired: 'powered by cable',
+    padHint: 'R3 + L2 — the port menu in game', sideTitle: 'Equipment',
+    navArchive: 'Archive', archiveLede: 'PROTOTYPE’s story from the game’s own files: the outbreak day by day in Alex’s words, every Web of Intrigue target with its memory, and the enemies New York holds.',
+    tabChronicle: 'Chronicle', tabWeb: 'Web of Intrigue', tabBestiary: 'Bestiary', infectionChart: 'Population infected', dayN: 'Day {n}', prologue: 'Prologue',
+    missionsTitle: 'Missions', episodeN: 'Episode {n}', woiCount: 'Targets: {n}', woiNoMemory: 'This target has no recorded memory.',
+    archiveWait: 'The archive is made from the game files: it appears once the game folder is set.', archiveP1: 'The archive is PROTOTYPE’s. PROTOTYPE 2 keeps its own files; they come later.',
+    loadingTitle: 'Loading', tipN: 'Tip {n} of {total}',
     navTrophies: 'Trophies', trophiesLede: 'Trophies as on the PS4: a notice pops up in game when you earn one, and this page shows everything unlocked so far. The pictures come from your game files.',
     trophyProgress: '{n} of {total}', trophyLocked: 'locked', trophyHidden: 'Hidden trophy', trophyN: 'Trophy {n}',
     noTrophies: 'The trophies appear once the game folder is set.',
@@ -214,7 +232,9 @@ const TEXT = {
       lightbar: ['Light bar', 'Shows the game’s colours, as on the PS4.'],
       haptics: ['HD haptics', 'DualSense on USB: each move has a feel of its own, a whip’s crack, steps on a wall.'],
       soundHaptics: ['Sound haptics', 'HD haptics also play the game’s sounds: explosions, gunfire, tanks. Not the music.'],
-      language: ['Launcher language', 'The game’s own language comes from your game files.'],
+      menuMusic: ['Main menu music', 'While the launcher is open, PROTOTYPE’s main menu music from your game files plays. It fades out when the game starts.'],
+      liveWallpaper: ['Live wallpaper', 'The launcher’s background comes alive: the key art gives way to mission pictures, and spores of the virus drift up.'],
+    language: ['Launcher language', 'The game’s own language comes from your game files.'],
       minimize: ['Minimise while playing', 'The launcher minimises while the game runs and comes back when you quit.']
     },
     opt: { asGame: 'Game default', windowed: 'Windowed', borderless: 'Borderless', fullscreen: 'Fullscreen', auto: 'Automatic',
@@ -638,7 +658,8 @@ function renderTrophies() {
   const pct = Math.floor(set.unlocked * 100 / set.total);
   const head = el('div', 'tr-head'), pic = el('div', 'pic'), sum = el('div', 'sum');
   if (set.icon) pic.style.backgroundImage = `url("/art/${set.icon}.png")`;
-  sum.append(el('h3', '', set.title || (S.game === 'p2' ? 'PROTOTYPE 2' : 'PROTOTYPE')));
+  const ruText = L === TEXT.ru;
+  sum.append(el('h3', '', (ruText && set.titleRu) || set.title || (S.game === 'p2' ? 'PROTOTYPE 2' : 'PROTOTYPE')));
   const big = el('div', 'pct', pct + '%'); big.append(el('small', '', t('trophyProgress', { n: set.unlocked, total: set.total })));
   const bar = el('div', 'bar'), fill = el('i'); fill.style.width = pct + '%'; bar.append(fill);
   const grades = el('div', 'grades');
@@ -661,10 +682,11 @@ function renderTrophies() {
     const ic = el('div', 'ic', secret ? '?' : '');
     if (tr.icon && !secret) ic.style.backgroundImage = `url("/art/${tr.icon}.png")`;
     const tx = el('div', 'tx');
-    const name = secret ? t('trophyHidden') : tr.name || t('trophyN', { n: tr.id });
+    const inRu = ruText && tr.nameRu, detail = inRu && tr.detailRu ? tr.detailRu : tr.detail;
+    const name = secret ? t('trophyHidden') : (inRu ? tr.nameRu : tr.name) || t('trophyN', { n: tr.id });
     const strong = el('strong', '', name); strong.style.color = 'var(--' + (unlocked ? 'text' : 'muted') + ')';
     tx.append(strong);
-    if (tr.name && !secret) { const p = el('p', '', tr.detail); p.title = tr.detail; p.style.color = 'var(--muted)'; tx.append(p); }
+    if (tr.name && !secret) { const p = el('p', '', detail); p.title = detail; p.style.color = 'var(--muted)'; tx.append(p); }
     const when = el('time', '');
     if (tr.grade) when.append(el('i', 'cup g-' + tr.grade));
     when.append(unlocked ? fmtDate(tr.time) : t('trophyLocked'));

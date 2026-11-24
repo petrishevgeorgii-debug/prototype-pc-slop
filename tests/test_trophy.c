@@ -56,7 +56,7 @@ int main(void) {
     /* Names from the launcher: trophy 0 is the platinum. */
     snprintf(path,sizeof(path),"%s/user/trophies/NPWR00001_00.tsv",root);
     FILE *f=fopen(path,"wb"); assert(f);
-    fputs("title\tTest Game\n0\tP\t0\tAll of them\tEvery trophy\n1\tG\t0\tFirst\tThe first one\n2\tB\t1\tSecond\tA secret\n",f);
+    fputs("title\tTest Game\tТест\n0\tP\t0\tAll of them\tEvery trophy\tВсе\tВсё\n1\tG\t0\tFirst\tThe first one\tПервый\tПервый трофей\n2\tB\t1\tSecond\tA secret\n",f);
     fclose(f);
 
     int32_t ctx=0, handle=0, platinum=0;
@@ -112,6 +112,16 @@ int main(void) {
     assert(trophy_context(&ctx,1,7,0)==0 && !set.named && set.count==3); /* label 7: the game's set */
     assert(trophy_unlock(ctx,handle,2,&platinum)==0 && platinum==-1 && popup_grade==GRADE_UNKNOWN && !popup_name[0]);
     assert(trophy_unlock(ctx,handle,1,&platinum)==0 && platinum==0 && popup_grade==GRADE_PLATINUM);
+    /* Russian: the Russian columns where there are some. */
+    putenv((char *)"THEORDER_LANGUAGE=8");
+    snprintf(path,sizeof(path),"%s/user/trophies/NPWR00001_00.tsv",root);
+    f=fopen(path,"wb"); assert(f);
+    fputs("title\tTest Game\tТест\n1\tG\t0\tFirst\tThe first one\tПервый\tПервый трофей\n2\tB\t0\tSecond\tTwo\n",f);
+    fclose(f);
+    memset(&set,0,sizeof(set));
+    assert(trophy_context(&ctx,1,1,0)==0);
+    assert(!strcmp(set.title,"Тест") && !strcmp(set.name[1],"Первый") && !strcmp(set.detail[1],"Первый трофей"));
+    assert(!strcmp(set.name[2],"Second"));
     puts("trophy test: ok");
     return 0;
 }

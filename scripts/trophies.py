@@ -6,7 +6,8 @@ own game files (nothing ships).
   * sce_sys/trophy/trophyNN.trp: each set's pictures (plain PNG), written once to
     <art>/trophies/<NP comm id>/NNN.bmp|png and icon0.bmp|png (the native window takes BMP);
   * the names, grades and descriptions are in the set's TROP.ESFM, encrypted with the console's
-    trophy key. They are read, when possible, from
+    trophy key. The port carries them for PROTOTYPE and PROTOTYPE 2 (data/trophies/<NP comm id>.tsv,
+    with Russian ones of its own); for another set they are read, when possible, from
       - shadPS4's copy of the set (it decrypts it with the key the player gave it):
         <shadPS4>/user/game_data/<title>/TrophyFiles/trophyNN/Xml/TROP.XML, or
       - the TRP itself with that key (shadPS4's config.toml, [Keys] TrophyKey);
@@ -257,7 +258,8 @@ def write_names(path, parsed):
 
 
 def read_names(path):
-    title, out = '', {}
+    """(title, {id: {grade, hidden, name, detail, name_ru, detail_ru}}); title: (English, Russian)."""
+    title, out = ('', ''), {}
     try:
         text = path.read_text(encoding='utf-8', errors='replace')
     except OSError:
@@ -265,9 +267,10 @@ def read_names(path):
     for line in text.splitlines():
         f = line.split('\t')
         if f[0] == 'title' and len(f) > 1:
-            title = f[1]
+            title = (f[1], f[2] if len(f) > 2 else '')
         elif f[0].isdigit() and len(f) >= 5:
-            out[int(f[0])] = {'grade': f[1], 'hidden': f[2] == '1', 'name': f[3], 'detail': f[4]}
+            out[int(f[0])] = {'grade': f[1], 'hidden': f[2] == '1', 'name': f[3], 'detail': f[4],
+                              'name_ru': f[5] if len(f) > 5 else '', 'detail_ru': f[6] if len(f) > 6 else ''}
     return title, out
 
 
@@ -302,9 +305,13 @@ def _pictures(trp, entries, out):
         flat.save(out / f'{stem}.bmp')
 
 
-def generate(game_dir, art_dir, user_dir, shadps4=None, log=print):
-    """Pictures and names for each set (once, while the files stay the same); returns summary()."""
-    art_dir, user_dir = Path(art_dir), Path(user_dir)
+DATA = Path(__file__).resolve().parent.parent / 'data' / 'trophies'
+
+
+def generate(game_dir, art_dir, user_dir, shadps4=None, log=print, data=None):
+    """Pictures and names for each set (once, while the files stay the same); returns summary().
+    `data`: the port's names (data/trophies)."""
+    art_dir, user_dir, data = Path(art_dir), Path(user_dir), Path(data) if data else DATA
     dirs = None
     for number, ident, trp in sets(game_dir):
         try:
@@ -325,6 +332,17 @@ def generate(game_dir, art_dir, user_dir, shadps4=None, log=print):
             except Exception as error:  # the page shows no pictures
                 log(f'trophies: {ident}: pictures: {error}')
         names = user_dir / 'trophies' / f'{ident}.tsv'
+        shipped = data / f'{ident}.tsv'
+        if shipped.is_file():
+            # The port's own names (with the Russian ones): they replace any other copy.
+            try:
+                if not names.is_file() or names.read_bytes() != shipped.read_bytes():
+                    names.parent.mkdir(parents=True, exist_ok=True)
+                    names.write_bytes(shipped.read_bytes())
+                    log(f'trophies: {ident}: names from the port')
+            except OSError as error:
+                log(f'trophies: {ident}: names: {error}')
+            continue
         if names.is_file():
             continue
         if dirs is None:
@@ -369,10 +387,11 @@ def summary(game_dir, art_dir, user_dir):
             if grade in grades:
                 grades[grade][0] += 1
                 grades[grade][1] += i in unlocked
-            trophies.append({'id': i, 'name': n.get('name', ''), 'detail': n.get('detail', ''), 'grade': grade,
+            trophies.append({'id': i, 'name': n.get('name', ''), 'detail': n.get('detail', ''),
+                             'nameRu': n.get('name_ru', ''), 'detailRu': n.get('detail_ru', ''), 'grade': grade,
                              'hidden': n.get('hidden', False), 'time': unlocked.get(i, 0),
                              'icon': f'trophies/{ident}/{i:03d}' if (pictures / f'{i:03d}.bmp').is_file() else ''})
-        out[game] = {'id': ident, 'title': title, 'named': bool(names), 'total': len(ids),
+        out[game] = {'id': ident, 'title': title[0], 'titleRu': title[1], 'named': bool(names), 'total': len(ids),
                      'unlocked': sum(1 for i in ids if i in unlocked), 'grades': grades,
                      'icon': f'trophies/{ident}/icon0' if (pictures / 'icon0.bmp').is_file() else '',
                      'trophies': trophies}

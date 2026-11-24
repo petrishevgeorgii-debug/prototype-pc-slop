@@ -64,6 +64,9 @@ for tool in glslangValidator spirv-cross; do
     fi
 done
 cp -r scripts patches "$dest/"
+# The trophies' names (scripts/trophies.py; the game has them encrypted only).
+mkdir -p "$dest/data"
+cp -r data/trophies "$dest/data/"
 mkdir -p "$dest/fsr4_shaders"
 cp -r fsr4_shaders/. "$dest/fsr4_shaders/"
 mkdir -p "$dest/licenses"

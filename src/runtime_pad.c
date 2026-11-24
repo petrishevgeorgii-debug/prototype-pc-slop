@@ -941,14 +941,29 @@ int runtime_pad_describe(void) {
     }
     if (!g) puts("Gamepad: none");
     else {
+        /* The battery comes with the pad's first reports: pump a little longer. */
+        int percent=-1;
+        SDL_PowerState power=SDL_POWERSTATE_UNKNOWN;
+        for (int waited=0; waited<25; ++waited) {
+            SDL_PumpEvents();
+            power=SDL_GetGamepadPowerInfo(g,&percent);
+            if (power!=SDL_POWERSTATE_UNKNOWN && power!=SDL_POWERSTATE_ERROR) break;
+            SDL_Delay(10);
+        }
+        const SDL_JoystickConnectionState link=SDL_GetGamepadConnectionState(g);
         const char *type=SDL_GetGamepadStringForType(SDL_GetGamepadType(g));
         const char *name=SDL_GetGamepadName(g);
-        printf("Gamepad: type=%s south=%s east=%s west=%s north=%s name=%s\n",
+        /* name last: it has spaces. */
+        printf("Gamepad: type=%s south=%s east=%s west=%s north=%s power=%s battery=%d link=%s name=%s\n",
                type ? type : "unknown",
                label_name(SDL_GetGamepadButtonLabel(g,SDL_GAMEPAD_BUTTON_SOUTH)),
                label_name(SDL_GetGamepadButtonLabel(g,SDL_GAMEPAD_BUTTON_EAST)),
                label_name(SDL_GetGamepadButtonLabel(g,SDL_GAMEPAD_BUTTON_WEST)),
                label_name(SDL_GetGamepadButtonLabel(g,SDL_GAMEPAD_BUTTON_NORTH)),
+               power==SDL_POWERSTATE_ON_BATTERY ? "battery" : power==SDL_POWERSTATE_CHARGING ? "charging" :
+               power==SDL_POWERSTATE_CHARGED ? "charged" : power==SDL_POWERSTATE_NO_BATTERY ? "wired" : "unknown",
+               percent,
+               link==SDL_JOYSTICK_CONNECTION_WIRED ? "usb" : link==SDL_JOYSTICK_CONNECTION_WIRELESS ? "wireless" : "unknown",
                name ? name : "unknown");
         SDL_CloseGamepad(g);
     }

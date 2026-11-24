@@ -129,6 +129,7 @@ class Backend:
         self.busy = None
         self.notice = None        # a message for the page's next poll
         self.art = None
+        self.lore = None          # the archive's texts (scripts/launcher_lore.py)
         self.art_dir = L.PORT_DIR / 'out' / 'launcher'
         self.pad = None
         self.update = None
@@ -148,6 +149,13 @@ class Backend:
             self.art = {'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': []}
             return
         self.load_trophies(game)
+        self.load_music(game)
+        try:
+            import launcher_lore
+            self.lore = launcher_lore.generate(game, self.art_dir, log=print)
+        except Exception as error:  # the archive pages stay empty
+            print(f'launcher: lore: {error}')
+            self.lore = None
         try:
             import launcher_art
             self.art = launcher_art.generate(game, self.art_dir, log=print)
@@ -155,11 +163,42 @@ class Backend:
             print(f'launcher: art: {error}')
             self.art = {'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': []}
 
+    def load_music(self, game):
+        """PROTOTYPE's main menu music for the launcher (theorder-probe --menu-music), once per bank."""
+        bank = Path(game) / 'p1' / 'audio' / 'front_end_sounds.p3d'
+        out = self.art_dir / 'menu_music.wav'
+        stamp = self.art_dir / 'menu_music.txt'
+        exe = 'theorder-probe.exe' if self.L.WINDOWS else 'theorder-probe'
+        probe = next((p for p in (self.L.PORT_DIR / 'bin' / exe, self.L.PORT_DIR / 'out' / exe) if p.is_file()), None)
+        if not bank.is_file() or not probe:
+            return
+        key = f'1 {bank.stat().st_size} {int(bank.stat().st_mtime)}'
+        try:
+            if out.is_file() and stamp.read_text(encoding='ascii') == key:
+                return
+        except OSError:
+            pass
+        env = dict(os.environ)
+        if self.L.WINDOWS and not (probe.parent / 'avcodec-61.dll').is_file() and not list(probe.parent.glob('avcodec-*.dll')):
+            clang64 = Path(env.get('MSYS2_ROOT', r'C:\msys64')) / 'clang64' / 'bin'
+            env['PATH'] = f'{clang64}{os.pathsep}{env.get("PATH", "")}'
+        try:
+            self.art_dir.mkdir(parents=True, exist_ok=True)
+            r = subprocess.run([str(probe), '--menu-music', str(bank), 'front_end_surround', str(out)],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               timeout=120, env=env, creationflags=self.L.NO_WINDOW)
+            print(f'launcher: {r.stdout.strip()[-300:]}')
+            if r.returncode == 0 and out.is_file():
+                stamp.write_text(key, encoding='ascii')
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(f'launcher: menu music: {error}')
+
     def load_trophies(self, game):
         """The trophy sets' pictures and, when shadPS4 has them, names (scripts/trophies.py)."""
         try:
             import trophies
-            trophies.generate(game, self.art_dir, self.L.PORT_DIR / 'user', self.values.get('shadps4_dir'), log=print)
+            trophies.generate(game, self.art_dir, self.L.PORT_DIR / 'user', self.values.get('shadps4_dir'), log=print,
+                              data=self.L.PORT_DIR / 'data' / 'trophies')
         except Exception as error:  # the page shows the trophies without pictures
             print(f'launcher: trophies: {error}')
 
@@ -200,7 +239,13 @@ class Backend:
                         fields = dict(f.split('=', 1) for f in line[len('Gamepad:'):].split() if '=' in f)
                         name = line.split('name=', 1)[1].strip() if 'name=' in line else ''
                         kind = 'xbox' if fields.get('south') == 'a' else 'playstation'
-                        self.pad = {'kind': kind, 'type': fields.get('type', ''), 'name': name}
+                        try:
+                            battery = int(fields.get('battery', '-1'))
+                        except ValueError:
+                            battery = -1
+                        self.pad = {'kind': kind, 'type': fields.get('type', ''), 'name': name,
+                                    'power': fields.get('power', 'unknown'), 'battery': battery,
+                                    'link': fields.get('link', 'unknown')}
                 except (OSError, subprocess.TimeoutExpired, ValueError):
                     pass
             time.sleep(20)
@@ -368,7 +413,7 @@ class Backend:
         notice, self.notice = self.notice, None
         keys = ('anisotropy', 'fsr1', 'rcas', 'rcas_strength', 'display_mode', 'vsync', 'show_fps', 'prompts',
                 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar', 'menu_vibration',
-                'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play')
+                'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'live_wallpaper', 'menu_music')
         return {
             'version': self.L.VERSION, 'beta': self.L.BETA, 'lang': self.lang, 'game': self.game,
             'gameDir': v.get('game_dir', ''), 'values': {k: v.get(k) for k in keys}, 'perGame': v['per_game'],
@@ -379,6 +424,7 @@ class Backend:
             'cache': {'mb': round(size / 1e6), 'files': files}, 'prepared': {g: self.prepared(g) for g in ('p1', 'p2')},
             'playTime': v.get('play_time', {}), 'launch': self.launch_state(), 'notice': notice,
             'releases': RELEASES_PAGE, 'artDir': str(self.art_dir), 'trophies': self.trophies(),
+            'music': str(self.art_dir / 'menu_music.wav') if (self.art_dir / 'menu_music.wav').is_file() else '',
         }
 
     # ---- actions (from the page)
@@ -391,6 +437,39 @@ class Backend:
 
     def do_state(self):
         return self.state()
+
+    # The button symbols of the game's texts, as the player's buttons.
+    PAD_SYMBOLS = {
+        'playstation': {'◊': '✕', '£': '□', '³': '△', '±': '○', '¹': 'L1', '¥': 'R1', '»': 'L2', '¼': 'R2', '§': 'R3',
+                        '·': 'TOUCHPAD', '½': '↑', '¯': '→', '¾': '↓', '¬': '←', '´': 'D-PAD', 'µ': 'L', '¶': 'R'},
+        'xbox': {'◊': 'A', '£': 'X', '³': 'Y', '±': 'B', '¹': 'LB', '¥': 'RB', '»': 'LT', '¼': 'RT', '§': 'RS',
+                 '·': 'VIEW', '½': '↑', '¯': '→', '¾': '↓', '¬': '←', '´': 'D-PAD', 'µ': 'LS', '¶': 'RS'},
+    }
+
+    def hint_symbols(self):
+        prompts = self.values.get('prompts', 'auto')
+        if prompts == 'auto':
+            prompts = ('xbox' if self.pad.get('kind') == 'xbox' else 'gamepad') if self.pad else 'keyboard'
+        if prompts in ('gamepad', 'xbox') or self.game == 'p2':
+            table = self.PAD_SYMBOLS['xbox' if prompts == 'xbox' and self.game == 'p1' else 'playstation']
+            return {k: f'[{v}]' for k, v in table.items()}
+        try:
+            import proto_controls
+            import proto_prompts
+            full = proto_controls.layout(self.values.get('controls'))
+            return proto_prompts.prompt_texts(full, self.lang == 'ru')
+        except Exception:
+            return {k: f'[{v}]' for k, v in self.PAD_SYMBOLS['playstation'].items()}
+
+    def do_lore(self):
+        """The archive's texts and the loading tips in the player's buttons."""
+        lore = self.lore or {}
+        hints = []
+        if lore.get('hints'):
+            import launcher_lore
+            hints = launcher_lore.readable_hints(lore['hints'], self.hint_symbols())
+        return {'ready': self.lore is not None, 'hints': hints, 'days': lore.get('days', []),
+                'episodes': lore.get('episodes', []), 'woi': lore.get('woi', []), 'bestiary': lore.get('bestiary', [])}
 
     def do_poll(self):
         notice, self.notice = self.notice, None
@@ -414,7 +493,7 @@ class Backend:
             if key not in ('anisotropy', 'fsr1', 'rcas', 'rcas_strength', 'display_mode', 'vsync', 'show_fps',
                            'prompts', 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar',
                            'menu_vibration', 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language',
-                           'minimize_on_play'):
+                           'minimize_on_play', 'live_wallpaper', 'menu_music'):
                 raise ValueError(f'unknown setting {key}')
             self.values[key] = value
             if key == 'ui_language':
