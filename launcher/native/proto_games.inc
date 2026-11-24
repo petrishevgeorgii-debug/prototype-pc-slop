@@ -181,6 +181,7 @@ void palette_open(bool search) {
     palette_build();
     modal(M_PALETTE);
     bump("paletteUses");
+    quest_bump("q.palette", 1);
 }
 void palette_modal() {
     g_pal.feed(60);
@@ -250,6 +251,7 @@ void console_run(const std::string &line) {
         con(L("help, version, paths, clear, fps, time, uptime, sysinfo", "help, version, paths, clear, fps, time, uptime, sysinfo"));
         con(L("theme <имя>, goto <раздел>, play, mute, shot, stats, feats", "theme <name>, goto <section>, play, mute, shot, stats, feats"));
         con(L("pet <имя>, game <имя>, codename, ball <вопрос>, roll, echo <текст>, disco, flip, quit", "pet <name>, game <name>, codename, ball <question>, roll, echo <text>, disco, flip, quit"));
+        con(L("calc <выражение>, date, whoami, xp, quests, themes, timer <мин> [текст], web, cinema, vis, fortune, coin, dice, rain, matrix", "calc <expression>, date, whoami, xp, quests, themes, timer <min> [text], web, cinema, vis, fortune, coin, dice, rain, matrix"));
     }
     else if (cmd == "version") con("PROTOTYPE PC port " + ST["version"].str() + (ST["beta"].integer() ? " b" + std::to_string(ST["beta"].integer()) : "") + ", SDL " +
                                    std::to_string(SDL_MAJOR_VERSION) + "." + std::to_string(SDL_MINOR_VERSION) + ", Dear ImGui " + IMGUI_VERSION);
@@ -297,7 +299,8 @@ void console_run(const std::string &line) {
     else if (cmd == "flip") { g_flip_until = g_time + 15; secret("flip"); con("!dlrow olleh"); }
     else if (cmd == "quit" || cmd == "exit") { modal(M_NONE); g_exit_t0 = g_time; }
     else if (cmd == "mercer" || cmd == "blacklight") { secret("console_word"); con(L("Доступ запрещён. Попытка записана.", "Access denied. The attempt is logged.")); }
-    else con(L("неизвестная команда: ", "unknown command: ") + cmd + L(" (help — список)", " (help — the list)"));
+    else if (hundred_console(cmd, arg)) {
+    } else con(L("неизвестная команда: ", "unknown command: ") + cmd + L(" (help — список)", " (help — the list)"));
 }
 void console_modal() {
     g_con.feed(160);
@@ -931,7 +934,13 @@ std::string weekday_name(int wd) {
     return ru() ? r_[wd % 7] : e_[wd % 7];
 }
 Item ainfo(const std::string &label, const std::string &value) { return info(label, value, ORANGE); }
+Content lab_(const std::string &cat);
 Content lab(const std::string &cat) {
+    Content c = lab_(cat);
+    if (cat != "about") hundred_lab(c, cat);
+    return c;
+}
+Content lab_(const std::string &cat) {
     Content c;
     if (cat == "tools") {
         c.items.push_back(action("pal", L("Палитра команд", "Command palette"), "Ctrl+K", [] { palette_open(false); }, L("Найти и открыть что угодно: раздел, команду, цель Цепи событий, трек, настройку.", "Find and open anything: a section, a command, a target, a track, a setting.")));
@@ -1119,6 +1128,7 @@ Content lab(const std::string &cat) {
                 e.set("t", Json((double)now_s()));
                 e.set("text", Json(s));
                 push_list("journal", e, 500);
+                quest_bump("q.journal", 1);
             });
         });
         add.detail_title = add.label;
@@ -1143,6 +1153,7 @@ Content lab(const std::string &cat) {
         }
     } else {  // about
         c.style = Content::DETAIL;
+        hundred_lab(c, "about");
         Item a;
         a.kind = Item::INFO;
         a.id = "about";
@@ -1232,6 +1243,7 @@ void more_begin() {
         long long last = (long long)pnum("lastOpen");
         if (last && now_s() - last > 30 * 86400LL) setPF("comeback", Json(1));
         if (!pnum("firstOpen")) setPF("firstOpen", Json((double)now_s()));
+        hundred_first_frame();
         bump("opens");
         setPF("lastOpen", Json((double)now_s()));
         int h = local_tm(now_s()).tm_hour;
@@ -1261,6 +1273,7 @@ void more_begin() {
         g_tick_second = g_time;
         if (dt < 5) bump("launcherSecs", dt);
         if (g_attract) bump("saverSecs", dt);
+        hundred_second(dt);
         if (local_tm(now_s()).tm_hour == 4) setPF("owl", Json(1));
         bool running = ST["launch"]["running"].truthy();
         if (running && !g_game_was_running) { g_game_started = now_s(); setPF("playedThisRun", Json(true)); }
@@ -1287,6 +1300,7 @@ void more_end() {
     bool menu = g_screen == "main" || g_screen == "splash";
     if (!g_attract && g_modal == M_NONE) {
         if (g_screen == "main") {
+            hundred_main();
             tendrils();
             events();
             pet();
@@ -1397,6 +1411,7 @@ bool more_hotkeys() {
     ImGuiIO &io = ImGui::GetIO();
     if (g_modal != M_NONE) return true;
     if (g_editing || g_capture.on || g_block_input) return false;
+    hundred_keys();
     // The keys pressed, for the overlay.
     if (on("keyOverlay"))
         for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; ++k)
@@ -1504,15 +1519,17 @@ void more_section(const std::string &cat, Content &c, int &sel) {
             if (to >= 0 && to < n) { sel = to; s_row(); }
         }
     }
+    hundred_section_keys(c, sel);
     if (g_screen == "archive" && rk(ImGuiKey_W)) { web_open(); return; }
     if (g_screen == "music" && rk(ImGuiKey_V)) { vis_open(); return; }
     if (sel < 0 || sel >= n) return;
     Item &cur = c.items[(size_t)sel];
     if (g_screen == "archive" && !cur.id.empty()) {
-        if (pmap("read", cur.id).is_null()) set_in("read", cur.id, Json((double)now_s()));
+        if (pmap("read", cur.id).is_null()) { set_in("read", cur.id, Json((double)now_s())); quest_bump("q.read", 1); }
         if (rk(ImGuiKey_F)) {
             bool was = !pmap("bookmarks", cur.id).is_null();
             set_in("bookmarks", cur.id, was ? Json() : Json(cat));
+            if (!was) quest_bump("q.mark", 1);
             toast(was ? L("Закладка убрана", "Bookmark removed") : L("В закладках", "Bookmarked"), "ok");
         }
         if (ImGui::GetIO().KeyCtrl && rk(ImGuiKey_C)) {
@@ -1530,6 +1547,7 @@ void more_section(const std::string &cat, Content &c, int &sel) {
         std::string id = cur.id.substr(6);
         bool was = !pmap("favTracks", id).is_null();
         set_in("favTracks", id, was ? Json() : Json(1));
+        if (!was) quest_bump("q.star", 1);
         toast(was ? L("Убран из любимых", "Unstarred") : L("В любимых", "Starred"), "ok");
     }
     if (ImGui::GetIO().KeyCtrl && rk(ImGuiKey_C) && g_screen == "music" && cur.id.rfind("track-", 0) == 0) {
@@ -1539,6 +1557,7 @@ void more_section(const std::string &cat, Content &c, int &sel) {
 }
 // What a section's rows get: the archive's marks and notes, the music's stars and counts.
 void more_decorate(const std::string &screen, const std::string &cat, Content &c) {
+    hundred_decorate(screen, c);
     if (screen == "archive") {
         int read = 0, all = 0;
         for (auto &it : c.items) {
@@ -1593,6 +1612,7 @@ void more_decorate(const std::string &screen, const std::string &cat, Content &c
             if (!pmap("favTracks", id).is_null()) it.tag = "★";
             int plays = (int)pmap("plays", id).num();
             if (plays && it.value.empty()) it.value = "×" + std::to_string(plays);
+            if (it.run) { auto run = it.run; it.run = [run] { setPF("starredOnly", Json(false)); run(); }; }
             it.help = t("g.musicHelp") + " " + L("F — в любимые, Ctrl+C — название, [ ] — перемотка, N — следующий, P — пауза.", "F — star, Ctrl+C — the title, [ ] — seek, N — next, P — pause.");
         }
     }

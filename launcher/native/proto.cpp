@@ -380,6 +380,9 @@ std::string next_track(const std::string &cur) {
     const Json &list = LORE["tracks"];
     int n = (int)list.size(), at = -1;
     if (!n || playlist() == "once") return "";
+    std::string more_next_starred();
+    std::string starred = more_next_starred();
+    if (!starred.empty()) return starred;
     if (playlist() == "shuffle") {  // a radio: none of the last ten again
         static std::deque<std::string> recent;
         std::string id;
@@ -744,6 +747,7 @@ Content trophies(const std::string &cat) {
 
 // ---------------------------------------------------------------- the game's films
 extern bool g_shot_wanted;
+extern bool g_wall_next;
 struct Film {
     std::string title;
     std::vector<std::string> lines;
@@ -1220,6 +1224,7 @@ void video(ImRect r, float strength) {
         films.erase(std::remove(films.begin(), films.end(), std::string()), films.end());
     }
     if (live && mode == "films" && !films.empty() && !ST["launch"]["running"].truthy()) {
+        if (g_wall_next) { g_wall_next = false; film_on = false; }
         if (!film_on || !wall_film_tick()) {
             film_on = false;
             for (int tries = 0; tries < 3 && !film_on; ++tries) {
@@ -1238,12 +1243,13 @@ void video(ImRect r, float strength) {
         wall_film_close();
         film_on = false;
     }
-    if (live && g_time - t0 > every) { t0 = g_time; idx++; }
+    if (live && (g_time - t0 > every || g_wall_next)) { t0 = g_time; idx++; }
     if (list.size()) {
         float fade = live ? ImClamp((g_time - t0) / 1.5f, 0.f, 1.f) * ImClamp((every - (g_time - t0)) / 1.5f, 0.f, 1.f) : 1.f;
         Picture *p = picture(art_picture(ST["game"].str() == "p2" ? "p2" : "p1", list[(size_t)(idx % list.size())].str()));
         if (p && p->gray) soft(p->gray, (float)p->w / p->h, 0.26f * strength * fade, 1.08f + 0.04f * (live ? (g_time - t0) / every : 0));
     }
+    g_wall_next = false;
 edges:
     // The edges fading into black.
     float e = r.GetWidth() * 0.3f;
@@ -1257,7 +1263,8 @@ edges:
 
 void chrome(bool panel, float content_a, bool lines = true) {
     DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(rgba(1, 0, 1)));
-    if (!panel) video(ImRect(ImVec2(X(0.24f), Y(0.08f)), ImVec2(X(0.76f), Y(0.90f))), 1.f);
+    void hundred_skyline();
+    if (!panel) { video(ImRect(ImVec2(X(0.24f), Y(0.08f)), ImVec2(X(0.76f), Y(0.90f))), 1.f); if (g_screen == "main") hundred_skyline(); }
     else if (!more_on("contrast", false)) {  // a dull red haze behind the options
         DL->AddRectFilledMultiColor(ImVec2(X(0.31f), Y(0.45f)), ImVec2(X(0.80f), Y(0.89f)), col(rgba(60, 0, 0), 0), col(rgba(60, 0, 0), 0),
                                     col(rgba(90, 4, 6), 0.47f), col(rgba(90, 4, 6), 0.47f));
@@ -1310,6 +1317,7 @@ void chrome(bool panel, float content_a, bool lines = true) {
         }();
         for (auto &d : dashes) gline(X(d.x), Y(d.y), X(d.x + d.z), Y(d.y), rgba(150, 10, 16, (30 + 70 * d.w) / 255.f), 1.5f);
     }
+    if (!more_on("clean", false)) {
     // The right column: a scale of numbers and dashes, a dotted line.
     for (int i = 0; i < 17; ++i) {
         char v[16];
@@ -1328,6 +1336,7 @@ void chrome(bool panel, float content_a, bool lines = true) {
     }();
     for (auto &d : right) gline(X(d.x), Y(d.y), X(d.x + d.z), Y(d.y), rgba(150, 10, 16, (20 + 60 * d.w) / 255.f), 2);
     for (float y = Y(0.57f); y < Y(0.76f); y += H_ * 0.006f) DL->AddRectFilled(ImVec2(X(0.957f), y), ImVec2(X(0.957f) + ImMax(1.f, H_ / 900), y + H_ * 0.003f), col(RED_FAINT));
+    }
     if (panel) {
         float a = ImMax(0.3f, content_a);
         gline(X(0.3125f), Y(0.093f), X(0.3125f), Y(0.889f), rgba(150, 12, 18, 0.78f * a), 1.5f);
@@ -1409,10 +1418,10 @@ void band() {
 #else
     localtime_r(&now, &tmv);
 #endif
-    strftime(clock, sizeof clock, "%H:%M", &tmv);
-    std::string c = clock;
-    if (fmodf(g_time, 2.f) < 1.f) c[2] = ' ';  // the colon blinks
-    gtext(h, nx - h * 1.4f - tw(h, "00:00"), y, rgba(170, 30, 30), c);
+    (void)clock;
+    std::string hundred_clock(const struct tm &tmv, bool blink);
+    std::string c = hundred_clock(tmv, fmodf(g_time, 2.f) < 1.f);  // the colon blinks
+    gtext(h, nx - h * 1.4f - tw(h, c), y, rgba(170, 30, 30), c);
 }
 
 // The title, typed out with a cursor the way the game shows it.
@@ -1932,7 +1941,8 @@ void logo(ImRect lr, float alpha) {
                     ImVec4(1, 0.3f, 0.22f, 0.35f + 0.45f * breathe));
     // A glitch every few seconds, a quarter of a second long.
     float cycle = fmodf(g_time, 4.3f);
-    bool tear = cycle < 0.25f || (cycle > 2.1f && cycle < 2.18f);
+    int often = more_int("logoGlitch", 1);
+    bool tear = often && !more_on("reduceMotion", false) && (cycle < 0.25f || (cycle > 2.1f && cycle < 2.18f) || (often == 2 && cycle > 3.2f && cycle < 3.35f));
     ImTextureID id = (ImTextureID)(intptr_t)lg->t;
     if (!tear) DL->AddImage(id, lr.Min, lr.Max, ImVec2(0, 0), ImVec2(1, 1), col(ImVec4(1, 1, 1, 1)));
     else {
@@ -1981,6 +1991,7 @@ void main_menu() {
         if (sel) label = "[" + label + "]";
         ImVec2 p(X(0.098f), y0 + step * i);
         ImRect r(ImVec2(p.x - h * 0.3f, p.y), ImVec2(p.x + ImMax(tw(h, label), X(0.16f)), p.y + step));
+        if (sel && more_on("hoverGlitch", false) && !more_on("reduceMotion", false) && fmodf(g_time, 0.9f) < 0.09f) p.x += (rand() % 7 - 3) * h * 0.06f;
         if (mouse_in(r) && mouse_moved() && !sel) { g_main = i; s_move(); }
         if (clicked(r)) { g_main = i; open = true; }
         float lw = gtext(h, p.x, p.y, !it.enabled ? RED_DIM : sel ? ORANGE : RED, label, sel);
@@ -2430,6 +2441,7 @@ void hotkeys() {
 #include "proto_more.inc"
 #include "proto_cool.inc"
 #include "proto_games.inc"
+#include "proto_hundred.inc"
 }  // namespace
 
 // ================================================================ the window's parts
@@ -2520,7 +2532,7 @@ void proto_frame(float W, float H) {
     if (hide) {  // only the wallpaper: H or a click brings the menus back
         if (panel) video(ImRect(ImVec2(X(0.24f), Y(0.08f)), ImVec2(X(0.76f), Y(0.90f))), 1.f);
     } else {
-        if (g_screen != "splash") band();
+        if (g_screen != "splash" && !more_on("minimal", false)) band();
         if (g_screen == "splash") splash();
         else if (g_screen == "main") main_menu();
         else section();
@@ -2663,6 +2675,10 @@ int proto_dialog(float W, float H, float a, const std::string &head, const std::
 }
 
 void proto_toast(float W, float H, float a, const std::string &msg, const std::string &kind) {
+    {
+        static std::string last;
+        if (msg != last) { last = msg; if (more_on("toastSound", false)) sfx_pitch("ui_fe_ht_nav", 1.3f); }
+    }
     W_ = W, H_ = H, U = ImMin(H, W * 0.6f) * more_int("textScale", 100) / 100.f;
     float old = g_alpha;
     g_alpha = a;

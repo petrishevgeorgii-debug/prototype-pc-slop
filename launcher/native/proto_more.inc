@@ -6,6 +6,24 @@
 // the console (~), the mini-games and the Laboratory screen. Every text here is the port's own.
 
 std::string L(const char *r, const char *e) { return ru() ? r : e; }
+// b15's hundred (proto_hundred.inc, included after the games).
+void hundred_settings(Content &c, const std::string &cat);
+void hundred_lab(Content &c, const std::string &cat);
+void hundred_second(float dt);
+void hundred_first_frame();
+void hundred_track_played();
+void hundred_main();
+void hundred_skyline();
+void hundred_keys();
+void hundred_section_keys(Content &c, int &sel);
+void hundred_decorate(const std::string &screen, Content &c);
+void hundred_pet(ImVec2 c, float r);
+bool pet_asleep();
+void quest_bump(const char *counter, double n);
+void remember_for_undo(const std::string &key);
+std::string more_next_starred();
+extern bool g_wall_next;
+bool hundred_console(const std::string &cmd, const std::string &arg);
 bool rk(ImGuiKey k, bool repeat = false) { return ImGui::IsKeyPressed(k, repeat); }
 long long now_s() { return (long long)time(nullptr); }
 struct tm local_tm(long long when) {
@@ -284,6 +302,22 @@ const std::vector<Feat> &feats() {
         {"button", "Не нажимать", "Do Not Press", "Нажать кнопку «Не нажимать» 100 раз.", "Press the Do Not Press button 100 times.", true, [] { return ratio(pnum("dontPress"), 100); }},
         {"credits", "До последней строчки", "To the Last Line", "Досмотреть титры лаунчера.", "Watch the launcher's credits to the end.", false, [] { return ratio(pnum("creditsDone"), 1); }},
         {"secrets", "Охотник за секретами", "Secret Hunter", "Найти 5 секретов лаунчера.", "Find five of the launcher's secrets.", true, [] { return ratio((double)map_size("secrets"), 5); }},
+        {"lv5", "Пятый уровень", "Level Five", "Дойти до 5 уровня лаунчера.", "Reach launcher level 5.", false, [] { return ratio(pnum("level"), 5); }},
+        {"lv10", "Десятый уровень", "Level Ten", "Дойти до 10 уровня лаунчера.", "Reach launcher level 10.", false, [] { return ratio(pnum("level"), 10); }},
+        {"q7", "Исполнительный", "Dutiful", "Выполнить 7 заданий дня.", "Complete 7 daily tasks.", false, [] { return ratio(pnum("questsDone"), 7); }},
+        {"q30", "Образцовый агент", "Model Agent", "Выполнить 30 заданий дня.", "Complete 30 daily tasks.", false, [] { return ratio(pnum("questsDone"), 30); }},
+        {"web", "Паук", "Spider", "Открыть Паутину 5 раз.", "Open the Web five times.", false, [] { return ratio(pnum("webOpens"), 5); }},
+        {"cinema", "Сеанс", "Showtime", "Запустить Кинотеатр.", "Start the cinema.", false, [] { return ratio(pnum("cinemaRuns"), 1); }},
+        {"vis", "Светомузыка", "Light Show", "Открыть визуализатор 5 раз.", "Open the visualiser five times.", false, [] { return ratio(pnum("visOpens"), 5); }},
+        {"themes", "Хамелеон", "Chameleon", "Попробовать 8 тем.", "Try eight themes.", false, [] { return ratio((double)map_size("themesTried"), 8); }},
+        {"secrets10", "Ничего не скроешь", "Nothing Hidden", "Найти 10 секретов лаунчера.", "Find ten of the launcher's secrets.", true, [] { return ratio((double)map_size("secrets"), 10); }},
+        {"open7", "Каждый день", "Every Day", "Открывать лаунчер 7 дней подряд.", "Open the launcher seven days in a row.", false, [] { return ratio(pnum("openStreak"), 7); }},
+        {"filmh", "Час в кино", "An Hour of Film", "Смотреть ролики целый час.", "Watch films for a whole hour.", false, [] { return ratio(pnum("filmSecs"), 3600); }},
+        {"musich", "Час музыки", "An Hour of Music", "Слушать музыку целый час.", "Listen to music for a whole hour.", false, [] { return ratio(pnum("musicSecs"), 3600); }},
+        {"fed", "Сытая биомасса", "Well Fed", "Покормить биомассу 25 раз.", "Feed the biomass 25 times.", false, [] { return ratio(pnum("petFed"), 25); }},
+        {"stopwatch", "Хронометрист", "Timekeeper", "Засечь время секундомером.", "Time something with the stopwatch.", false, [] { return ratio(pnum("swUses"), 1); }},
+        {"remind", "Не забуду", "Won't Forget", "Поставить напоминание.", "Set a reminder.", false, [] { return ratio(pnum("remindUses"), 1); }},
+        {"journal20", "Мемуарист", "Memoirist", "Сделать 20 записей в дневнике.", "Write twenty journal entries.", false, [] { return ratio(PF("journal").size(), 20); }},
     };
     return list;
 }
@@ -349,11 +383,20 @@ std::string theme_id() {
 }
 void theme_apply() {
     std::string th = theme_id();
-    float hue = th == "blue" ? 215.f : th == "green" ? 120.f : th == "amber" ? 28.f : th == "violet" ? 285.f : th == "cyan" ? 180.f : 0.f;
+    float hue = th == "blue" ? 215.f : th == "green" ? 120.f : th == "amber" ? 28.f : th == "violet" ? 285.f : th == "cyan" ? 180.f : th == "gold" ? 42.f : th == "toxic" ? 85.f
+              : th == "sepia" ? 25.f : th == "matrix" ? 120.f : th == "custom" ? (float)pint("hue", 0) : 0.f;
     g_th = Theme();
     g_th.c = cosf(hue * 3.14159265f / 180), g_th.s = sinf(hue * 3.14159265f / 180);
     g_th.thermal = th == "thermal";
     if (th == "mono") g_th.sat = 0;
+    if (th == "sepia") g_th.sat = 0.35f;
+    if (th == "gold") g_th.bright = 1.08f;
+    if (th == "matrix") g_th.sat = 0.85f;
+    g_th.sat *= pint("saturation", 100) / 100.f;
+    {
+        static std::string seen;
+        if (seen != th) { seen = th; set_in("themesTried", th, Json(1)); }
+    }
     if (on("nightMode")) g_th.sat *= 0.55f, g_th.bright *= 0.7f;
     g_th.bright *= 0.4f + 0.6f * pint("brightness", 100) / 100.f;
     g_th_on = hue != 0 || g_th.thermal || g_th.sat != 1 || g_th.bright != 1;
@@ -377,7 +420,7 @@ Item prow(const std::string &id, const std::string &label, const std::string &he
     r.current = current;
     r.options = std::move(options);
     for (auto &o : r.options) o.second = upper(o.second);
-    r.set = [set](Json v) { set(v); bump("settingsChanged"); };
+    r.set = [set, id](Json v) { remember_for_undo(id); set(v); bump("settingsChanged"); };
     return r;
 }
 std::function<void(Json)> spf(const char *k) { return [k](Json v) { setPF(k, v); }; }
@@ -401,7 +444,9 @@ void more_settings(Content &c, const std::string &cat) {
                                                                     "The colour of the whole interface: Blacklight red, Blackwatch blue, Gentek green and more. Auto is amber by day and red at night."),
                                   Json("red"), {{Json("red"), L("Blacklight", "Blacklight")}, {Json("blue"), L("Blackwatch", "Blackwatch")}, {Json("green"), L("Gentek", "Gentek")},
                                                 {Json("amber"), L("Янтарь", "Amber")}, {Json("violet"), L("Мутация", "Mutation")}, {Json("cyan"), L("Лёд", "Ice")},
-                                                {Json("mono"), L("Монохром", "Monochrome")}, {Json("thermal"), L("Тепловизор", "Thermal")}, {Json("auto"), L("Авто", "Auto")}}));
+                                                {Json("mono"), L("Монохром", "Monochrome")}, {Json("thermal"), L("Тепловизор", "Thermal")}, {Json("gold"), L("Платина", "Platinum")},
+                                                {Json("toxic"), L("Токсин", "Toxin")}, {Json("sepia"), L("Сепия", "Sepia")}, {Json("matrix"), L("Терминал", "Terminal")},
+                                                {Json("custom"), L("Свой", "Custom")}, {Json("auto"), L("Авто", "Auto")}}));
         c.items.push_back(pcells("brightness", L("Яркость интерфейса", "Interface brightness"), L("Яркость лаунчера отдельно от монитора.", "The launcher's brightness, apart from the screen's."), 100, 30, 100, 7));
         c.items.push_back(ptog("nightMode", L("Ночной режим", "Night mode"), L("Приглушённые цвета и яркость для игры в темноте.", "Muted colours and brightness for the dark.")));
         c.items.push_back(pchoice("textScale", L("Размер текста", "Text size"), L("Все надписи лаунчера крупнее или мельче.", "Every text of the launcher larger or smaller."), Json(100),
@@ -481,6 +526,7 @@ void more_settings(Content &c, const std::string &cat) {
         c.items.push_back(ptog("radio", L("Перехваты Blackwatch", "Blackwatch intercepts"), L("Под меню иногда показываются перехваты радиосвязи (выдуманные лаунчером).",
                                                                                           "Under the menu, radio intercepts show now and then (made up by the launcher)."), true));
     }
+    hundred_settings(c, cat);
 }
 
 // ---------------------------------------------------------------- the launcher's own texts: intercepts, news, answers
@@ -694,7 +740,7 @@ void pet() {
     ImVec2 m = ImGui::GetIO().MousePos, d(m.x - c.x, m.y - c.y);
     float dl = sqrtf(d.x * d.x + d.y * d.y) + 1;
     ImVec2 look(d.x / dl * r * 0.12f, d.y / dl * r * 0.12f);
-    bool blink = fmodf(g_time, 5.3f) < 0.12f;
+    bool blink = fmodf(g_time, 5.3f) < 0.12f || pet_asleep();
     for (int e = -1; e <= 1; e += 2) {
         ImVec2 ec(c.x + e * r * 0.32f, c.y - r * 0.15f);
         if (blink) DL->AddLine(ImVec2(ec.x - r * 0.12f, ec.y), ImVec2(ec.x + r * 0.12f, ec.y), col(CREAM), ImMax(1.f, r * 0.06f));
@@ -703,12 +749,14 @@ void pet() {
             DL->AddCircleFilled(ImVec2(ec.x + look.x, ec.y + look.y), r * 0.08f, col(rgba(1, 0, 1)));
         }
     }
+    hundred_pet(c, r);
     std::string name = pstr("petName").empty() ? (ru() ? names_ru[stage] : names_en[stage]) : pstr("petName");
     float h = U * 0.012f;
     gtext(h, c.x - tw(h, upper(name)) / 2, c.y + r * 1.3f, RED_DIM, upper(name));
     ImRect hit(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r));
     if (clicked(hit)) {
         bump("petPets");
+        quest_bump("q.pet", 1);
         sfx_pitch("ui_fe_ht_nav", 0.6f + (rand() % 60) / 100.f);
         static const std::vector<std::pair<const char *, const char *>> says = {{"Мррр… биомасса довольна.", "Purr… the biomass is pleased."},
                                                                                {"Хочу поглотить командира.", "I want to consume a commander."},
@@ -892,11 +940,14 @@ float more_music_gain() {
         static long long armed = 0;
         static int armed_for = 0;
         if (armed_for != sleep) { armed = now_s(); armed_for = sleep; }
-        if (now_s() - armed > sleep * 60LL) return 0;
+        long long left = sleep * 60LL - (now_s() - armed);
+        if (left <= 0) return 0;
+        if (on("sleepFade", true) && left < 60) return left / 60.f;
     }
     return 1;
 }
 void more_track_played(const std::string &id) {
+    hundred_track_played();
     bump("tracksPlayed");
     set_in("plays", id, Json(pmap("plays", id).num() + 1));
     push_list("trackHistory", Json(id), 100);
@@ -905,6 +956,7 @@ std::string g_film_path;
 void more_film_open(const std::string &path, const std::string &id) {
     g_film_path = path;
     if (!id.empty()) set_in("watched", id, Json((double)now_s()));
+    quest_bump("q.film", 1);
     double at = pnum("resume." + std::to_string(hash32(path)), 0);
     if (at > 5 && at < video_duration() - 5) {
         video_seek((float)at);
@@ -918,6 +970,7 @@ void more_film_close() {
     g_film_path.clear();
 }
 void more_quit() {
+    if (on("exitSound", true)) sfx_pitch("ui_fe_main_back", 0.8f);
     if (on("exitAnim", true) && !still()) g_exit_t0 = g_time;
     else { pf_save(); SDL_Event e{}; e.type = SDL_EVENT_QUIT; SDL_PushEvent(&e); }
 }
@@ -947,7 +1000,8 @@ std::string more_band_left() {
 std::string more_band_name(const std::string &name) {
     if (on("streamer")) return upper(L("Агент", "Agent"));
     std::string title = pstr("title");
-    return title.empty() ? name : name + "  ·  " + upper(title);
+    std::string lv = on("showLevel", true) ? "  ·  " + upper(L("Ур. ", "Lv ")) + std::to_string(ImMax(1, pint("level", 1))) : "";
+    return (title.empty() ? name : name + "  ·  " + upper(title)) + lv;
 }
 void more_profile(Content &c) {
     c.items.push_back(head(L("Досье", "File")));

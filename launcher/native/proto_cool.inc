@@ -103,6 +103,8 @@ void web_open() {
     if (!LORE["woi"].size()) { toast(L("Цепь событий появится, когда будет выбрана папка игры.", "The Web of Intrigue appears once the game folder is set."), "bad"); return; }
     web_build();
     modal(M_WEB);
+    bump("webOpens");
+    quest_bump("q.web", 1);
 }
 void web_play(const WebNode &w) {
     Content c = archive("woi");
