@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed
+- **The launcher with dumps that keep p1 in archives** (b10): the archive's texts, the main menu's tips and the films (the wallpaper's, the Web of Intrigue's and the chapters') were missing with dumps straight from the PS4 package, which keep PROTOTYPE's files in Radical's archives (`p1/*.rcf`: art.rcf, woi_ep12_play_go.rcf, 00woi_ep4_9.rcf ...). The text bible is now found loose, in the front end's (`fe_textbible.p3d.rz`) or in the archives; the subtitle packages by their keys (woiNNN_, woiecN_) and each film beside its package in the archive, played from inside it (`scripts/proto_archive.py`, `launcher/native/video.cpp`); the front end's pictures and the mission pictures come from the archives too. A part that fails no longer empties the whole archive, and an empty archive says why.
+
 ### Added
 - **File mods for PROTOTYPE** (b8): `scripts/mods.py` lays a mod's `p1` and `p2` folders over the game's files (`mods/<name>/p1/...`), switched in Extras › Mods like the shader mods.
 - **The archive in the English launcher**: the game's own texts (subtitles, tips, the archive) come from the player's files; a Russian dump has no English ones (its "english" text slot holds the Russian text), so they stay in the game's language, and the archive says so.

@@ -24,12 +24,14 @@ from pathlib import Path
 import re
 import struct
 import sys
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import proto_archive  # noqa: E402
 import proto_prompts  # noqa: E402
 import proto_presence  # noqa: E402
 
-VERSION = 3
+VERSION = 4
 WOI = Path('p1') / 'movies' / 'woi'
 
 # The bestiary: (id, name, danger 1-5, where, notes), the port's own words in Russian and English.
@@ -96,22 +98,28 @@ PLACES = {  # where: (Russian, English)
 def first_table(package):
     """{key: text} of a package's first text bible (the game's own language: a dump keeps its
     language's text in the first, 'english', slot)."""
-    for cid, pos, header, total in proto_prompts.chunks(package, 12, len(package)):
-        if cid != proto_prompts.TEXT_BIBLE:
-            continue
-        chunk = package[pos:pos + total]
-        one = struct.pack('<III', 0xFF443350, 12, 12 + total)  # a package holding just this chunk
-        return proto_presence.strings(one + chunk)
+    for table in all_tables(package):
+        return table
     return {}
 
 
-def timed_subtitles(path):
+def all_tables(package):
+    """{key: text} of each text bible of a package, in their order."""
+    for cid, pos, header, total in proto_prompts.chunks(package, 12, len(package)):
+        if cid != proto_prompts.TEXT_BIBLE:
+            continue
+        one = struct.pack('<III', 0xFF443350, 12, 12 + total)  # a package holding just this chunk
+        try:
+            yield proto_presence.strings(one + package[pos:pos + total])
+        except (struct.error, IndexError, StopIteration, ValueError):
+            continue
+
+
+def timed_package(data):
     """A video's subtitles in their order (keys woiNNN_001, _002...): [(text, start, end)], the times
     in seconds from the package's engine::FmvSubtitleManager block (its META list: each key with
     two floats), None where it has none."""
-    try:
-        data = Path(path).read_bytes()
-    except OSError:
+    if not data:
         return []
     table = first_table(data)
     times = {}
@@ -131,6 +139,13 @@ def timed_subtitles(path):
     return [(' '.join(table[k].split()), *(times.get(k) or (None, None))) for k in sorted(table) if table[k].strip()]
 
 
+def timed_subtitles(path):
+    try:
+        return timed_package(Path(path).read_bytes())
+    except OSError:
+        return []
+
+
 def subtitles(path):
     """A video's subtitles, line by line in their order."""
     return [text for text, _, _ in timed_subtitles(path)]
@@ -143,7 +158,8 @@ def times(path):
 
 def _key(game):
     hud = Path(game) / proto_prompts.HUD
-    files = sorted([*hud.glob('textbible_*.p3d.rz'), *(Path(game) / WOI).glob('*.p3d')])
+    files = sorted([*hud.glob('*textbible*.p3d.rz'), *(Path(game) / WOI).glob('*.p3d'), *(Path(game) / WOI).glob('*.bik'),
+                    *proto_archive.archives(game)])
     stats = [(p.name, p.stat().st_size, int(p.stat().st_mtime)) for p in files if p.is_file()]
     return hashlib.sha256(json.dumps({'v': VERSION, 'game': str(game), 'files': stats}).encode()).hexdigest()
 
@@ -153,6 +169,109 @@ def _day(text):
     m = re.search(r'(\d+)', text)
     pct = re.search(r'(\d+)\s*%', text)
     return (int(m.group(1)) if m else None), (int(pct.group(1)) if pct else None)
+
+
+FOREIGN = {'OUI', 'SÍ', 'SÌ', 'JA', 'SI'}  # the other languages' "YES": not the dump's own slot
+
+
+def _useful(table):
+    return any(k.startswith('loading_hint_') for k in table) or 'WOI_EC1' in table or 'WOI_NODE_1' in table
+
+
+def text_table(game, log=print):
+    """The game's text in its own language and where it was found: the loose text bible
+    (p1/art/hud/textbible_english.p3d.rz), the front end's (fe_textbible.p3d.rz: every language,
+    the dump's own first) or, for dumps that keep p1 in archives, the text bibles in p1/*.rcf."""
+    hud = Path(game) / proto_prompts.HUD
+    for name in ('textbible_english.p3d.rz', 'fe_textbible.p3d.rz'):
+        path = hud / name
+        if path.is_file():
+            try:
+                table = first_table(proto_prompts.read_rz(path))
+                if _useful(table):
+                    return table, name
+            except (OSError, ValueError, zlib.error) as error:
+                log(f'launcher lore: {name}: {error}')
+    best, where = {}, ''
+    for m in proto_archive.members(game):
+        if m.kind != 'p3d' or m.chunk != proto_prompts.TEXT_BIBLE or m.length > 16 << 20:
+            continue
+        tables = list(all_tables(m.read()))
+        if not tables or not _useful(tables[0]):
+            continue
+        own = tables[0].get('YES', '').strip().upper() not in FOREIGN
+        rank = (own, len(tables) > 1, len(tables[0]))
+        if not best or rank > best[0]:
+            best, where = (rank, tables[0]), f'{m.archive.name}@{m.offset:#x}'
+    return (best[1], where) if best else ({}, '')
+
+
+SUB_KEY = re.compile(r'woi(?:(ec)(\d+)|(\d{3}))_\d+$')
+
+
+def _film_id(table):
+    """('ec', N) or ('node', N) from a subtitles package's keys, or None."""
+    for k in table:
+        m = SUB_KEY.match(k)
+        if m:
+            return ('ec', int(m.group(2))) if m.group(1) else ('node', int(m.group(3)))
+    return None
+
+
+def films(game, log=print):
+    """({('node'|'ec', N): subtitles package bytes}, {id: film source}, [every film source]).
+    Loose: p1/movies/woi/woi_node_NNN.p3d/.bik, woi_ecN.p3d/.bik (the source is the path).
+    Archives: the subtitle packages are known by their keys (woiNNN_001, woiecN_01), the films are
+    Bink members; a film is its package's neighbour in the archive (the files were packed in their
+    names' order: woi_node_001.bik, woi_node_001.p3d ...), if it is long enough for the subtitles.
+    The source is then "<archive>|<offset>|<length>"."""
+    subs, srcs, every = {}, {}, []
+    woi = Path(game) / WOI
+    if woi.is_dir():
+        for path in woi.iterdir():
+            m = re.fullmatch(r'woi_(?:node_(\d+)|ec(\d+))\.(p3d|bik)', path.name, re.I)
+            if not m:
+                continue
+            ident = ('node', int(m.group(1))) if m.group(1) else ('ec', int(m.group(2)))
+            if m.group(3).lower() == 'bik':
+                srcs[ident] = str(path)
+                every.append(str(path))
+            else:
+                try:
+                    subs[ident] = path.read_bytes()
+                except OSError:
+                    pass
+    if srcs:
+        return subs, srcs, sorted(every)
+    members = [m for m in proto_archive.members(game) if m.kind in ('p3d', 'bink')]
+    found = []  # (index, id, last subtitle's end)
+    for i, m in enumerate(members):
+        if m.kind == 'bink':
+            every.append(m.source())
+            continue
+        if m.chunk != proto_prompts.TEXT_BIBLE or m.length > 1 << 20:
+            continue
+        data = m.read()
+        ident = _film_id(first_table(data))
+        if ident and ident not in subs:
+            subs[ident] = data
+            found.append((i, ident, max([t1 for _, _, t1 in timed_package(data) if t1] or [0])))
+
+    def neighbour(i, step):
+        j = i + step
+        if 0 <= j < len(members) and members[j].kind == 'bink' and members[j].archive == members[i].archive:
+            return members[j]
+        return None
+    # Which side a film sits on (before its subtitles when packed by name: .bik < .p3d): the side most have.
+    step = -1 if sum(1 for i, _, _ in found if neighbour(i, -1)) >= sum(1 for i, _, _ in found if neighbour(i, 1)) else 1
+    for i, ident, last in found:
+        film = neighbour(i, step)
+        seconds = proto_archive.bink_seconds(film.read(64)) if film else 0
+        if film and seconds and seconds + 1 >= last:
+            srcs[ident] = film.source()
+    if every:
+        log(f'launcher lore: {len(every)} films in the archives, {len(srcs)} matched with their subtitles')
+    return subs, srcs, every
 
 
 def generate(game, out, log=print):
@@ -165,76 +284,99 @@ def generate(game, out, log=print):
             return cached
     except (OSError, ValueError):
         pass
-    result = {'key': key, 'hints': [], 'days': [], 'episodes': [], 'woi': [], 'bestiary': [], 'powers': []}
-    table = {}
-    for _, data in proto_presence.loose_tables(game, 1):
-        table = proto_presence.strings(data)
-        break
-    if not table:
-        log('launcher lore: no text bible')
-        return result
-    ru = table.get('YES', '').strip().upper() == 'ДА' or any('Ѐ' <= c <= 'ӿ' for c in table.get('WOI_EC1', ''))
-    result['ru'] = ru
-    # Loading tips, in their numbers' order.
-    hints = sorted((k for k in table if re.fullmatch(r'loading_hint_\d+', k)), key=lambda k: int(k.rsplit('_', 1)[1]))
-    result['hints'] = [' '.join(table[k].split()) for k in hints if table[k].strip()]
-    # The days: the opening (WOI_EC1) and each chapter's end (WOI_EC_FINISHED_N), with the narration
-    # of chapter N's video.
-    woi = Path(game) / WOI
-    days = []
-    first = table.get('WOI_EC1', '')
-    if first:
-        d, _ = _day(first)
-        days.append({'chapter': 0, 'day': d, 'title': ' '.join(first.split()), 'infected': None,
-                     'story': subtitles(woi / 'woi_ec1.p3d'), 'storyTimes': times(woi / 'woi_ec1.p3d'),
-                     'video': 'woi_ec1' if (woi / 'woi_ec1.bik').is_file() else ''})
-    for n in range(1, 20):
-        text = table.get(f'WOI_EC_FINISHED_{n}')
-        if not text:
-            continue
-        lines = [ln.strip() for ln in text.split('\n') if ln.strip()]
-        d, pct = _day(text)
-        days.append({'chapter': n, 'day': d, 'title': lines[0].rstrip(':') if lines else '',
-                     'detail': ' '.join(lines[1:]), 'infected': pct,
-                     'story': subtitles(woi / f'woi_ec{n + 1}.p3d') if (woi / f'woi_ec{n + 1}.p3d').is_file() else [],
-                     'storyTimes': times(woi / f'woi_ec{n + 1}.p3d'),
-                     'video': f'woi_ec{n + 1}' if (woi / f'woi_ec{n + 1}.bik').is_file() else ''})
-    result['days'] = days
-    # Episodes and their missions (the database's order).
-    missions = proto_presence.names(table)
-    episodes = {}
-    for ident in sorted(missions):
-        episodes.setdefault(int(ident[1:3]), []).append({'id': ident, 'name': missions[ident]})
-    result['episodes'] = [{'episode': e, 'missions': m} for e, m in sorted(episodes.items())]
-    # The Web of Intrigue.
-    nodes = []
-    for k in table:
-        m = re.fullmatch(r'WOI_NODE_(\d+)', k)
-        if m and table[k].strip():
-            n = int(m.group(1))
-            video = woi / f'woi_node_{n:03d}.p3d'
-            nodes.append({'id': n, 'name': ' '.join(table[k].split()), 'memory': subtitles(video) if video.is_file() else [],
-                          'memoryTimes': times(video) if video.is_file() else [],
-                          'video': video.stem if video.with_suffix('.bik').is_file() else ''})
-    result['woi'] = sorted(nodes, key=lambda x: x['id'])
-    # The bestiary.
+    result = {'key': key, 'hints': [], 'days': [], 'episodes': [], 'woi': [], 'bestiary': [], 'powers': [],
+              'films': {}, 'wallFilms': [], 'source': '', 'problems': []}
+
+    def problem(what, error):
+        result['problems'].append(f'{what}: {type(error).__name__}: {error}')
+        log(f'launcher lore: {what}: {error}')
+
+    # The bestiary is the port's own: always there.
     for ident, name, danger, where, notes in BESTIARY:
         result['bestiary'].append({'id': ident, 'name': name[0], 'nameEn': name[1], 'danger': danger,
                                    'where': PLACES[where][0], 'whereEn': PLACES[where][1], 'note': notes[0], 'noteEn': notes[1]})
-    # The abilities, in the upgrades menu's groups and order.
-    ids = sorted({m.group(1) + m.group(2) for k in table for m in [re.fullmatch(r'Unlock_([PMUA])(\d+)_Name', k)] if m},
-                 key=lambda i: ('PMUA'.index(i[0]), int(i[1:])))
-    for ident in ids:
-        name = ' '.join(table.get(f'Unlock_{ident}_Name', '').split())
-        if not name:
-            continue
-        result['powers'].append({'id': ident, 'group': ident[0], 'name': name,
-                                 'detail': ' '.join(table.get(f'Unlock_{ident}_Desc', '').split()),
-                                 'buttons': ' '.join(table.get(f'Unlock_{ident}_Bttn', '').split())})
+    try:
+        table, result['source'] = text_table(game, log)
+    except Exception as error:  # noqa: BLE001 - one part failing leaves the others
+        table = {}
+        problem('text', error)
+    try:
+        subs, srcs, every = films(game, log)
+    except Exception as error:  # noqa: BLE001
+        subs, srcs, every = {}, {}, []
+        problem('films', error)
+    name_of = {ident: (f'woi_node_{ident[1]:03d}' if ident[0] == 'node' else f'woi_ec{ident[1]}') for ident in srcs}
+    result['films'] = {name_of[i]: s for i, s in srcs.items()}
+    result['wallFilms'] = every
+
+    def story(ident):
+        rows = timed_package(subs.get(ident, b''))
+        return [t for t, _, _ in rows], [[a, b] for _, a, b in rows], name_of.get(ident, '')
+
+    if not table:
+        log('launcher lore: no text bible (loose or in p1/*.rcf)')
+    ru = table.get('YES', '').strip().upper() == 'ДА' or any('Ѐ' <= c <= 'ӿ' for c in table.get('WOI_EC1', ''))
+    result['ru'] = ru
+    try:  # Loading tips, in their numbers' order.
+        hints = sorted((k for k in table if re.fullmatch(r'loading_hint_\d+', k)), key=lambda k: int(k.rsplit('_', 1)[1]))
+        result['hints'] = [' '.join(table[k].split()) for k in hints if table[k].strip()]
+    except Exception as error:  # noqa: BLE001
+        problem('tips', error)
+    days = []
+    try:  # The days: the opening (WOI_EC1) and each chapter's end (WOI_EC_FINISHED_N), with chapter N+1's narration.
+        first = table.get('WOI_EC1', '')
+        if first:
+            d, _ = _day(first)
+            lines, tt, video = story(('ec', 1))
+            days.append({'chapter': 0, 'day': d, 'title': ' '.join(first.split()), 'infected': None,
+                         'story': lines, 'storyTimes': tt, 'video': video})
+        for n in range(1, 20):
+            text = table.get(f'WOI_EC_FINISHED_{n}')
+            if not text:
+                continue
+            lines_ = [ln.strip() for ln in text.split('\n') if ln.strip()]
+            d, pct = _day(text)
+            lines, tt, video = story(('ec', n + 1))
+            days.append({'chapter': n, 'day': d, 'title': lines_[0].rstrip(':') if lines_ else '',
+                         'detail': ' '.join(lines_[1:]), 'infected': pct, 'story': lines, 'storyTimes': tt, 'video': video})
+    except Exception as error:  # noqa: BLE001
+        problem('days', error)
+    result['days'] = days
+    try:  # Episodes and their missions (the database's order).
+        missions = proto_presence.names(table)
+        episodes = {}
+        for ident in sorted(missions):
+            episodes.setdefault(int(ident[1:3]), []).append({'id': ident, 'name': missions[ident]})
+        result['episodes'] = [{'episode': e, 'missions': m} for e, m in sorted(episodes.items())]
+    except Exception as error:  # noqa: BLE001
+        problem('missions', error)
+    nodes = []
+    try:  # The Web of Intrigue (a target without a name in the text still has its film).
+        named = {int(m.group(1)): ' '.join(table[k].split()) for k in table
+                 for m in [re.fullmatch(r'WOI_NODE_(\d+)', k)] if m and table[k].strip()}
+        ids = set(named) or {i[1] for i in subs if i[0] == 'node'} | {i[1] for i in srcs if i[0] == 'node'}
+        for n in sorted(ids):
+            lines, tt, video = story(('node', n))
+            nodes.append({'id': n, 'name': named.get(n, f'#{n:03d}'), 'memory': lines, 'memoryTimes': tt, 'video': video})
+    except Exception as error:  # noqa: BLE001
+        problem('Web of Intrigue', error)
+    result['woi'] = nodes
+    try:  # The abilities, in the upgrades menu's groups and order.
+        ids = sorted({m.group(1) + m.group(2) for k in table for m in [re.fullmatch(r'Unlock_([PMUA])(\d+)_Name', k)] if m},
+                     key=lambda i: ('PMUA'.index(i[0]), int(i[1:])))
+        for ident in ids:
+            name = ' '.join(table.get(f'Unlock_{ident}_Name', '').split())
+            if name:
+                result['powers'].append({'id': ident, 'group': ident[0], 'name': name,
+                                         'detail': ' '.join(table.get(f'Unlock_{ident}_Desc', '').split()),
+                                         'buttons': ' '.join(table.get(f'Unlock_{ident}_Bttn', '').split())})
+    except Exception as error:  # noqa: BLE001
+        problem('abilities', error)
     out.mkdir(parents=True, exist_ok=True)
     stamp.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
-    log(f'launcher lore: {len(result["hints"])} tips, {len(days)} days, {len(nodes)} Web of Intrigue targets, '
-        f'{len(result["powers"])} abilities')
+    log(f'launcher lore: text from {result["source"] or "nowhere"}: {len(result["hints"])} tips, {len(days)} days, '
+        f'{len(nodes)} Web of Intrigue targets, {len(result["powers"])} abilities, {len(result["films"])} films '
+        f'({len(every)} for the wallpaper)')
     return result
 
 

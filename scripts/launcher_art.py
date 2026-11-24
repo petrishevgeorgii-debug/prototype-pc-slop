@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_prompts  # noqa: E402  (RZ, P3D chunks, GNF)
 
-VERSION = 3
+VERSION = 4
 P1_HUD = Path('p1') / 'art' / 'hud'
 P2_HUD = Path('p2') / 'art' / 'hud'
 # The front end's pictures the launcher's menus use: its name -> the texture.
@@ -124,11 +124,50 @@ def _content_box(image):
     return min(cols) + 4, min(rows) + 4, max(cols) - 4, max(rows) - int(h * 0.06)
 
 
+def _archives(game):
+    try:
+        import proto_archive
+        return proto_archive.archives(game)
+    except ImportError:
+        return []
+
+
+def _archive_textures(game, wanted, log=print):
+    """{texture name: GNF} of the wanted textures, from the HUD packages in p1/*.rcf (dumps that
+    keep p1 in archives)."""
+    import proto_archive
+    found = {}
+    names = [w.encode('latin-1') for w in wanted]
+    for m in proto_archive.members(game):
+        if m.kind != 'p3d' or m.chunk != 0x19000 or m.length > 32 << 20:
+            continue
+        data = m.read()
+        if any(n in data for n in names):
+            try:
+                found.update((k, v) for k, v in _texture_chunks(data) if k in wanted)
+            except (struct.error, IndexError) as error:
+                log(f'launcher art: {m.archive.name}: {error}')
+        if len(found) == len(wanted):
+            break
+    return found
+
+
+def _archive_gfx(game, needle):
+    """The Scaleform movie in p1/*.rcf that holds `needle` (bytes), or None."""
+    import proto_archive
+    for m in proto_archive.members(game):
+        if m.kind == 'gfx' and m.length < 8 << 20:
+            data = m.read()
+            if needle in data:
+                return data
+    return None
+
+
 def _key(game):
     files = [Path(game) / 'sce_sys' / 'pic0.png', Path(game) / 'sce_sys' / 'icon0.png',
              Path(game) / P1_HUD / 'fe_permanent.p3d.rz', Path(game) / P1_HUD / 'fe_frontend.p3d.rz',
              Path(game) / P1_HUD / 'protolistsaveimages.gfx', Path(game) / P1_HUD / 'textbible_english.p3d.rz',
-             *sorted((Path(game) / P2_HUD).glob('story_*_01.p3d.rz'))]
+             *sorted((Path(game) / P2_HUD).glob('story_*_01.p3d.rz')), *_archives(game)]
     stats = [(str(p.name), p.stat().st_size, int(p.stat().st_mtime)) for p in files if p.is_file()]
     return hashlib.sha256(json.dumps({'v': VERSION, 'game': str(game), 'files': stats}).encode()).hexdigest()
 
@@ -167,10 +206,16 @@ def generate(game, out, log=print):
         except OSError as error:
             log(f'launcher art: {icon.name}: {error}')
     gfx, package = game / P1_HUD / 'protolistsaveimages.gfx', game / P1_HUD / 'fe_permanent.p3d.rz'
-    if gfx.is_file() and package.is_file():
+    archived = not gfx.is_file() and bool(_archives(game))
+    if (gfx.is_file() and package.is_file()) or archived:
         try:
-            frames = mission_frames(gfx.read_bytes())
-            textures = dict(_texture_chunks(proto_prompts.read_rz(package)))
+            if archived:  # a dump that keeps p1 in archives
+                movie = _archive_gfx(game, b'protolistsaveimages__I')
+                frames = mission_frames(movie) if movie else {}
+                textures = _archive_textures(game, set(frames.values()), log) if frames else {}
+            else:
+                frames = mission_frames(gfx.read_bytes())
+                textures = dict(_texture_chunks(proto_prompts.read_rz(package)))
             for mission, texture in sorted(frames.items()):
                 if texture in textures and texture != 'protolistsaveimages__I1.dds':  # I1: the [PROTOTYPE] card
                     _jpeg(_fit(decode(textures[texture]), (384, 216)), out / 'p1' / f'{mission}.jpg')
@@ -178,9 +223,12 @@ def generate(game, out, log=print):
         except (OSError, ValueError, struct.error, IndexError) as error:
             log(f'launcher art: PROTOTYPE mission pictures: {error}')
     front = game / P1_HUD / 'fe_frontend.p3d.rz'
-    if front.is_file():
+    if front.is_file() or _archives(game):
         try:
-            textures = dict(_texture_chunks(proto_prompts.read_rz(front)))
+            if front.is_file():
+                textures = dict(_texture_chunks(proto_prompts.read_rz(front)))
+            else:  # a dump that keeps p1 in archives
+                textures = _archive_textures(game, set(MENU.values()), log)
             (out / 'menu').mkdir(parents=True, exist_ok=True)
             for name, texture in MENU.items():
                 if texture in textures:
@@ -206,10 +254,9 @@ def generate(game, out, log=print):
     try:
         import proto_presence
         result['missions'] = proto_presence.mission_names(game, 1)
-        for _, data in proto_presence.loose_tables(game, 1):
-            table = proto_presence.strings(data)
-            result['districts'] = [table[k] for k in (f'META_DISTRICT_{i}' for i in range(1, 30)) if table.get(k)]
-            break
+        import launcher_lore
+        table, _ = launcher_lore.text_table(game, log)  # loose, the front end's or in p1/*.rcf
+        result['districts'] = [table[k] for k in (f'META_DISTRICT_{i}' for i in range(1, 30)) if table.get(k)]
     except (OSError, ValueError, struct.error, ImportError) as error:
         log(f'launcher art: names: {error}')
     out.mkdir(parents=True, exist_ok=True)

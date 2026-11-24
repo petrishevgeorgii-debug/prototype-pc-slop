@@ -10,6 +10,7 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/mem.h>
 }
 
 #include <vector>
@@ -33,6 +34,9 @@ struct Player {
     Uint64 start = 0, paused_at = 0;               // the clock (ns)
     double duration = 0, tb = 0, last_pts = 0;
     std::vector<float> mix;
+    AVIOContext *io = nullptr;     // a film inside an archive: its bytes read through this
+    SDL_IOStream *file = nullptr;
+    Sint64 slice_at = 0, slice_len = 0, slice_pos = 0;
 };
 Player P_, B_;  // the film watched; the wallpaper's
 void close_player(Player &P_);
@@ -99,9 +103,53 @@ void show(Player &P_, AVFrame *f) {
     P_.shown = true;
 }
 
+// A film inside one of the game's archives (p1/*.rcf): "<archive>|<offset>|<length>", read as a file of its own.
+int slice_read(void *opaque, uint8_t *buf, int size) {
+    Player &p = *(Player *)opaque;
+    Sint64 left = p.slice_len - p.slice_pos;
+    if (left <= 0) return AVERROR_EOF;
+    if (size > left) size = (int)left;
+    if (SDL_SeekIO(p.file, p.slice_at + p.slice_pos, SDL_IO_SEEK_SET) < 0) return AVERROR(EIO);
+    size_t got = SDL_ReadIO(p.file, buf, (size_t)size);
+    if (!got) return AVERROR_EOF;
+    p.slice_pos += (Sint64)got;
+    return (int)got;
+}
+int64_t slice_seek(void *opaque, int64_t offset, int whence) {
+    Player &p = *(Player *)opaque;
+    if (whence & AVSEEK_SIZE) return p.slice_len;
+    whence &= ~AVSEEK_FORCE;
+    Sint64 to = whence == SEEK_SET ? offset : whence == SEEK_CUR ? p.slice_pos + offset : whence == SEEK_END ? p.slice_len + offset : -1;
+    if (to < 0 || to > p.slice_len) return -1;
+    p.slice_pos = to;
+    return to;
+}
+bool open_slice(Player &P_, const std::string &spec) {
+    size_t a = spec.find('|'), b = spec.find('|', a + 1);
+    if (a == std::string::npos || b == std::string::npos) return false;
+    P_.slice_at = SDL_strtoll(spec.c_str() + a + 1, nullptr, 10);
+    P_.slice_len = SDL_strtoll(spec.c_str() + b + 1, nullptr, 10);
+    P_.slice_pos = 0;
+    if (P_.slice_at < 0 || P_.slice_len <= 0) return false;
+    P_.file = SDL_IOFromFile(spec.substr(0, a).c_str(), "rb");
+    if (!P_.file) return false;
+    const int size = 64 << 10;
+    auto *buffer = (unsigned char *)av_malloc(size);
+    if (!buffer) return false;
+    P_.io = avio_alloc_context(buffer, size, 0, &P_, slice_read, nullptr, slice_seek);
+    if (!P_.io) { av_free(buffer); return false; }
+    P_.fmt = avformat_alloc_context();
+    if (!P_.fmt) return false;
+    P_.fmt->pb = P_.io;
+    return true;
+}
+
 bool open_player(Player &P_, const std::string &path, bool sound) {
     close_player(P_);
-    if (avformat_open_input(&P_.fmt, path.c_str(), nullptr, nullptr) < 0) return false;
+    if (path.find('|') != std::string::npos) {
+        if (!open_slice(P_, path)) { close_player(P_); return false; }
+        if (avformat_open_input(&P_.fmt, nullptr, nullptr, nullptr) < 0) { P_.fmt = nullptr; close_player(P_); return false; }
+    } else if (avformat_open_input(&P_.fmt, path.c_str(), nullptr, nullptr) < 0) return false;
     if (avformat_find_stream_info(P_.fmt, nullptr) < 0) { close_player(P_); return false; }
     for (unsigned i = 0; i < P_.fmt->nb_streams; ++i) {
         AVStream *st = P_.fmt->streams[i];
@@ -143,6 +191,11 @@ void close_player(Player &P_) {
     if (P_.dev) SDL_CloseAudioDevice(P_.dev);
     if (P_.vctx) avcodec_free_context(&P_.vctx);
     if (P_.fmt) avformat_close_input(&P_.fmt);
+    if (P_.io) {
+        av_freep(&P_.io->buffer);
+        avio_context_free(&P_.io);
+    }
+    if (P_.file) SDL_CloseIO(P_.file);
     if (P_.tex) SDL_DestroyTexture(P_.tex);
     av_frame_free(&P_.frame);
     av_frame_free(&P_.pending);

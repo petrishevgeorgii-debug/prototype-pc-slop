@@ -719,9 +719,18 @@ struct Film {
     bool subs = true;
     float end_at = -1;
 } g_film;
+// Where a film is: a loose file, or "<archive>|<offset>|<length>" inside one of p1/*.rcf (dumps that
+// keep p1 in archives; launcher_lore.py finds them).
+std::string film_source(const std::string &src) {
+    if (src.empty()) return "";
+    std::string file = src.substr(0, src.find('|'));
+    return SDL_GetPathInfo(file.c_str(), nullptr) ? src : "";
+}
 std::string film_path(const std::string &video) {
+    if (video.empty()) return "";
+    if (!LORE["films"][video].str().empty()) return film_source(LORE["films"][video].str());
     std::string dir = ST["gameDir"].str();
-    if (dir.empty() || video.empty()) return "";
+    if (dir.empty()) return "";
     std::string p = dir + sep() + "p1" + sep() + "movies" + sep() + "woi" + sep() + video + ".bik";
     return SDL_GetPathInfo(p.c_str(), nullptr) ? p : "";
 }
@@ -749,7 +758,10 @@ void with_film(Item &r, const std::string &video, const Json &lines, const Json 
 Content archive(const std::string &cat) {
     Content c;
     c.style = Content::DETAIL;
-    if (!LORE["ready"].truthy() || (!LORE["days"].size() && !LORE["woi"].size())) { c.empty = t("archiveWait"); return c; }
+    if (!LORE["ready"].truthy() || (!LORE["days"].size() && !LORE["woi"].size())) {
+        c.empty = ST["gameDir"].str().empty() ? t("archiveWait") : !LORE["ready"].truthy() ? t("archiveMaking") : t("archiveNone");
+        return c;
+    }
     // The game's own texts are in its language: a Russian dump has no English ones (its "english"
     // text bible slot holds the Russian text), so they stay Russian in the English launcher.
     if (!ru() && LORE["gameRu"].truthy()) c.items.push_back(head(t("g.gameLang")));
@@ -1130,18 +1142,25 @@ void video(ImRect r, float strength) {
     // The films: the targets' memories and the chapters'.
     static std::vector<std::string> films;
     static size_t films_for = (size_t)-1;
-    if (films_for != LORE["woi"].size() + LORE["days"].size() * 1000) {
-        films_for = LORE["woi"].size() + LORE["days"].size() * 1000;
+    size_t films_now = LORE["woi"].size() + LORE["days"].size() * 1000 + LORE["wallFilms"].size() * 1000000 + (ST["gameDir"].str().size() << 24);
+    if (films_for != films_now) {
+        films_for = films_now;
         films.clear();
         for (const char *k : {"woi", "days"})
             for (size_t i = 0; i < LORE[k].size(); ++i)
-                if (!LORE[k][i]["video"].str().empty()) films.push_back(LORE[k][i]["video"].str());
+                if (!LORE[k][i]["video"].str().empty()) films.push_back(film_path(LORE[k][i]["video"].str()));
+        // Films without subtitles (or not matched with theirs in an archive) play on the wallpaper too.
+        for (size_t i = 0; i < LORE["wallFilms"].size(); ++i) {
+            std::string src = film_source(LORE["wallFilms"][i].str());
+            if (!src.empty() && std::find(films.begin(), films.end(), src) == films.end()) films.push_back(src);
+        }
+        films.erase(std::remove(films.begin(), films.end(), std::string()), films.end());
     }
     if (live && !films.empty() && !ST["launch"]["running"].truthy()) {
         if (!film_on || !wall_film_tick()) {
             film_on = false;
             for (int tries = 0; tries < 3 && !film_on; ++tries) {
-                std::string path = film_path(films[(size_t)(rand() % films.size())]);
+                std::string path = films[(size_t)(rand() % films.size())];
                 film_on = !path.empty() && wall_film_open(path);
             }
             film_t0 = g_time;
