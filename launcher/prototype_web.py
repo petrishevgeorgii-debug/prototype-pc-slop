@@ -514,7 +514,7 @@ class Backend:
             tracks = launcher_audio.soundtrack(game, missions)
         return {'ready': self.lore is not None, 'hints': hints, 'gameRu': bool(lore.get('ru')), 'days': lore.get('days', []),
                 'episodes': lore.get('episodes', []), 'woi': lore.get('woi', []), 'bestiary': lore.get('bestiary', []),
-                'powers': powers, 'tracks': tracks}
+                'powers': powers, 'tracks': tracks, 'films': lore.get('films', {}), 'wallFilms': lore.get('wallFilms', [])}
 
     def do_poll(self):
         notice, self.notice = self.notice, None

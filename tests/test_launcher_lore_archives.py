@@ -162,5 +162,30 @@ class LoreTest(unittest.TestCase):
         self.assertEqual(lore['woi'][0]['memory'], [])
 
 
+def sound_bank(name, extra=b''):
+    n = name.encode() + b'\0'
+    body = b'AudioFile\0' + struct.pack('<II', 2, len(n)) + n + extra + b'\0' * 64
+    return b'P3D\xff' + struct.pack('<II', 12, 32 + len(body)) + struct.pack('<III', 0xFE000000, 0, 20 + len(body)) + b'\0' * 8 + body
+
+
+class SoundTest(unittest.TestCase):
+    def test_a_mixed_dump_has_its_music_from_the_archives(self):
+        import launcher_audio
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / 'game'
+            (game / 'p1' / 'audio').mkdir(parents=True)
+            (game / 'p1' / 'audio' / 'boot_strap.p3d').write_bytes(sound_bank('air_brake', b'ui_fe_ht_tab'))  # loose, as some dumps keep it
+            write_rcf(game / 'p1' / 'audio_play_go.rcf', [sound_bank('e01m02_combat'), sound_bank('air_brake'), sound_bank('front_end_surround'),
+                                                           sound_bank('pause_menu_music'), sound_bank('e01m02_theme')])
+            tracks = {t['id']: t['bank'] for t in launcher_audio.soundtrack(game)}
+            self.assertEqual(tracks['front_end_surround'], 'rcf:front_end_sounds')
+            self.assertEqual(tracks['pause_menu_music'], 'rcf:pause_menu_music')
+            self.assertEqual(tracks['e01m02_combat'], 'rcf:e01m02_combat')
+            self.assertIn('e01m02_theme', tracks)
+            f = launcher_audio.bank_file(game, 'rcf:e01m02_combat', Path(tmp) / 'cache')
+            self.assertEqual(f.read_bytes(), sound_bank('e01m02_combat'))
+            self.assertNotIn('air_brake', launcher_audio.archive_banks(game))  # an air_brake bank without the menu sounds is not boot_strap
+
+
 if __name__ == '__main__':
     unittest.main()

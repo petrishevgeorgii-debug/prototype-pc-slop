@@ -81,9 +81,10 @@ def archive_banks(game):
 
 
 def _archived(game):
-    """True for a dump without loose sound banks that has archives."""
+    """True when the game folder has archives (p1/*.rcf): banks missing loose may be in them. Dumps
+    can be mixed: some of p1/audio loose, the music in audio_play_go.rcf."""
     import proto_archive
-    return not (Path(game) / AUDIO / 'boot_strap.p3d').is_file() and bool(proto_archive.archives(game))
+    return bool(proto_archive.archives(game))
 
 
 def bank_file(game, bank, cache):
@@ -108,30 +109,25 @@ def bank_file(game, bank, cache):
 
 
 def soundtrack(game, missions=None):
-    """[{id, bank, title, titleEn, group}] of the game's music, the menus first."""
+    """[{id, bank, title, titleEn, group}] of the game's music, the menus first: each bank loose, or
+    from the archives when it is not ("rcf:<name>")."""
     game, missions = Path(game), missions or {}
     out = []
-    archived = _archived(game)
-    names = []
-    if archived:
-        try:
-            banks = archive_banks(game)
-        except OSError:
-            banks = {}
-        for ident, (bank, ru, en) in SPECIAL.items():
-            first = 'front_end_surround' if bank == 'front_end_sounds.p3d' else ident
-            if first in banks:
-                out.append({'id': ident, 'bank': 'rcf:' + ('front_end_sounds' if bank == 'front_end_sounds.p3d' else ident),
-                            'title': ru, 'titleEn': en, 'group': 'menu'})
-        names = sorted(n for n in banks if re.fullmatch(r'e\d\dm\d\d_[a-z_0-9]+', n))
-    else:
-        for ident, (bank, ru, en) in SPECIAL.items():
-            if (game / AUDIO / bank).is_file():
-                out.append({'id': ident, 'bank': str(AUDIO / bank), 'title': ru, 'titleEn': en, 'group': 'menu'})
-        try:
-            names = sorted(p.stem for p in (game / FILES).glob('e??m??_*.p3d'))
-        except OSError:
-            names = []
+    try:
+        banks = archive_banks(game) if _archived(game) else {}
+    except OSError:
+        banks = {}
+    for ident, (bank, ru, en) in SPECIAL.items():
+        multi = bank == 'front_end_sounds.p3d'
+        if (game / AUDIO / bank).is_file():
+            out.append({'id': ident, 'bank': str(AUDIO / bank), 'title': ru, 'titleEn': en, 'group': 'menu'})
+        elif ('front_end_surround' if multi else ident) in banks:
+            out.append({'id': ident, 'bank': 'rcf:' + ('front_end_sounds' if multi else ident), 'title': ru, 'titleEn': en, 'group': 'menu'})
+    try:
+        loose = {p.stem for p in (game / FILES).glob('e??m??_*.p3d')}
+    except OSError:
+        loose = set()
+    names = sorted(loose | {n for n in banks if re.fullmatch(r'e\d\dm\d\d_[a-z_0-9]+', n)})
     for name in names:
         m = TRACK.fullmatch(name)
         if not m:
@@ -144,7 +140,7 @@ def soundtrack(game, missions=None):
         place = missions.get(mission) or mission.upper()
         ru_kind = ru + (', свободная игра' if free else '') + (f' {int(number)}' if number else '')
         en_kind = en + (', free roam' if free else '') + (f' {int(number)}' if number else '')
-        out.append({'id': name, 'bank': ('rcf:' + name) if archived else str(FILES / f'{name}.p3d'), 'title': f'{place} — {ru_kind}',
+        out.append({'id': name, 'bank': str(FILES / f'{name}.p3d') if name in loose else 'rcf:' + name, 'title': f'{place} — {ru_kind}',
                     'titleEn': f'{mission.upper()} — {en_kind}', 'mission': mission, 'group': group})
     return out
 
