@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 13        # of this script's output (part of the cache key)
+VERSION = 14        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -454,6 +454,10 @@ TRAINER = Page(3, 'Trainer', (), 'Proto_Profile_TargetToggleEnabled', 'mControll
                ('Proto_Profile_TargetToggleEnabled',), 'ControllerOptionsOverlay', 'tglInvertX')
 TRAINER_FILE = 'protopromocode.gfx'
 TRAINER_SOURCE = 'protopausecontroller.gfx'
+# The bundle's game menu (PROTOTYPE or PROTOTYPE 2, "press X to continue") before PROTOTYPE's own
+# start: the first frame of the legal screen. The launcher starts either game itself, so the movie
+# goes straight on to PROTOTYPE's legal text, as choosing PROTOTYPE there does.
+LEGAL = 'protolegalscreen.gfx'
 
 
 def main_pointer(data):
@@ -539,6 +543,7 @@ MARKERS = {
     'protodevmenu.gfx': (b'GotoMissionSelect', b'SELECT MISSION'),
     'protomainmenu.gfx': (b'mcBtnQuit', b'GotoQuit', b'mcBtnSwitchProfile'),
     'protoquit.gfx': (b'QuitToDesktop', b'DetermineQuitOptions'),
+    LEGAL: (b'InitializeLauncher', b'LauncherContinue', b'fe_LaunchP2'),
     CONTROLS: (b'StdTypeWriter', b'protoPlainListButton', b'UpdateTypeWriter'),
     TRAINER_FILE: (b'$PROMOCODE', b'CODE_LENGTH', b'mcEntry'),
     OVERLAY: (b'VideoOptionsOverlay', b'ControllerOptionsOverlay', b'tglResolution'),
@@ -591,6 +596,11 @@ def patch_all(movies, label, trainer=None):
             out[CONTROLS] = button_hit_boxes(movies[CONTROLS])
         except (ValueError, struct.error, IndexError):
             pass  # another build: the buttons stay as they are
+    if LEGAL in movies:
+        try:
+            out[LEGAL] = skip_bundle_menu(movies[LEGAL])
+        except (ValueError, StopIteration, IndexError):
+            pass  # another build of the screen: the bundle menu stays
     for name in QUIT_INPUTS:
         if name in movies:
             try:
@@ -627,6 +637,23 @@ def main_menu_quit(data):
     # The PC text $QUITTODESKTOP is not in the PS4's text bible; $QUITDESKTOP (the pause menu's) is.
     return replace_push(data, lambda a: is_push(a, '$QUITTODESKTOP'),
                         lambda v: ['$QUITDESKTOP' if x == '$QUITTODESKTOP' else x for x in v], 'the Quit question')
+
+
+def skip_bundle_menu(data):
+    """protolegalscreen.gfx: the first frame ends with InitializeLauncher() and stop(), the bundle's
+    game menu, which a choice of PROTOTYPE leaves by LauncherContinue() (to the START frame, the
+    legal text). Here LauncherContinue() follows InitializeLauncher() at once, and the timeline plays."""
+    def locate(acts):
+        for i, a in enumerate(acts[:-3]):
+            if (is_push(a, exact=[0, 'InitializeLauncher']) and acts[i + 1][1] == 0x3D and acts[i + 2][1] == 0x17
+                    and acts[i + 3][1] == 0x07):
+                asm = Asm()
+                for function in ('InitializeLauncher', 'LauncherContinue'):
+                    asm.push(0, function)
+                    asm.op('CallFunction', 'Pop')
+                return a[0], whole(acts[i + 3])[1], asm.bytes()
+        return None
+    return edit_code(data, locate, 'the bundle menu')
 
 
 def pause_quit(data):
@@ -1103,7 +1130,7 @@ def generate(game, out, log=print, base_roots=(), language=None):
     hud = Path(game) / HUD
     sources = [hud / n for n in (*SCREENS, OVERLAY)]
     display_sources = [hud / n for n in DISPLAY_INPUTS]
-    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE)]
+    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL)]
     archives = sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
     loose = all(s.is_file() for s in sources)
     if not loose and not archives:
@@ -1131,7 +1158,7 @@ def generate(game, out, log=print, base_roots=(), language=None):
     except (OSError, ValueError):
         pass
     target = out / str(HUD).replace('\\', '/').lower()
-    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, 'protopausegame.gfx',
+    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, 'protopausegame.gfx',
              'protogameoption.gfx']
 
     def clean():
@@ -1186,6 +1213,8 @@ def generate(game, out, log=print, base_roots=(), language=None):
     quits = [n for n in QUIT_INPUTS if n in patched]
     log(f'Menu: quit to the desktop from {" and ".join({"protomainmenu.gfx": "the main menu", "protoquit.gfx": "the pause menu"}[n] for n in quits)}'
         if quits else 'Menu: no quit to the desktop (the main menu and quit screens were not found or not recognised)')
+    log('Menu: PROTOTYPE starts without the bundle\'s game menu' if LEGAL in patched else
+        'Menu: the bundle\'s game menu stays (protolegalscreen.gfx not found or not recognised)')
     return out
 
 
