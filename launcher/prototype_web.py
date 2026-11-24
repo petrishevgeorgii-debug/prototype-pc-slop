@@ -373,19 +373,7 @@ class Backend:
                     # A file mod (scripts/mods.py lays it over the game folder).
                     files = sum(1 for part in ('p1', 'p2') for p in (folder / part).rglob('*') if p.is_file())
                     named.append({'name': folder.name, 'files': files, 'enabled': folder.name not in disabled, 'kind': 'files'})
-        return {'named': named, 'loose': loose, 'dir': str(root),
-                'nisAlex': (root / 'NIS Alex' / 'p1' / 'art' / 'alex' / 'alex.p3d.rz').is_file()}
-
-    def do_make_nis_alex(self):
-        """The NIS Alex mod (scripts/proto_nis_alex.py), made from the player's own game files."""
-        game = self.values.get('game_dir')
-        if not game:
-            raise ValueError('no game folder')
-        import proto_nis_alex
-        proto_nis_alex.build(game, self.L.PORT_DIR / 'mods' / 'NIS Alex', log=print)
-        self.do_mod('NIS Alex', True)
-        self.notice = {'kind': 'ok', 'key': 'nisAlexMade'}
-        return self.state()
+        return {'named': named, 'loose': loose, 'dir': str(root)}
 
     def _mods_config(self):
         try:

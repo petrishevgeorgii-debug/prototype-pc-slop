@@ -14,7 +14,6 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import prototype_launcher as L  # noqa: E402
 import prototype_web as W  # noqa: E402
 import launcher_audio  # noqa: E402
-import proto_nis_alex  # noqa: E402
 
 
 class MenusTest(unittest.TestCase):
@@ -83,22 +82,6 @@ class MenusTest(unittest.TestCase):
         self.assertEqual(by_id['e02m03_fr_suspense_intro']['title'], 'E02M03 — напряжение, вступление, свободная игра')
         self.assertEqual(by_id['e05m01_scripted_03']['group'], 'story')
         self.assertNotIn('notmusic', by_id)
-
-
-class NisAlexTest(unittest.TestCase):
-    def test_face_joints_go_to_their_nearest_parent_in_play(self):
-        nis = [('Root', 0), ('Head', 0), ('Jaw', 1), ('Bottom_Lip', 2), ('Cheek_R', 1), ('tongue_base', 2), ('tongue', 5)]
-        play = [('Root', 0), ('Neck', 0), ('Head', 1), ('Jaw', 2)]
-        m = proto_nis_alex.joint_map(nis, play)
-        self.assertEqual(m, {0: 0, 1: 2, 2: 3, 3: 3, 4: 2, 5: 3, 6: 3})
-
-    def test_strings_are_padded_to_four(self):
-        self.assertEqual(proto_nis_alex.pstr('alex_headShape'), b'\x10alex_headShape\0\0')
-        self.assertEqual(proto_nis_alex.pstr('Head_SG1'), b'\x08Head_SG1')
-        data = b'\x08Head_SG1rest'
-        new, delta = proto_nis_alex.replace_pstring(data, 0, 'nisx_head')
-        self.assertEqual(new, b'\x0cnisx_head\0\0\0rest')
-        self.assertEqual(delta, 4)
 
 
 if __name__ == '__main__':
