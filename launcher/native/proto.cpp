@@ -28,7 +28,7 @@ namespace {
 // ---------------------------------------------------------------- the game's colours
 const ImVec4 RED = rgba(224, 18, 26), RED_DIM = rgba(110, 10, 14), RED_LINE = rgba(150, 12, 18, 0.78f), RED_FAINT = rgba(120, 8, 12, 0.43f);
 const ImVec4 ORANGE = rgba(255, 150, 54), CREAM = rgba(255, 236, 214), BAR = rgba(92, 0, 2, 0.92f), CELL = rgba(176, 14, 22),
-             CELL_OFF = rgba(44, 4, 6), MARKER = rgba(230, 120, 30), HELP = rgba(190, 60, 40), GLOW = rgba(255, 90, 20, 0.18f),
+             CELL_OFF = rgba(44, 4, 6), MARKER = rgba(230, 120, 30), HELP = rgba(214, 112, 78), GLOW = rgba(255, 80, 16, 0.11f),
              BODY_TEXT = rgba(255, 196, 150), QUIET = rgba(178, 92, 60);
 
 float W_ = 1280, H_ = 800, U = 800;  // the window, and the unit text is sized in (its height, or less when it is narrow)
@@ -74,7 +74,7 @@ float tw(float h, const std::string &s) { return text_width(GAME, h / S, s); }
 // h: the size in pixels; y: the top of a line of 1.2 h. glow: the soft orange halo of the game's texts.
 float gtext(float h, float x, float y, const ImVec4 &c, const std::string &s, bool glow = false, float maxw = 0) {
     if (glow) {
-        float r = h * 0.06f;
+        float r = ImMax(1.f, h * 0.05f);
         ImU32 gc = col(GLOW, c.w);
         for (int i = 0; i < 8; ++i) text(GAME, h / S, x + cosf(i * 0.785398f) * r, y + sinf(i * 0.785398f) * r, gc, s, 0, maxw);
     }
@@ -102,7 +102,9 @@ void hatch(ImRect r, float step, const ImVec4 &c) {
 
 // ---------------------------------------------------------------- input
 bool g_kbd = true;  // the last input was the keyboard or the mouse (else a gamepad): the hints' key names
-bool free_input() { return !g_block_input && !g_capture.on && !boot_shown(); }
+float g_idle_from = 0, g_wake_until = -1;  // the last input; the input that woke the screen saver does nothing else
+bool g_attract = false;
+bool free_input() { return !g_block_input && !g_capture.on && !boot_shown() && g_time > g_wake_until && !g_attract; }
 bool key(ImGuiKey k, bool repeat = true) { return free_input() && ImGui::IsKeyPressed(k, repeat); }
 bool any(std::initializer_list<ImGuiKey> keys, bool repeat = true) {
     for (auto k : keys)
@@ -114,7 +116,11 @@ bool k_down() { return any({ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiK
 bool k_left() { return any({ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft}); }
 bool k_right() { return any({ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight}); }
 bool k_ok() { return any({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown}, false); }
-bool k_back() { return any({ImGuiKey_Escape, ImGuiKey_GamepadFaceRight}, false); }
+bool k_back() {  // also the right mouse button and the mouse's back button
+    if (any({ImGuiKey_Escape, ImGuiKey_GamepadFaceRight}, false)) return true;
+    if (free_input() && (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsMouseClicked(3))) { g_kbd = true; return true; }
+    return false;
+}
 bool k_alt() { return any({ImGuiKey_Backspace, ImGuiKey_GamepadFaceUp}, false); }
 bool k_next() { return any({ImGuiKey_E, ImGuiKey_Tab, ImGuiKey_GamepadR1, ImGuiKey_GamepadFaceLeft}, false); }
 bool k_prev() { return any({ImGuiKey_Q, ImGuiKey_GamepadL1}, false); }
@@ -131,7 +137,9 @@ float k_scroll() {  // the detail text: Page Up / Down, the right stick, the tri
 bool mouse_in(ImRect r) { return free_input() && ImGui::IsMouseHoveringRect(r.Min, r.Max, false); }
 bool mouse_moved() { ImVec2 d = ImGui::GetIO().MouseDelta; return d.x != 0 || d.y != 0; }
 bool clicked(ImRect r) {
-    if (mouse_in(r) && ImGui::IsMouseClicked(0)) { g_kbd = true; return true; }
+    if (!mouse_in(r)) return false;
+    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (ImGui::IsMouseClicked(0)) { g_kbd = true; return true; }
     return false;
 }
 bool xbox_buttons() {
@@ -156,6 +164,28 @@ void glyph(ImVec2 c, float r, int symbol, const ImVec4 &color) {
     } else if (symbol == 1) DL->AddCircle(c, s, k, 24, t);
     else if (symbol == 2) DL->AddTriangle(ImVec2(c.x, c.y - s), ImVec2(c.x + s * 0.95f, c.y + s * 0.7f), ImVec2(c.x - s * 0.95f, c.y + s * 0.7f), k, t);
     else DL->AddRect(ImVec2(c.x - s * 0.8f, c.y - s * 0.8f), ImVec2(c.x + s * 0.8f, c.y + s * 0.8f), k, 0, t);
+}
+
+// The keyboard's prompts: on "keyboard", and on "auto" while the keyboard or the mouse was used last.
+bool keyboard_icons() {
+    std::string p = V("prompts").str();
+    return p == "keyboard" || ((p.empty() || p == "auto") && g_kbd);
+}
+// A hint's button from its left edge, centred on cy: a key cap with the key's name (ENTER, ESC...)
+// for the keyboard, else the controller's button. Returns its width.
+float button(float x, float cy, float r, int symbol, const ImVec4 &color, const char *key = nullptr) {
+    if (!keyboard_icons()) {
+        glyph(ImVec2(x + r, cy), r, symbol, color);
+        return r * 2;
+    }
+    static const char *names[] = {"ENTER", "ESC", "BACKSPACE", "TAB"};
+    std::string name = key ? key : names[symbol & 3];
+    float h = r * 1.15f, w = ImMax(r * 2.4f, tw(h, name) + r * 1.2f), top = cy - r * 1.1f, bottom = cy + r * 1.1f;
+    DL->AddRectFilled(ImVec2(x, top), ImVec2(x + w, bottom), col(rgba(40, 2, 4), 0.85f * color.w), r * 0.28f);
+    DL->AddRect(ImVec2(x, top), ImVec2(x + w, bottom), col(color), r * 0.28f, ImMax(1.f, r * 0.12f));
+    DL->AddLine(ImVec2(x + r * 0.3f, bottom - r * 0.22f), ImVec2(x + w - r * 0.3f, bottom - r * 0.22f), col(color, 0.35f), ImMax(1.f, r * 0.08f));
+    gtext(h, x + (w - tw(h, name)) / 2, cy - h * 0.66f, color, name);
+    return w;
 }
 
 // ---------------------------------------------------------------- the menus' pictures (from the game)
@@ -279,7 +309,9 @@ float track_seconds(const Track &t, float *total) {
     int queued = SDL_GetAudioStreamQueued(t.s);
     return ImMax(0.f, (float)((long long)t.pos - (queued > 0 ? queued : 0)) / t.second);
 }
-float volume() { return (V("music_volume").is_null() ? 60.f : (float)V("music_volume").num()) / 100.f; }
+bool g_muted = false, g_user_stop = true;
+float volume() { return g_muted ? 0.f : (V("music_volume").is_null() ? 60.f : (float)V("music_volume").num()) / 100.f; }
+std::string playlist() { return V("playlist").str().empty() ? "next" : V("playlist").str(); }
 const Json *track_info(const std::string &id) {
     const Json &list = LORE["tracks"];
     for (size_t i = 0; i < list.size(); ++i)
@@ -291,6 +323,7 @@ void play_track(const std::string &id) {
     if (id == g_player_id && g_player.s && !g_player.ended) {  // the same again: stop
         g_player_id.clear();
         g_player.ended = true;
+        g_user_stop = true;
         return;
     }
     g_player_wait = id;
@@ -298,9 +331,29 @@ void play_track(const std::string &id) {
         if (g_player_wait != id) return;
         g_player_wait.clear();
         std::string path = r["path"].str();
-        if (path.empty() || !track_load(g_player, path, false)) { toast(t("g.trackFailed"), "bad"); return; }
+        if (path.empty() || !track_load(g_player, path, playlist() == "loop")) { toast(t("g.trackFailed"), "bad"); return; }
         g_player_id = id;
+        g_user_stop = false;
     });
+}
+// After a track: the next of its section, a random one, or none (Options › Sound › Playback).
+std::string next_track(const std::string &cur) {
+    const Json &list = LORE["tracks"];
+    int n = (int)list.size(), at = -1;
+    if (!n || playlist() == "once") return "";
+    if (playlist() == "shuffle") return list[(size_t)(rand() % n)]["id"].str();
+    for (int i = 0; i < n; ++i)
+        if (list[(size_t)i]["id"].str() == cur) at = i;
+    if (at < 0) return "";
+    for (int k = 1; k <= n; ++k) {
+        const Json &tr = list[(size_t)((at + k) % n)];
+        if (tr["group"].str() == list[(size_t)at]["group"].str()) return tr["id"].str();
+    }
+    return "";
+}
+void random_track() {
+    const Json &list = LORE["tracks"];
+    if (list.size()) play_track(list[(size_t)(rand() % list.size())]["id"].str());
 }
 
 // ---------------------------------------------------------------- what a screen holds
@@ -514,6 +567,7 @@ Content settings(const std::string &cat) {
         tr.enabled = list.size() > 0;
         c.items.push_back(tr);
         c.items.push_back(number("volume", V("music_volume").is_null() ? Json(60) : V("music_volume"), 0, 100, 10, sv("music_volume"), true));
+        c.items.push_back(choice("playlist", Json(playlist()), {{Json("once"), t("g.plOnce")}, {Json("loop"), t("g.plLoop")}, {Json("next"), t("g.plNext")}, {Json("shuffle"), t("g.plShuffle")}}, sv("playlist")));
         c.items.push_back(toggle("uiSounds", V("ui_sounds"), sv("ui_sounds"), true));
     } else {  // launcher
         Json lang = V("ui_language").str().empty() ? Json("auto") : V("ui_language");
@@ -723,6 +777,12 @@ Content music(const std::string &cat) {
     Content c;
     const Json &list = LORE["tracks"];
     std::string launcher = V("menu_track").str().empty() ? "front_end_surround" : V("menu_track").str();
+    if (list.size()) {
+        c.items.push_back(action("random-track", t("g.randomTrack"), "", [] { random_track(); }, t("g.randomTrackHelp")));
+        c.items.back().run_hint = t("g.listen");
+        c.items.push_back(choice("playlist", Json(playlist()), {{Json("once"), t("g.plOnce")}, {Json("loop"), t("g.plLoop")}, {Json("next"), t("g.plNext")}, {Json("shuffle"), t("g.plShuffle")}}, sv("playlist")));
+        c.items.push_back(head(t("g.tracks")));
+    }
     for (size_t i = 0; i < list.size(); ++i) {
         const Json &tr = list[i];
         if (tr["group"].str() != cat) continue;
@@ -739,10 +799,34 @@ Content music(const std::string &cat) {
         r.help = t("g.musicHelp");
         c.items.push_back(r);
     }
-    if (c.items.empty()) c.empty = list.size() ? t("g.noTracks") : t("g.musicWait");
+    if (c.items.size() <= 3) { c.items.clear(); c.empty = list.size() ? t("g.noTracks") : t("g.musicWait"); }
     return c;
 }
 
+long long total_played() {
+    return (long long)(ST["profile"]["played"]["p1"].num(ST["playTime"]["p1"].num()) + ST["profile"]["played"]["p2"].num(ST["playTime"]["p2"].num()));
+}
+// The player's rank by the hours played: index, and how far to the next (0..1).
+int rank(float *progress) {
+    static const float hours[] = {0, 1, 5, 15, 40, 100};
+    float h = total_played() / 3600.f;
+    int r = 0;
+    while (r < 5 && h >= hours[r + 1]) ++r;
+    *progress = r == 5 ? 1.f : (h - hours[r]) / (hours[r + 1] - hours[r]);
+    return r;
+}
+std::string dossier() {  // a Blacklight file number from the name
+    unsigned h = 2166136261u;
+    for (char ch : ST["profile"]["name"].str()) h = (h ^ (unsigned char)ch) * 16777619u;
+    char b[16];
+    snprintf(b, sizeof b, "BL-%04u", h % 10000);
+    return b;
+}
+std::string days_ago(long long when) {
+    if (when <= 0) return upper(t("never"));
+    long long d = ((long long)time(nullptr) - when) / 86400;
+    return upper(d <= 0 ? t("g.today") : d == 1 ? t("g.yesterday") : t("g.daysAgo", {{"n", std::to_string(d)}}));
+}
 std::string played(const char *game) {
     long long s = (long long)ST["profile"]["played"][game].num(ST["playTime"][game].num());
     return s > 0 ? upper(fmt_time(s)) : upper(t("never"));
@@ -780,6 +864,18 @@ Content profile(const std::string &) {
         pick.help = t("g.avatarGameHelp");
         c.items.push_back(pick);
     }
+    float prog;
+    int rk = rank(&prog);
+    Item rr = info(t("g.rank"), upper(t((std::string("g.rank") + std::to_string(rk)).c_str())), ORANGE);
+    rr.help = t("g.rankHelp");
+    c.items.push_back(rr);
+    const Json &st = p["stats"];
+    long long launches = st["p1"]["launches"].integer() + st["p2"]["launches"].integer();
+    long long last = (long long)ImMax(st["p1"]["last"].num(), st["p2"]["last"].num());
+    long long longest = (long long)ImMax(st["p1"]["longest"].num(), st["p2"]["longest"].num());
+    c.items.push_back(info(t("g.launches"), std::to_string(launches), ORANGE));
+    c.items.push_back(info(t("g.lastSession"), days_ago(last), ORANGE));
+    c.items.push_back(info(t("g.longest"), longest > 0 ? upper(fmt_time(longest)) : "—", ORANGE));
     c.items.push_back(info(t("g.playedP1"), played("p1"), ORANGE));
     c.items.push_back(info(t("g.playedP2"), played("p2"), ORANGE));
     for (const char *game : {"p1", "p2"}) {
@@ -896,6 +992,8 @@ Content extras(const std::string &cat) {
     return c;
 }
 
+float g_glitch_t0 = -10;
+void proto_help();
 // ---------------------------------------------------------------- where the player is
 std::string g_screen = "splash", g_title_text;
 float g_screen_t0 = -10, g_title_t0 = -10, g_splash_t0 = -1;
@@ -966,7 +1064,7 @@ void video(ImRect r, float strength) {
             DL->PushClipRect(r.Min, r.Max, true);
             for (int i = 0; i < 7; ++i)
                 DL->AddImage((ImTextureID)(intptr_t)p->gray, ImVec2(r.Min.x + ox[i] * d, r.Min.y + oy[i] * d), ImVec2(r.Max.x + ox[i] * d, r.Max.y + oy[i] * d), uv0, uv1,
-                             col(rgba(255, 26, 22), 0.32f * strength * fade / (i ? 5.f : 2.5f)));
+                             col(rgba(255, 26, 22), 0.26f * strength * fade / (i ? 5.f : 2.5f)));
             DL->PopClipRect();
         }
     }
@@ -1056,25 +1154,74 @@ void chrome(bool panel, float content_a, bool lines = true) {
     }
 }
 
-// The top band: the version on the left, the player on the right.
+// The top band: the version on the left; a greeting or what plays in the middle; the time and the
+// player on the right (a click opens the profile, the playing track the music).
+std::string greeting() {
+    time_t now = time(nullptr);
+    struct tm tmv;
+#ifdef _WIN32
+    localtime_s(&tmv, &now);
+#else
+    localtime_r(&now, &tmv);
+#endif
+    int h = tmv.tm_hour;
+    const char *k = h < 5 ? "g.night" : h < 12 ? "g.morning" : h < 18 ? "g.day" : h < 23 ? "g.evening" : "g.night";
+    std::string name = ST["profile"]["name"].str().empty() ? t("g.agentName") : ST["profile"]["name"].str();
+    std::string s = t(k, {{"name", name}});
+    const Json &st = ST["profile"]["stats"];
+    long long last = (long long)ImMax(st["p1"]["last"].num(), st["p2"]["last"].num());
+    long long days = last > 0 ? ((long long)now - last) / 86400 : 0;
+    if (days >= 2) s += "  ·  " + t("g.away", {{"n", std::to_string(days)}});
+    return upper(s);
+}
 void band() {
-    float h = U * 0.019f, y = Y(0.0735f) - h * 0.6f;
+    float h = U * 0.02f, y = Y(0.0735f) - h * 0.62f, cy = Y(0.0735f);
     std::string v = game_name() + "  ·  " + upper(t("g.port")) + " " + ST["version"].str() + (ST["beta"].integer() ? " B" + std::to_string(ST["beta"].integer()) : "");
-    gtext(h, X(0.098f), y, RED_DIM, v);
+    gtext(h, X(0.098f), y, rgba(170, 30, 30), v);
     const Json &up = ST["update"];
     if (!up.is_null() && up["newer"].truthy()) gtext(h, X(0.098f) + tw(h, v) + h * 1.5f, y, ORANGE, upper(t("updNewer", {{"v", up["latest"].str()}})), true);
+    // The middle: the track playing (with its level bars), else a greeting.
+    bool playing = g_player.s && !g_player.ended && !g_player_id.empty();
+    std::string mid = playing ? track_title(track_info(g_player_id)) : greeting();
+    float mw = ImMin(tw(h, mid), X(0.3f)), mx = X(0.5f) - mw / 2;
+    if (playing) {
+        float bx = mx - h * 1.6f;
+        for (int i = 0; i < 4; ++i) {
+            float lv = 0.35f + 0.65f * fabsf(sinf(g_time * (5.f + i * 1.7f) + i));
+            DL->AddRectFilled(ImVec2(bx + i * h * 0.32f, cy + h * 0.45f - h * 0.9f * lv), ImVec2(bx + i * h * 0.32f + h * 0.2f, cy + h * 0.45f), col(ORANGE));
+        }
+        ImRect chip(ImVec2(bx, cy - h * 0.7f), ImVec2(mx + mw, cy + h * 0.7f));
+        if (clicked(chip)) { s_ok(); enter("music"); }
+    }
+    gtext(h, mx, y, playing ? ORANGE : rgba(170, 30, 30), mid, playing, X(0.3f));
+    // The right: the clock, the player.
     const Json &p = ST["profile"];
     std::string name = p["name"].str().empty() ? upper(t("g.noName")) : p["name"].str();
     float right = X(0.925f), side = Y(0.03f);
     Picture *av = p["avatar"].str().empty() ? nullptr : picture(p["avatar"].str());
     float nx = right - tw(h, name);
     if (av) {
-        ImRect box(ImVec2(right - side, Y(0.0735f) - side / 2), ImVec2(right, Y(0.0735f) + side / 2));
+        ImRect box(ImVec2(right - side, cy - side / 2), ImVec2(right, cy + side / 2));
         DL->AddImage((ImTextureID)(intptr_t)av->color, box.Min, box.Max);
         DL->AddRect(box.Min, box.Max, col(RED_LINE));
         nx -= side + h * 0.6f;
     }
-    gtext(h, nx, y, ORANGE, name, true);
+    ImRect who(ImVec2(nx - h * 0.3f, cy - side / 2), ImVec2(right, cy + side / 2));
+    bool hv = mouse_in(who);
+    gtext(h, nx, y, hv ? CREAM : ORANGE, name, true);
+    if (clicked(who) && g_screen != "profile") { s_ok(); enter("profile"); }
+    char clock[16];
+    time_t now = time(nullptr);
+    struct tm tmv;
+#ifdef _WIN32
+    localtime_s(&tmv, &now);
+#else
+    localtime_r(&now, &tmv);
+#endif
+    strftime(clock, sizeof clock, "%H:%M", &tmv);
+    std::string c = clock;
+    if (fmodf(g_time, 2.f) < 1.f) c[2] = ' ';  // the colon blinks
+    gtext(h, nx - h * 1.4f - tw(h, "00:00"), y, rgba(170, 30, 30), c);
 }
 
 // The title, typed out with a cursor the way the game shows it.
@@ -1106,13 +1253,13 @@ void hints(const std::vector<Hint> &list) {
     for (size_t i = 0; i < list.size() && i < 4; ++i) {
         const Hint &k = list[i];
         if (k.label.empty()) continue;
-        float x = X(xs[i]);
-        glyph(ImVec2(x, hy), r, k.symbol, RED);
-        float lx = x + r * 1.5f, w = tw(h, k.label);
-        ImRect box(ImVec2(x - r, hy - r), ImVec2(lx + w, hy + r));
-        bool hv = mouse_in(box);
+        float x = X(xs[i]) - r;
+        ImRect box(ImVec2(x, hy - r), ImVec2(x, hy + r));
+        bool hv = mouse_in(ImRect(ImVec2(x, hy - r), ImVec2(x + X(0.2f), hy + r))) && i < 4;
+        float bw = button(x, hy, r, k.symbol, hv ? ORANGE : RED, k.key);
+        float lx = x + bw + r * 0.55f, w = tw(h, k.label);
+        box.Max.x = lx + w;
         gtext(h, lx, hy - h * 0.62f, hv ? ORANGE : RED, k.label, hv);
-        if (g_kbd && k.key) gtext(h * 0.5f, lx + w + r * 0.6f, hy - h * 0.2f, RED_DIM, k.key);
         if (clicked(box) && k.on) k.on();
     }
 }
@@ -1347,6 +1494,12 @@ float preview(const Content &c) {
     if (c.preview == 1) {
         if (Picture *p = c.picture.empty() ? nullptr : picture(c.picture)) draw_picture(p, r, 0, 1, 1);
         else DL->AddRectFilledMultiColor(r.Min, r.Max, col(rgba(40, 6, 8)), col(rgba(20, 2, 4)), col(rgba(8, 1, 2)), col(rgba(20, 2, 4)));
+        for (float yy = r.Min.y; yy < r.Max.y; yy += ImMax(2.f, H_ / 300)) DL->AddRectFilled(ImVec2(r.Min.x, yy), ImVec2(r.Max.x, yy + 1), col(rgba(0, 0, 0), 0.22f));
+        float e = r.GetHeight() * 0.18f;
+        ImU32 k = col(rgba(0, 0, 0), 0.6f), z = col(rgba(0, 0, 0), 0);
+        DL->AddRectFilledMultiColor(r.Min, ImVec2(r.Max.x, r.Min.y + e), k, k, z, z);
+        DL->AddRectFilledMultiColor(ImVec2(r.Min.x, r.Max.y - e), r.Max, z, z, k, k);
+        DL->AddRect(r.Min, r.Max, col(RED_FAINT));
         brackets(ImRect(ImVec2(r.Min.x - U * 0.008f, r.Min.y - U * 0.008f), ImVec2(r.Max.x + U * 0.008f, r.Max.y + U * 0.008f)), U * 0.015f, RED_LINE);
         // The game's gamma strip under its picture.
         float sy = r.Max.y + Y(0.02f), sh = Y(0.02f), sw = (X(0.79f) - X(0.32f)) / 16;
@@ -1416,7 +1569,15 @@ float preview(const Content &c) {
     float nw = gtext(h, x, r.Min.y + Y(0.02f), g_editing ? CREAM : ORANGE, name, !g_editing, w);
     if (g_editing && fmodf(g_time, 0.9f) < 0.5f) DL->AddRectFilled(ImVec2(x + nw + h * 0.1f, r.Min.y + Y(0.02f) + h * 0.15f), ImVec2(x + nw + h * 0.16f, r.Min.y + Y(0.02f) + h * 1.1f), col(CREAM));
     float ly = r.Min.y + Y(0.02f) + h * 1.6f, lh = U * 0.022f;
-    gtext(lh, x, ly, RED, upper(t("g.agent")), false, w);
+    float prog;
+    int rk = rank(&prog);
+    gtext(lh, x, ly, RED, upper(t("g.dossier")) + " " + dossier() + "  ·  " + upper(t((std::string("g.rank") + std::to_string(rk)).c_str())), false, w);
+    {
+        float cw = U * 0.0105f, gap = U * 0.0092f, cy = ly + lh * 5.2f;
+        int v = (int)(prog * 11);
+        for (int i = 0; i < 11; ++i) DL->AddRectFilled(ImVec2(x + i * (cw + gap), cy), ImVec2(x + i * (cw + gap) + cw, cy + lh * 0.8f), col(i < v ? CELL : CELL_OFF), cw * 0.3f);
+        if (rk < 5) gtext(lh * 0.85f, x + 11 * (cw + gap) + lh * 0.4f, cy - lh * 0.12f, QUIET, upper(t("g.toRank", {{"rank", t((std::string("g.rank") + std::to_string(rk + 1)).c_str())}})), false, w - 11 * (cw + gap));
+    }
     int plat = p["platinum"].integer(), got = 0, all = 0;
     for (const char *g : {"p1", "p2"}) got += ST["trophies"][g]["unlocked"].integer(), all += ST["trophies"][g]["total"].integer();
     gtext(lh, x, ly + lh * 1.7f, ORANGE, upper(t("g.trophies")) + "  " + std::to_string(got) + " / " + std::to_string(all) + (plat ? "  ·  " + upper(t("g.platinum")) + " × " + std::to_string(plat) : ""), false, w);
@@ -1438,9 +1599,29 @@ std::vector<MainItem> main_items() {
     else if (!folder) play.label = t("g.chooseFolder"), play.help = t("folderLede");
     else if (!busy.empty()) play.label = t("preparing"), play.enabled = false;
     else if (!ST["ready"].truthy()) play.help = t("g.h_notReady");
+    else {
+        const Json &list = ST["saves"][ST["game"].str()];
+        long long best = 0;
+        std::string title;
+        for (size_t i = 0; i < list.size(); ++i)
+            if ((long long)list[i]["time"].num() > best) best = (long long)list[i]["time"].num(), title = list[i]["title"].str();
+        if (best) play.help += " " + t("g.h_continue", {{"mission", upper(title)}, {"when", days_ago(best)}});
+    }
     m.push_back(play);
     for (const char *id : {"saves", "settings", "trophies", "archive", "music", "profile", "extras"})
         m.push_back({id, t((std::string("g.") + id).c_str()), t((std::string("g.h_") + id).c_str())});
+    {  // the trophies: a goal for today (a locked one, the same all day)
+        const Json &tr = trophy_set()["trophies"];
+        std::vector<size_t> locked;
+        for (size_t i = 0; i < tr.size(); ++i)
+            if (!(tr[i]["time"].num() > 0) && !tr[i]["hidden"].truthy() && !tr[i]["name"].str().empty()) locked.push_back(i);
+        if (!locked.empty()) {
+            const Json &g = tr[locked[(size_t)(time(nullptr) / 86400) % locked.size()]];
+            std::string name = ru() && !g["nameRu"].str().empty() ? g["nameRu"].str() : g["name"].str();
+            std::string what = ru() && !g["detailRu"].str().empty() ? g["detailRu"].str() : g["detail"].str();
+            m[3].help += " " + t("g.goal", {{"name", upper(name)}, {"what", what}});
+        }
+    }
     m.push_back({"game", t("g.gameIs", {{"game", game_name()}}), t("g.h_game")});
     m.back().enabled = !running;
     m.push_back({"quit", t("g.quit"), t("g.h_quit")});
@@ -1458,10 +1639,52 @@ void open_main(const MainItem &it) {
         if (ST["launch"]["running"].truthy()) play();
         else if (ST["gameDir"].str().empty()) choose_folder("set_folder");
         else if (!ST["ready"].truthy()) { g_cat["extras"] = 2; enter("extras"); }
-        else play();
+        else { g_glitch_t0 = g_time; play(); }
     } else if (it.id == "game") switch_game(1);
     else if (it.id == "quit") ask(t("g.quitTitle"), t("g.quitText"), "", t("g.quit"), [] { SDL_Event e{}; e.type = SDL_EVENT_QUIT; SDL_PushEvent(&e); });
     else enter(it.id);
+}
+
+// What the menu's items hold, beside them: the saves, the trophies, the tracks.
+std::string badge(const std::string &id) {
+    if (id == "saves") { size_t n = ST["saves"][ST["game"].str()].size(); return n ? std::to_string(n) : ""; }
+    if (id == "trophies") { const Json &s = trophy_set(); return s["total"].integer() ? std::to_string(s["unlocked"].integer()) + "/" + std::to_string(s["total"].integer()) : ""; }
+    if (id == "music") return LORE["tracks"].size() ? std::to_string(LORE["tracks"].size()) : "";
+    if (id == "archive") return LORE["woi"].size() ? std::to_string(LORE["woi"].size()) : "";
+    return "";
+}
+// Under the film: a loading tip of the game's, or a Web of Intrigue target's memory, every 12 s.
+int g_tip_shift = 0;
+void tips() {
+    const Json &hints_ = LORE["hints"], &woi = LORE["woi"];
+    int nh = (int)hints_.size(), nw = (int)woi.size();
+    if (!nh && !nw) return;
+    int slot = (int)(g_time / 12.f) + g_tip_shift + (int)(time(nullptr) / 3600);
+    float phase = fmodf(g_time, 12.f), fade = ImClamp(ImMin(phase / 0.5f, (12.f - phase) / 0.5f), 0.f, 1.f);
+    ImRect r(ImVec2(X(0.52f), Y(0.735f)), ImVec2(X(0.875f), Y(0.872f)));
+    std::string head_, body;
+    if (nw && (slot % 3 == 2 || !nh)) {
+        const Json &n = woi[(size_t)((slot * 7) % nw)];
+        char num[16];
+        snprintf(num, sizeof num, "%03d", n["id"].integer());
+        head_ = upper(t("g.c_woi")) + " · #" + num + " " + upper(n["name"].str());
+        body = n["memory"].size() ? n["memory"][0].str() : t("woiNoMemory");
+    } else {
+        int i = (slot * 5) % nh;
+        head_ = upper(t("tipN", {{"n", std::to_string(i + 1)}, {"total", std::to_string(nh)}}));
+        body = hints_[(size_t)i].str();
+    }
+    float old = g_alpha;
+    g_alpha *= fade;
+    DL->AddRectFilled(r.Min, r.Max, col(rgba(8, 0, 1), 0.72f));
+    brackets(r, U * 0.012f, RED_LINE, 1.5f);
+    float pad = U * 0.016f, h = U * 0.019f;
+    gtext(h, r.Min.x + pad, r.Min.y + pad * 0.7f, RED, head_, false, r.GetWidth() - pad * 2);
+    DL->PushClipRect(r.Min, r.Max, true);
+    gpara(U * 0.021f, r.Min.x + pad, r.Min.y + pad * 0.7f + h * 1.5f, r.GetWidth() - pad * 2, BODY_TEXT, body, 1.35f);
+    DL->PopClipRect();
+    g_alpha = old;
+    if (clicked(r)) { ++g_tip_shift; s_row(); }
 }
 
 void main_menu() {
@@ -1472,6 +1695,7 @@ void main_menu() {
     if (k_down()) { g_main = (g_main + 1) % n; s_move(); }
     if (items[(size_t)g_main].id == "game" && (k_left() || k_right()) && items[(size_t)g_main].enabled) { switch_game(1); s_value(); }
     bool open = k_ok();
+    if (k_back()) { s_back(); open_main(items.back()); }  // Esc: quit?
     title(upper(t("g.mainMenu")));
     float h = U * 0.03f, step = Y(0.0403f), y0 = Y(0.317f);
     for (int i = 0; i < n; ++i) {
@@ -1486,7 +1710,9 @@ void main_menu() {
         ImRect r(ImVec2(p.x - h * 0.3f, p.y), ImVec2(p.x + ImMax(tw(h, label), X(0.16f)), p.y + step));
         if (mouse_in(r) && mouse_moved() && !sel) { g_main = i; s_move(); }
         if (clicked(r)) { g_main = i; open = true; }
-        gtext(h, p.x, p.y, !it.enabled ? RED_DIM : sel ? ORANGE : RED, label, sel);
+        float lw = gtext(h, p.x, p.y, !it.enabled ? RED_DIM : sel ? ORANGE : RED, label, sel);
+        std::string b = badge(it.id);
+        if (!b.empty() && it.id != "game") gtext(h * 0.62f, p.x + lw + h * 0.45f, p.y + h * 0.36f, sel ? MARKER : rgba(150, 20, 24), b);
         if (sel && it.id == "game" && it.enabled) {  // the game switches with left and right
             float a = h * 0.22f, x = p.x + tw(h, label) + h * 0.6f, cy = p.y + h * 0.62f;
             DL->AddTriangleFilled(ImVec2(x, cy), ImVec2(x + a * 1.2f, cy - a), ImVec2(x + a * 1.2f, cy + a), col(RED));
@@ -1497,8 +1723,10 @@ void main_menu() {
     if (open) open_main(items[(size_t)g_main]);
     // What the item is, under the list, in the game's help colour.
     const std::string &help = items[(size_t)g_main].help;
-    if (!help.empty()) gpara(U * 0.024f, X(0.098f), Y(0.76f), X(0.25f), HELP, help, 1.35f);
-    hints({{0, upper(t("g.confirm")), "ENTER", [&] { open_main(items[(size_t)g_main]); }}});
+    if (!help.empty()) gpara(U * 0.022f, X(0.098f), Y(0.745f), X(0.31f), HELP, help, 1.35f);
+    tips();
+    hints({{0, upper(t("g.confirm")), "ENTER", [&] { open_main(items[(size_t)g_main]); }}, {1, upper(t("g.quit")), "ESC", [&] { open_main(items.back()); }},
+           {}, {2, upper(t("g.keysHelp")), "F1", [] { proto_help(); }}});
 }
 
 // ---------------------------------------------------------------- a section: its list and panel
@@ -1515,6 +1743,15 @@ void activate(Item &it, float mouse_x = -1) {
         return;
     }
     if (it.run) { s_ok(); it.run(); return; }
+    if (it.kind == Item::CELLS && mouse_x >= 0 && it.set) {
+        float cw = U * 0.0105f, gap = U * 0.0092f, total = 11 * cw + 10 * gap, x0 = X(VX) - total / 2;
+        if (mouse_x >= x0 - gap && mouse_x <= x0 + total + gap) {
+            int cell = ImClamp((int)((mouse_x - x0 + gap / 2) / (cw + gap)), 0, 10);
+            int v = it.lo + (it.hi - it.lo) * cell / 10;
+            if (v != (int)it.current.num(it.lo)) { it.set(Json(v)); s_value(); }
+            return;
+        }
+    }
     if (it.kind == Item::CHOICE || it.kind == Item::NUMBER || it.kind == Item::CELLS) {
         int dir = mouse_x >= 0 && fabsf(mouse_x - X(AL)) < rowh() * 0.6f ? -1 : 1;
         if (change(it, dir)) s_value();
@@ -1598,6 +1835,17 @@ void section() {
             if (selectable(c.items[(size_t)i], c.style)) found = i;
         sel = found;
     }
+    if (g_screen == "archive")  // Triangle: a random entry
+        for (auto &it : c.items)
+            if (!it.alt && it.kind != Item::HEAD) {
+                it.alt = [&sel, &c] {
+                    std::vector<int> can;
+                    for (size_t i = 0; i < c.items.size(); ++i)
+                        if (selectable(c.items[i], c.style) && (int)i != sel) can.push_back((int)i);
+                    if (!can.empty()) sel = can[(size_t)(rand() % can.size())];
+                };
+                it.alt_hint = t("g.randomEntry");
+            }
     Item *cur = sel >= 0 && sel < n ? &c.items[(size_t)sel] : nullptr;
     if (!g_editing && cur) {
         auto move = [&](int dir) {
@@ -1620,7 +1868,12 @@ void section() {
     // The title and the sections.
     float age = g_time - g_screen_t0, a = ease_out(ImClamp(age / 0.25f, 0.f, 1.f));
     title(sc.title);
+    if (clicked(ImRect(ImVec2(X(0.08f), Y(0.215f)), ImVec2(X(0.3f), Y(0.27f))))) { s_back(); enter("main"); return; }
     float h = U * 0.03f, step = Y(0.041f);
+    if (sc.cats.size() > 1 && mouse_in(ImRect(ImVec2(X(0.08f), Y(0.3f)), ImVec2(X(0.3f), Y(0.3f) + step * sc.cats.size())))) {
+        float wheel = ImGui::GetIO().MouseWheel;
+        if (wheel != 0) { ci = (ci + (wheel > 0 ? (int)sc.cats.size() - 1 : 1)) % (int)sc.cats.size(); s_move(); }
+    }
     for (size_t i = 0; i < sc.cats.size(); ++i) {
         bool on = (int)i == ci;
         std::string label = on ? "[" + sc.cats[i].second + "]" : sc.cats[i].second;
@@ -1651,6 +1904,7 @@ void section() {
         if (sel >= 0 && sel < n) help = c.items[(size_t)sel].help;
         if (g_screen == "music") now_playing(Y(0.795f));
         else if (!help.empty()) {
+            gline(X(LX), Y(0.784f), X(PX1) - X(0.015f), Y(0.784f), RED_FAINT);
             DL->PushClipRect(ImVec2(X(PX0), Y(0.79f)), ImVec2(X(PX1), Y(0.886f)), true);
             gpara(U * 0.0235f, X(LX), Y(0.792f), X(PX1) - X(LX) - X(0.015f), HELP, help, 1.3f);
             DL->PopClipRect();
@@ -1669,7 +1923,7 @@ void section() {
     std::vector<Hint> hs = {{1, upper(t("g.back")), "ESC", [] { s_back(); enter("main"); }},
                             {2, cur && cur->alt ? upper(cur->alt_hint) : "", "BACKSPACE", [cur] { if (cur && cur->alt) { s_ok(); cur->alt(); } }},
                             {0, upper(ok), "ENTER", [cur] { if (cur) activate(*cur); }}};
-    if (sc.cats.size() > 1) hs.push_back({3, upper(t("g.section")), "TAB · Q / E", [&ci, &sc] { ci = (ci + 1) % (int)sc.cats.size(); s_move(); }});
+    if (sc.cats.size() > 1) hs.push_back({3, upper(t("g.section")), "TAB", [&ci, &sc] { ci = (ci + 1) % (int)sc.cats.size(); s_move(); }});
     if (g_editing) hs = {{1, upper(t("g.cancel")), "ESC", nullptr}, {0, "", nullptr, nullptr}, {0, upper(t("g.save")), "ENTER", nullptr}};
     hints(hs);
 }
@@ -1695,20 +1949,118 @@ void splash() {
     g_alpha = old;
     float h = U * 0.026f, r = U * 0.015f;
     std::string label = upper(t("g.toContinue"));
-    float w = r * 2.5f + tw(h, label), x = X(0.5f) - w / 2, y = Y(0.837f);
     float blink = age < 1.2f ? 0 : 0.65f + 0.35f * sinf(g_time * 3);
     g_alpha *= blink;
-    glyph(ImVec2(x + r, y), r, 0, RED);
-    gtext(h, x + r * 2.5f, y - h * 0.62f, RED, label);
+    float y = Y(0.837f), bw = keyboard_icons() ? r * 2.4f + tw(r * 1.15f, "ENTER") : r * 2;
+    float x = X(0.5f) - (bw + r * 0.55f + tw(h, label)) / 2;
+    bw = button(x, y, r, 0, RED);
+    gtext(h, x + bw + r * 0.55f, y - h * 0.62f, RED, label);
     g_alpha = old;
     bool go = age > 0.4f && free_input() && (ImGui::IsMouseClicked(0) || k_ok() || k_back());
     for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END && !go && age > 0.4f && free_input(); ++k)
         if (k < ImGuiKey_MouseLeft && ImGui::IsKeyPressed((ImGuiKey)k, false)) go = true;
     if (go) { sfx("ui_fe_main_select"); enter("main"); }
 }
+void proto_help() {
+    ask(t("g.keysTitle"), t("g.keysText"), t("g.keysList"), t("g.gotIt"), nullptr);
+}
+
+// The screen saver: after a few idle minutes the menu gives way to the logo over the film and the
+// game's tips; any key, click or button brings it back (and does nothing else).
+void attract() {
+    static float t0 = -1;
+    if (t0 < 0) t0 = g_time;
+    float a = ease_out(ImClamp((g_time - t0) / 1.5f, 0.f, 1.f));
+    float old = g_alpha;
+    g_alpha = a;
+    DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(rgba(1, 0, 1), 0.985f));
+    video(ImRect(ImVec2(X(0.15f), Y(0.05f)), ImVec2(X(0.85f), Y(0.95f))), 0.9f);
+    if (Tex *glow = fe("glow2", true)) image(glow, ImRect(ImVec2(X(0.25f), Y(0.12f)), ImVec2(X(0.75f), Y(0.7f))), ImVec4(1, 1, 1, 0.7f));
+    float lw = X(0.38f), lh = lw * 0.25f, drift = sinf(g_time * 0.3f) * Y(0.01f);
+    ImRect lr(ImVec2(X(0.5f) - lw / 2, Y(0.36f) - lh / 2 + drift), ImVec2(X(0.5f) + lw / 2, Y(0.36f) + lh / 2 + drift));
+    if (Tex *logo = fe("logo")) image(logo, lr, ImVec4(1, 1, 1, 0.9f));
+    else gtext(U * 0.09f, X(0.5f) - tw(U * 0.09f, "[PROTOTYPE]") / 2, lr.Min.y, CREAM, "[PROTOTYPE]", true);
+    const Json &hs = LORE["hints"];
+    if (hs.size()) {
+        int i = (int)(g_time / 10.f) % (int)hs.size();
+        float phase = fmodf(g_time, 10.f), fade = ImClamp(ImMin(phase / 0.6f, (10.f - phase) / 0.6f), 0.f, 1.f);
+        g_alpha = a * fade;
+        std::string head_ = upper(t("tipN", {{"n", std::to_string(i + 1)}, {"total", std::to_string(hs.size())}}));
+        float hh = U * 0.02f;
+        gtext(hh, X(0.5f) - tw(hh, head_) / 2, Y(0.55f), RED, head_);
+        float w = X(0.5f), body = U * 0.026f;
+        gpara(body, X(0.25f), Y(0.55f) + hh * 1.8f, w, BODY_TEXT, hs[(size_t)i].str(), 1.4f);
+    }
+    g_alpha = a * (0.55f + 0.45f * sinf(g_time * 2.5f));
+    std::string any = upper(t("g.anyKey"));
+    float h = U * 0.024f;
+    gtext(h, X(0.5f) - tw(h, any) / 2, Y(0.84f), RED, any);
+    g_alpha = old;
+    if (!g_attract) t0 = -1;
+}
+
+// The game's glitch over the window (starting the game, the secret code).
+void glitch() {
+    float age = g_time - g_glitch_t0;
+    if (age < 0 || age > 1.1f) return;
+    float k = 1 - age / 1.1f;
+    DL = ImGui::GetForegroundDrawList();
+    DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(RED, 0.10f * k));
+    for (int i = 0; i < 18; ++i) {
+        float y = (rand() % 1000) / 1000.f * H_, hh = (1 + rand() % 14) * H_ / 600, x = (rand() % 1000) / 1000.f * W_ * 0.6f;
+        ImVec4 c = i % 3 == 0 ? CREAM : i % 3 == 1 ? RED : rgba(1, 0, 1);
+        DL->AddRectFilled(ImVec2(x, y), ImVec2(x + W_ * (0.1f + (rand() % 100) / 160.f), y + hh), col(c, (i % 3 == 2 ? 0.8f : 0.35f) * k));
+    }
+}
+
+// Keys that work everywhere: F1 the keys, F5 play, F12 a picture of the window, M mute, - and = the
+// music's volume, and a code from older games.
+bool g_shot_wanted = false;
+void hotkeys() {
+    if (g_editing) return;
+    if (key(ImGuiKey_F5, false)) { g_glitch_t0 = g_time; play(); }
+    if (key(ImGuiKey_F1, false)) { s_ok(); proto_help(); }
+    if (key(ImGuiKey_F12, false)) g_shot_wanted = true;
+    if (key(ImGuiKey_M, false)) {
+        g_muted = !g_muted;
+        toast(t(g_muted ? "g.muted" : "g.unmuted"));
+    }
+    int dv = (key(ImGuiKey_Equal) || key(ImGuiKey_KeypadAdd)) ? 10 : (key(ImGuiKey_Minus) || key(ImGuiKey_KeypadSubtract)) ? -10 : 0;
+    if (dv) {
+        int v = ImClamp((V("music_volume").is_null() ? 60 : (int)V("music_volume").num()) + dv, 0, 100);
+        setV("music_volume", Json(v));
+        g_muted = false;
+        s_value();
+        toast(t("g.volumeIs", {{"n", std::to_string(v)}}));
+    }
+    // Up, up, down, down, left, right, left, right, B, A.
+    static const ImGuiKey code[] = {ImGuiKey_UpArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow,
+                                    ImGuiKey_RightArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_B, ImGuiKey_A};
+    static int at = 0;
+    for (ImGuiKey k : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_B, ImGuiKey_A})
+        if (ImGui::IsKeyPressed(k, false)) {
+            at = k == code[at] ? at + 1 : k == code[0] ? 1 : 0;
+            if (at == 10) {
+                at = 0;
+                g_glitch_t0 = g_time;
+                sfx("ui_fe_main_select");
+                toast(t("g.konami"), "ok");
+            }
+        }
+}
 }  // namespace
 
 // ================================================================ the window's parts
+void proto_touch() {  // any input: the screen saver goes, the idle time starts again
+    if (g_attract) g_wake_until = g_time + 0.35f;
+    g_idle_from = g_time;
+}
+bool proto_screenshot_wanted() {
+    bool w = g_shot_wanted;
+    g_shot_wanted = false;
+    return w;
+}
+
 void proto_go(const std::string &where) {
     static const std::map<std::string, std::string> OLD = {
         {"home", "main"}, {"graphics", "settings:graphics"}, {"display", "settings:display"}, {"controls", "settings:keys"}, {"gamepad", "settings:pad"},
@@ -1723,6 +2075,7 @@ void proto_go(const std::string &where) {
             if (sc.cats[i].first == w.substr(colon + 1)) g_cat[screen] = (int)i;
     }
     if (screen == "splash" && !V("splash").is_null() && !V("splash").truthy()) screen = "main";
+    if (screen == "attract") { screen = "main"; g_idle_from = -1000; }  // the screen saver now (tests)
     if (screen != "splash" && screen != "main" && screen_of(screen).cats.empty()) screen = "main";
     g_screen.clear();
     enter(screen);
@@ -1739,7 +2092,9 @@ void proto_frame(float W, float H) {
         }
         if (!file.empty()) act("avatar", obj({{"path", Json(file)}}), [](const Json &) { toast(t("g.avatarSet")); });
     }
-    if (key(ImGuiKey_F5, false)) play();
+    g_attract = g_screen != "splash" && g_time - g_idle_from > 150 && !ST["launch"]["running"].truthy() && !g_block_input && !g_editing &&
+                !g_capture.on;
+    hotkeys();
     bool panel = g_screen != "main" && g_screen != "splash";
     float a = ease_out(ImClamp((g_time - g_screen_t0) / 0.25f, 0.f, 1.f));
     chrome(panel, a, g_screen != "splash");
@@ -1756,6 +2111,8 @@ void proto_frame(float W, float H) {
             DL->AddRectFilled(ImVec2(xx, yy), ImVec2(xx + X(0.05f + (rand() % 100) / 600.f), yy + ImMax(1.f, H_ / 600)), col(RED, 0.25f));
         }
     }
+    if (g_attract) attract();
+    glitch();
 }
 
 void proto_audio(bool minimised) {
@@ -1768,6 +2125,11 @@ void proto_audio(bool minimised) {
     float v = 0.62f * volume();
     track_pump(g_menu, menu ? v : 0.f, 0.8f);
     track_pump(g_player, player ? v : 0.f, 4.f);
+    if (g_player.s && g_player.ended && !g_user_stop && g_player_wait.empty()) {  // the playlist goes on
+        g_user_stop = true;
+        std::string next = next_track(g_player_id);
+        if (!next.empty()) play_track(next);
+    }
     if (g_player.s && g_player.ended && g_player.gain <= 0) { track_free(g_player); g_player_id.clear(); }
 }
 
@@ -1804,7 +2166,7 @@ int proto_dialog(float W, float H, float a, const std::string &head, const std::
     std::vector<std::string> lines = wrap(h1, upper(body), w - pad * 2);
     int list_lines = list.empty() ? 0 : 1;
     for (char c : list) list_lines += c == '\n';
-    float lh = h1 * 1.25f, list_h = list.empty() ? 0 : ImMin(Y(0.22f), list_lines * U * 0.02f * 1.5f + pad * 0.6f);
+    float lh = h1 * 1.25f, list_h = list.empty() ? 0 : ImMin(Y(0.42f), list_lines * U * 0.02f * 1.5f + pad * 0.6f);
     float h = pad * 2.2f + lines.size() * lh + (list_h ? pad * 0.6f + list_h : 0) + pad * 2.4f;
     float x = (W - w) / 2, y = (H - h) / 2 + (1 - ease_out(a)) * U * 0.01f;
     ImRect r(ImVec2(x, y), ImVec2(x + w, y + h));
@@ -1852,15 +2214,16 @@ int proto_dialog(float W, float H, float a, const std::string &head, const std::
     std::string no = upper(t("g.cancel")), ok = upper(yes.empty() ? t("g.next") : yes);
     int answer = -1;
     float nx = x + pad;
-    ImRect nr(ImVec2(nx - gr, by - gr), ImVec2(nx + gr * 2.5f + tw(bh, no), by + gr));
+    ImRect nr(ImVec2(nx - gr, by - gr), ImVec2(nx + gr * 5 + tw(bh, no), by + gr));
     bool nh = live && ImGui::IsMouseHoveringRect(nr.Min, nr.Max);
-    glyph(ImVec2(nx + gr, by), gr, 1, nh ? ORANGE : RED);
-    gtext(bh, nx + gr * 2.5f, by - bh * 0.62f, nh ? ORANGE : RED, no, nh);
-    float okw = tw(bh, ok), ox = x + w - pad - gr * 2.5f - okw;
+    float nbw = button(nx, by, gr, 1, nh ? ORANGE : RED);
+    gtext(bh, nx + nbw + gr * 0.55f, by - bh * 0.62f, nh ? ORANGE : RED, no, nh);
+    float kw = keyboard_icons() ? ImMax(gr * 2.4f, tw(gr * 1.15f, "ENTER") + gr * 1.2f) : gr * 2;
+    float okw = tw(bh, ok), ox = x + w - pad - kw - gr * 0.55f - okw;
     ImRect orr(ImVec2(ox - gr, by - gr), ImVec2(x + w - pad + gr, by + gr));
     bool oh = live && ImGui::IsMouseHoveringRect(orr.Min, orr.Max);
     gtext(bh, ox, by - bh * 0.62f, oh ? CREAM : ORANGE, ok, true);
-    glyph(ImVec2(x + w - pad - gr, by), gr, 0, oh ? CREAM : ORANGE);
+    button(x + w - pad - kw, by, gr, 0, oh ? CREAM : ORANGE);
     if (live) {
         if ((nh && ImGui::IsMouseClicked(0)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) answer = 0;
         if ((oh && ImGui::IsMouseClicked(0)) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)) answer = 1;
@@ -1875,19 +2238,17 @@ void proto_toast(float W, float H, float a, const std::string &msg, const std::s
     W_ = W, H_ = H, U = ImMin(H, W * 0.6f);
     float old = g_alpha;
     g_alpha = a;
-    float h = U * 0.022f, pad = U * 0.018f, maxw = X(0.34f);
-    std::vector<std::string> lines = wrap(h, upper(msg), maxw - pad * 2);
-    float w = 0;
-    for (auto &l : lines) w = ImMax(w, tw(h, l));
-    w += pad * 2;
-    float bh = lines.size() * h * 1.3f + pad * 1.6f, x = X(0.925f) - w, y = Y(0.105f) - (1 - a) * U * 0.01f;
-    ImRect r(ImVec2(x, y), ImVec2(x + w, y + bh));
-    DL->AddRectFilled(r.Min, r.Max, col(rgba(8, 0, 1), 0.94f));
-    DL->AddRect(r.Min, r.Max, col(RED_LINE));
-    brackets(ImRect(ImVec2(x - U * 0.004f, y - U * 0.004f), ImVec2(x + w + U * 0.004f, y + bh + U * 0.004f)), U * 0.014f, kind == "bad" ? RED : MARKER, 2);
-    float cy = y + pad * 0.8f;
+    // In the right column, under the frame's top line: the panel stays readable.
+    float h = U * 0.02f, pad = U * 0.014f, x0 = X(0.806f), x1 = X(0.985f);
+    std::vector<std::string> lines = wrap(h, upper(msg), x1 - x0 - pad * 2);
+    float bh = lines.size() * h * 1.3f + pad * 1.4f, y = Y(0.108f) - (1 - a) * U * 0.01f;
+    ImRect r(ImVec2(x0, y), ImVec2(x1, y + bh));
+    DL->AddRectFilled(r.Min, r.Max, col(rgba(10, 0, 1), 0.95f));
+    DL->AddRectFilled(r.Min, ImVec2(r.Min.x + ImMax(2.f, U * 0.004f), r.Max.y), col(kind == "bad" ? RED : kind == "ok" ? CREAM : MARKER));
+    brackets(r, U * 0.012f, RED_LINE, 1.5f);
+    float cy = y + pad * 0.7f;
     for (auto &l : lines) {
-        gtext(h, x + pad, cy, kind == "bad" ? RED : kind == "ok" ? CREAM : ORANGE, l, true);
+        gtext(h, x0 + pad, cy, kind == "bad" ? RED : kind == "ok" ? CREAM : ORANGE, l);
         cy += h * 1.3f;
     }
     g_alpha = old;

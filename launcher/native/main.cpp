@@ -332,6 +332,43 @@ bool capture_event(const SDL_Event &e) {
     }
 }
 
+std::string geometry_file() {
+    char *dir = SDL_GetPrefPath("PROTOTYPE", "launcher");
+    std::string f = dir ? std::string(dir) + "window.txt" : std::string();
+    SDL_free(dir);
+    return f;
+}
+void save_geometry() {
+    if (g_offline || !g_win) return;
+    bool max = SDL_GetWindowFlags(g_win) & SDL_WINDOW_MAXIMIZED;
+    if (SDL_GetWindowFlags(g_win) & SDL_WINDOW_MINIMIZED) return;
+    if (max) SDL_RestoreWindow(g_win);  // the size it comes back to
+    int x, y, w, h;
+    SDL_GetWindowPosition(g_win, &x, &y);
+    SDL_GetWindowSize(g_win, &w, &h);
+    std::string f = geometry_file();
+    if (FILE *out = f.empty() ? nullptr : fopen(f.c_str(), "w")) {
+        fprintf(out, "%d %d %d %d %d\n", x, y, w, h, max ? 1 : 0);
+        fclose(out);
+    }
+}
+// F12: the window as a picture, in Pictures\PROTOTYPE.
+void save_screenshot() {
+    const char *pics = SDL_GetUserFolder(SDL_FOLDER_PICTURES);
+    std::string dir = std::string(pics ? pics : "") + "PROTOTYPE";
+    SDL_CreateDirectory(dir.c_str());
+    char name[64];
+    time_t now = time(nullptr);
+    strftime(name, sizeof name, "launcher_%Y%m%d_%H%M%S.bmp", localtime(&now));
+    std::string path = dir + sep() + name;
+    bool ok = false;
+    if (SDL_Surface *s = SDL_RenderReadPixels(g_renderer, nullptr)) {
+        ok = SDL_SaveBMP(s, path.c_str());
+        SDL_DestroySurface(s);
+    }
+    toast(ok ? t("g.shotSaved", {{"path", path}}) : t("g.shotFailed"), ok ? "ok" : "bad");
+}
+
 std::string read_file(const char *path) {
     std::ifstream f(path, std::ios::binary);
     std::stringstream ss;
@@ -491,6 +528,22 @@ int main(int argc, char **argv) {
         if (size_w > 0 && size_h > 0) want_w = size_w * S, want_h = size_h * S;
         SDL_SetWindowSize(g_win, (int)want_w, (int)want_h);
         SDL_SetWindowPosition(g_win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        // Where the window was last time (if that is still on a screen).
+        int wx, wy, ww, wh, max = 0;
+        if (!(size_w > 0) && sscanf(read_file(geometry_file().c_str()).c_str(), "%d %d %d %d %d", &wx, &wy, &ww, &wh, &max) >= 4 && ww >= 400 && wh >= 300) {
+            SDL_Rect r{wx, wy, ww, wh}, d;
+            bool seen = false;
+            int n = 0;
+            SDL_DisplayID *ids = SDL_GetDisplays(&n);
+            for (int i = 0; i < n; ++i)
+                if (SDL_GetDisplayUsableBounds(ids[i], &d) && SDL_HasRectIntersection(&r, &d)) seen = true;
+            SDL_free(ids);
+            if (seen) {
+                SDL_SetWindowSize(g_win, ww, wh);
+                SDL_SetWindowPosition(g_win, wx, wy);
+                if (max) SDL_MaximizeWindow(g_win);
+            }
+        }
         SDL_SetWindowMinimumSize(g_win, (int)ImMin(1120 * S, want_w), (int)ImMin(700 * S, want_h));
     }
     g_renderer = SDL_CreateRenderer(g_win, nullptr);
@@ -574,6 +627,9 @@ int main(int argc, char **argv) {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(g_win))) running = false;
             if (e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) S = ui_scale();
+            if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_WHEEL ||
+                e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e.gaxis.value > 12000 || e.gaxis.value < -12000)))
+                proto_touch();
             if (capture_event(e)) continue;
             ImGui_ImplSDL3_ProcessEvent(&e);
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) on_key(e.key);
@@ -621,9 +677,11 @@ int main(int argc, char **argv) {
             }
             running = false;
         }
+        if (proto_screenshot_wanted()) save_screenshot();
         SDL_RenderPresent(g_renderer);
         if (!shown) { SDL_ShowWindow(g_win); shown = true; }
     }
+    save_geometry();
     free_pictures();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

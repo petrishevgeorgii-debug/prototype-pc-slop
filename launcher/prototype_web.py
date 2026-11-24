@@ -187,7 +187,8 @@ class Backend:
         return {'name': self.values.get('player_name') or '', 'avatar': str(avatars[-1]) if avatars else '',
                 'played': {g: int(times.get(g, 0) or 0) for g in ('p1', 'p2')},
                 'trophies': {g: [v.get('unlocked', 0), v.get('total', 0)] for g, v in trophy.items()},
-                'platinum': sum(1 for v in trophy.values() if v.get('grades', {}).get('P', [0, 0])[1])}
+                'platinum': sum(1 for v in trophy.values() if v.get('grades', {}).get('P', [0, 0])[1]),
+                'stats': {g: dict((self.values.get('play_stats') or {}).get(g) or {}) for g in ('p1', 'p2')}}
 
     def load_trophies(self, game):
         """The trophy sets' pictures and, when shadPS4 has them, names (scripts/trophies.py)."""
@@ -410,7 +411,7 @@ class Backend:
         keys = ('anisotropy', 'fsr1', 'rcas', 'rcas_strength', 'display_mode', 'vsync', 'show_fps', 'prompts',
                 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar', 'menu_vibration',
                 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'live_wallpaper', 'menu_music',
-                'menu_track', 'music_volume', 'ui_sounds', 'player_name', 'splash')
+                'menu_track', 'music_volume', 'ui_sounds', 'player_name', 'splash', 'playlist')
         return {
             'version': self.L.VERSION, 'beta': self.L.BETA, 'lang': self.lang, 'game': self.game,
             'gameDir': v.get('game_dir', ''), 'values': {k: v.get(k) for k in keys}, 'perGame': v['per_game'],
@@ -534,7 +535,7 @@ class Backend:
                            'prompts', 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar',
                            'menu_vibration', 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language',
                            'minimize_on_play', 'live_wallpaper', 'menu_music', 'menu_track', 'music_volume', 'ui_sounds',
-                           'player_name', 'splash'):
+                           'player_name', 'splash', 'playlist'):
                 raise ValueError(f'unknown setting {key}')
             if key == 'player_name':
                 value = ' '.join(str(value).split())[:16]
@@ -612,6 +613,11 @@ class Backend:
             played = int(time.time() - self.started)
             times = self.values.setdefault('play_time', {})
             times[game] = int(times.get(game, 0)) + max(0, played)
+            # The profile's numbers: how often, when last and the longest sitting, per game.
+            stats = self.values.setdefault('play_stats', {}).setdefault(game, {})
+            stats['launches'] = int(stats.get('launches', 0)) + 1
+            stats['last'] = int(time.time())
+            stats['longest'] = max(int(stats.get('longest', 0)), max(0, played))
             self.values.pop('playing', None)
             self.exit = {'code': code, 'game': game, 'played': played}
             self.save()

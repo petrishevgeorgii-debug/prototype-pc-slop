@@ -44,10 +44,14 @@ static const unsigned char *find_track(const unsigned char *file, size_t size, c
         /* After "AudioFile": a 2, the name's length and the name. */
         if (id==0xFE000000 && total>64 && !memcmp(c+20,"AudioFile",9) && le32(c+34)==want && !memcmp(c+38,name,want)) {
             for (uint32_t at=38; at+8<total; ++at) {
-                if (c[at]==0xFF && (c[at+1]&0xE0)==0xE0 && at>=8) {
+                /* An MPEG audio frame header (not one of the header's own bytes that look like it):
+                 * a layer, a bit rate and a sample rate. */
+                if (c[at]==0xFF && (c[at+1]&0xE0)==0xE0 && at>=8 && ((c[at+1]>>1)&3)!=0 && (c[at+2]>>4)!=0 &&
+                    (c[at+2]>>4)!=15 && ((c[at+2]>>2)&3)!=3) {
                     uint32_t n=le32(c+at-8), ch=le32(c+at-4), r=at>=16 ? le32(c+at-16) : 48000;
-                    if (ch==0x40 && at>=20) { n=le32(c+at-12); ch=le32(c+at-8); r=le32(c+at-20); } /* a field before the data */
-                    if (ch<1 || ch>8 || n>total-at) return NULL;
+                    if ((ch<1 || ch>8) && at>=20) { n=le32(c+at-12); ch=le32(c+at-8); r=le32(c+at-20); } /* a field before the data (0x40, 0x60...) */
+                    if (ch<1 || ch>8) return NULL;
+                    if (n>total-at) n=total-at; /* a size counted from before the data */
                     *bytes=n; *channels=ch;
                     *rate=r==44100 || r==32000 || r==22050 || r==24000 ? r : 48000;
                     return c+at;
