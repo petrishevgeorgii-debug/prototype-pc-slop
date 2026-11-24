@@ -750,6 +750,9 @@ Content archive(const std::string &cat) {
     Content c;
     c.style = Content::DETAIL;
     if (!LORE["ready"].truthy() || (!LORE["days"].size() && !LORE["woi"].size())) { c.empty = t("archiveWait"); return c; }
+    // The game's own texts are in its language: a Russian dump has no English ones (its "english"
+    // text bible slot holds the Russian text), so they stay Russian in the English launcher.
+    if (!ru() && LORE["gameRu"].truthy()) c.items.push_back(head(t("g.gameLang")));
     if (cat == "chronicle") {
         const Json &days = LORE["days"];
         for (size_t i = 0; i < days.size(); ++i) {
@@ -960,7 +963,8 @@ Content extras(const std::string &cat) {
             r.label = upper(name);
             r.options = {{Json(false), OFF()}, {Json(true), ON()}};
             r.current = Json(on);
-            r.help = "mods/" + name + " · " + count(m["files"].integer(), "files") + ". " + t("modsLede");
+            r.help = "mods/" + name + " · " + count(m["files"].integer(), "files") + ". " + (m["kind"].str() == "files" ? t("g.fileModHelp") : t("modsLede"));
+            if (name == "NIS Alex") r.help = t("g.nisAlexHelp") + " " + t("g.nextStart");
             r.set = [name](Json v) {
                 bool en = v.truthy();
                 act("mod", obj({{"name", Json(name)}, {"enabled", Json(en)}}), [name, en](const Json &) { toast(t(en ? "modOn" : "modOff", {{"name", name}})); });
@@ -968,6 +972,15 @@ Content extras(const std::string &cat) {
             c.items.push_back(r);
         }
         if (!mods["named"].size()) c.items.push_back(info(t("shaderMods"), upper(t("noMods"))));
+        // Mods the launcher makes from the player's own game files.
+        if (ST["game"].str() != "p2") {
+            Item nis = action("make-nis-alex", t("g.nisAlex"), mods["nisAlex"].truthy() ? t("g.remake") : t("g.make"), [] {
+                toast(t("g.making"));
+                act("make_nis_alex");
+            }, t("g.nisAlexHelp"));
+            nis.enabled = !ST["gameDir"].str().empty() && !ST["launch"]["running"].truthy();
+            c.items.push_back(nis);
+        }
         if (mods["loose"].integer()) c.items.push_back(info(t("g.looseShaders"), std::to_string(mods["loose"].integer())));
         Item open = action("mods-open", t("openMods"), t("g.open"), [] { open_folder("mods"); }, t("modsNote"));
         c.items.push_back(open);

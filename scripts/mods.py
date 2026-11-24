@@ -9,9 +9,9 @@ import shutil
 import sys
 import tempfile
 
-# The Order's content in the game folder: what a mod may replace or add (never eboot.bin,
-# sce_module or sce_sys).
-CONTENT_FOLDERS = ('_data', 'bin', 'TO1886GAMEDLC100', 'TO1886GAMEDLC200')
+# The games' content in the game folder: what a mod may replace or add (never eboot.bin,
+# sce_module or sce_sys). The Order: _data, bin and the DLC; PROTOTYPE and PROTOTYPE 2: p1, p2.
+CONTENT_FOLDERS = ('_data', 'bin', 'TO1886GAMEDLC100', 'TO1886GAMEDLC200', 'p1', 'p2')
 CONTENT_FILES = ('archivemap.bin',)
 
 

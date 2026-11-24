@@ -369,7 +369,23 @@ class Backend:
                 elif shaders.is_dir():
                     files = sum(1 for p in shaders.iterdir() if p.is_file() and p.suffix in ('.frag', '.vert', '.comp', '.spv'))
                     named.append({'name': folder.name, 'files': files, 'enabled': folder.name not in disabled})
-        return {'named': named, 'loose': loose, 'dir': str(root)}
+                elif any((folder / part).is_dir() for part in ('p1', 'p2')):
+                    # A file mod (scripts/mods.py lays it over the game folder).
+                    files = sum(1 for part in ('p1', 'p2') for p in (folder / part).rglob('*') if p.is_file())
+                    named.append({'name': folder.name, 'files': files, 'enabled': folder.name not in disabled, 'kind': 'files'})
+        return {'named': named, 'loose': loose, 'dir': str(root),
+                'nisAlex': (root / 'NIS Alex' / 'p1' / 'art' / 'alex' / 'alex.p3d.rz').is_file()}
+
+    def do_make_nis_alex(self):
+        """The NIS Alex mod (scripts/proto_nis_alex.py), made from the player's own game files."""
+        game = self.values.get('game_dir')
+        if not game:
+            raise ValueError('no game folder')
+        import proto_nis_alex
+        proto_nis_alex.build(game, self.L.PORT_DIR / 'mods' / 'NIS Alex', log=print)
+        self.do_mod('NIS Alex', True)
+        self.notice = {'kind': 'ok', 'key': 'nisAlexMade'}
+        return self.state()
 
     def _mods_config(self):
         try:
@@ -508,7 +524,7 @@ class Backend:
             import launcher_audio
             missions = {m['id']: m['name'] for e in lore.get('episodes', []) for m in e['missions']}
             tracks = launcher_audio.soundtrack(game, missions)
-        return {'ready': self.lore is not None, 'hints': hints, 'days': lore.get('days', []),
+        return {'ready': self.lore is not None, 'hints': hints, 'gameRu': bool(lore.get('ru')), 'days': lore.get('days', []),
                 'episodes': lore.get('episodes', []), 'woi': lore.get('woi', []), 'bestiary': lore.get('bestiary', []),
                 'powers': powers, 'tracks': tracks}
 
