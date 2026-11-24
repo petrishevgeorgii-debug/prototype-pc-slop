@@ -127,6 +127,9 @@ void palette_build() {
         setPF("theme", Json(th[(i + 1) % 8]));
     });
     add(L("Консоль", "Console"), cmd, [] { modal(M_CONSOLE); });
+    add(L("Паутина Цепи событий", "The Web of Intrigue as a web"), cmd, [] { web_open(); });
+    add(L("Кинотеатр: все ролики подряд", "Cinema: every film in a row"), cmd, [] { cinema_start("all"); });
+    add(L("Визуализатор музыки", "Music visualiser"), cmd, [] { vis_open(); });
     add(L("Скрыть интерфейс (H)", "Hide the interface (H)"), cmd, [] { setPF("hideUi", Json(true)); });
     add(L("Клавиши", "Keys"), cmd, [] { proto_help(); });
     for (const char *g : {"snake", "mines", "memory", "reaction", "2048", "hack", "life", "guess"}) {
@@ -936,6 +939,9 @@ Content lab(const std::string &cat) {
         c.items.push_back(action("console", L("Консоль", "Console"), "~", [] { modal(M_CONSOLE); }, L("Команды лаунчера: help покажет все.", "The launcher's commands: help lists them.")));
         c.items.push_back(action("rnd", L("Случайный раздел", "Random section"), "R", [] { random_section(); }, L("Куда-нибудь, наугад.", "Somewhere, at random.")));
         c.items.push_back(action("surprise", L("Удиви меня", "Surprise me"), "Ctrl+R", [] { surprise(); }, L("Случайный ролик Цепи событий или трек.", "A random Web of Intrigue film or track.")));
+        c.items.push_back(action("web", L("Паутина Цепи событий", "The Web of Intrigue as a web"), "W", [] { web_open(); }, L("Все цели как паутина: масштаб, сдвиг, ролик по Enter.", "Every target as a web: zoom, pan, a film on Enter.")));
+        c.items.push_back(action("cinema", L("Кинотеатр", "Cinema"), L("Все ролики", "Every film"), [] { cinema_start("all"); }, L("Хроника и Цепь событий подряд, одним сеансом.", "The Chronicle and the Web of Intrigue in a row, one sitting.")));
+        c.items.push_back(action("vis", L("Визуализатор музыки", "Music visualiser"), "V", [] { vis_open(); }, L("Спектр играющего трека на весь экран.", "The playing track's spectrum, full screen.")));
         c.items.push_back(head(L("Система", "System")));
         c.items.push_back(action("sys", L("О системе", "System information"), t("g.open"), [] { show_info(L("Система", "System"), sysinfo()); }, L("ОС, процессор, память, экран, версии.", "OS, CPU, memory, display, versions.")));
         c.items.push_back(action("syscopy", L("Скопировать сведения", "Copy the information"), L("Копировать", "Copy"), [] { ImGui::SetClipboardText(sysinfo().c_str()); toast(L("Скопировано", "Copied"), "ok"); },
@@ -1237,6 +1243,7 @@ void more_begin() {
             std::string s = pstr("lastScreen");
             if (!screen_of(s).cats.empty()) { g_cat[s] = pint("lastCat"); g_screen.clear(); enter(s); }
         }
+        if (on("bootSeq", true) && g_screen == "splash") modal(M_BOOT);
         std::string hol = on("holidays", true) ? holiday() : "";
         if (hol == "birthday") toast(L("9 июня: день рождения PROTOTYPE!", "June 9: PROTOTYPE's birthday!"), "ok");
         // A reminder to back up, a week without one.
@@ -1302,6 +1309,9 @@ void more_end() {
     else if (g_modal == M_TEXT) text_modal();
     else if (g_modal == M_CREDITS) credits_modal();
     else if (g_modal == M_INFO) info_modal();
+    else if (g_modal == M_WEB) web_modal();
+    else if (g_modal == M_VIS) vis_modal();
+    else if (g_modal == M_BOOT) boot_modal();
     // Holding Esc (or the back button) a second: straight to the main menu, with a ring filling.
     if (g_modal == M_NONE && g_screen != "main" && g_screen != "splash" && (ImGui::IsKeyDown(ImGuiKey_Escape) || ImGui::IsKeyDown(ImGuiKey_GamepadFaceRight))) {
         g_hold_back += g_dt;
@@ -1494,6 +1504,8 @@ void more_section(const std::string &cat, Content &c, int &sel) {
             if (to >= 0 && to < n) { sel = to; s_row(); }
         }
     }
+    if (g_screen == "archive" && rk(ImGuiKey_W)) { web_open(); return; }
+    if (g_screen == "music" && rk(ImGuiKey_V)) { vis_open(); return; }
     if (sel < 0 || sel >= n) return;
     Item &cur = c.items[(size_t)sel];
     if (g_screen == "archive" && !cur.id.empty()) {
@@ -1542,6 +1554,37 @@ void more_decorate(const std::string &screen, const std::string &cat, Content &c
             if (it.alt_hint.empty() || it.alt_hint == t("g.randomEntry")) {}
         }
         if (all) c.header = upper(L("Прочитано ", "Read ")) + std::to_string(read) + " / " + std::to_string(all);
+    }
+    if (screen == "archive" && (cat == "woi" || cat == "chronicle") && !c.items.empty()) {
+        Item cin;
+        cin.kind = Item::INFO;
+        cin.id = "cinema-" + cat;
+        cin.label = upper(L("Кинотеатр: все ролики подряд", "Cinema: every film in a row"));
+        cin.value = "▶▶";
+        cin.detail_title = cin.label;
+        cin.detail.push_back(L("Ролики раздела один за другим, с субтитрами. Esc — выйти из кинотеатра.", "The section's films one after another, with subtitles. Esc leaves the cinema."));
+        std::string from = cat;
+        cin.run = [from] { cinema_start(from); };
+        cin.run_hint = L("Смотреть", "Watch");
+        c.items.insert(c.items.begin(), cin);
+        if (cat == "woi") {
+            Item web;
+            web.kind = Item::INFO;
+            web.id = "web-graph";
+            web.label = upper(L("Паутина", "The web"));
+            web.value = "W";
+            web.detail_title = upper(L("Цепь событий как паутина", "The Web of Intrigue as a web"));
+            web.detail.push_back(L("Все цели на одной паутине: прочитанные краснее, поглощённые (ролик просмотрен) — оранжевые. Стрелки, колесо, перетаскивание, Enter — ролик.",
+                                   "Every target on one web: the read ones redder, the consumed (film watched) orange. Arrows, the wheel, dragging, Enter plays the film."));
+            web.run = [] { web_open(); };
+            web.run_hint = L("Открыть", "Open");
+            c.items.insert(c.items.begin(), web);
+        }
+    }
+    if (screen == "music" && !c.items.empty()) {
+        Item vis = action("vis", L("Визуализатор", "Visualiser"), "V", [] { vis_open(); }, L("Спектр играющего трека на весь экран (три вида).", "The playing track's spectrum, full screen (three styles)."));
+        vis.run_hint = L("Открыть", "Open");
+        c.items.insert(c.items.begin(), vis);
     }
     if (screen == "music") {
         for (auto &it : c.items) {

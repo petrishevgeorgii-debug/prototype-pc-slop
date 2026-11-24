@@ -2239,7 +2239,9 @@ void splash() {
 }
 std::vector<std::string> wrap(float h, const std::string &s, float width);
 void more_film_close();
+void more_cinema_stop();
 void film_close() {
+    more_cinema_stop();
     more_film_close();
     video_close();
     g_film.end_at = -1;
@@ -2304,7 +2306,12 @@ void film_frame() {
     if (k_alt() || key(ImGuiKey_S, false)) { g_film.subs = !g_film.subs; s_value(); }
     if (video_ended()) {
         if (g_film.end_at < 0) g_film.end_at = g_time;
-        if (g_time - g_film.end_at > 0.8f) { film_close(); return; }
+        bool more_cinema_next();
+        if (g_time - g_film.end_at > 0.8f) {
+            if (more_cinema_next()) return;  // the cinema: the next film
+            film_close();
+            return;
+        }
     }
     hints({{1, upper(t("g.back")), "ESC", [] { film_close(); }},
            {0, upper(video_paused() ? t("g.resume") : t("g.pauseAct")), "ENTER", [] { video_pause(!video_paused()); }},
@@ -2421,6 +2428,7 @@ void hotkeys() {
 }
 
 #include "proto_more.inc"
+#include "proto_cool.inc"
 #include "proto_games.inc"
 }  // namespace
 
@@ -2452,13 +2460,14 @@ void proto_go(const std::string &where) {
     }
     if (screen == "splash" && !V("splash").is_null() && !V("splash").truthy()) screen = "main";
     if (screen == "attract") { screen = "main"; g_idle_from = -1000; }  // the screen saver now (tests)
-    if (screen == "console" || screen == "palette" || screen == "game") {  // the Laboratory's modals (tests)
+    if (screen == "console" || screen == "palette" || screen == "game" || screen == "web") {  // the Laboratory's modals (tests)
         std::string what = screen, arg = colon != std::string::npos ? w.substr(colon + 1) : "";
         screen = "main";
         g_screen.clear();
         enter(screen);
         if (what == "console") { modal(M_CONSOLE); console_run("help"); console_run("version"); }
         else if (what == "palette") palette_open(false);
+        else if (what == "web") web_open();
         else game_start(arg);
         return;
     }

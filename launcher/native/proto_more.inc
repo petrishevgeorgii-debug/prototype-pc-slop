@@ -111,7 +111,7 @@ void push_list(const std::string &k, Json v, size_t keep) {
 }
 
 // ---------------------------------------------------------------- modals of their own (the palette, the console, the games...)
-enum Modal { M_NONE, M_PALETTE, M_CONSOLE, M_GAME, M_TEXT, M_CREDITS, M_INFO };
+enum Modal { M_NONE, M_PALETTE, M_CONSOLE, M_GAME, M_TEXT, M_CREDITS, M_INFO, M_WEB, M_VIS, M_BOOT };
 Modal g_modal = M_NONE;
 float g_modal_t0 = 0;
 bool more_modal() { return g_modal != M_NONE; }
@@ -476,6 +476,8 @@ void more_settings(Content &c, const std::string &cat) {
                                   {{Json("logo"), L("Логотип", "Logo")}, {Json("clock"), L("Часы", "Clock")}, {Json("tour"), L("Тур", "Tour")}}));
         c.items.push_back(ptog("sessionTimer", L("Время в лаунчере", "Time in the launcher"), L("Сколько минут лаунчер открыт: в верхней строке.", "How long the launcher has been open: in the top band.")));
         c.items.push_back(ptog("streamer", L("Режим стримера", "Streamer mode"), L("Прячет имя игрока и пути к папкам.", "Hides the player's name and the folders' paths.")));
+        c.items.push_back(ptog("bootSeq", L("Терминал при запуске", "Terminal at start"), L("При запуске лаунчера — три секунды терминала Blackwatch (любая клавиша пропускает).",
+                                                                                              "At start, three seconds of a Blackwatch terminal (any key skips it)."), true));
         c.items.push_back(ptog("radio", L("Перехваты Blackwatch", "Blackwatch intercepts"), L("Под меню иногда показываются перехваты радиосвязи (выдуманные лаунчером).",
                                                                                           "Under the menu, radio intercepts show now and then (made up by the launcher)."), true));
     }
