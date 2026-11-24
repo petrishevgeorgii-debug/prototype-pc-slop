@@ -164,34 +164,30 @@ class Backend:
             self.art = {'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': []}
 
     def load_music(self, game):
-        """PROTOTYPE's main menu music for the launcher (theorder-probe --menu-music), once per bank."""
-        bank = Path(game) / 'p1' / 'audio' / 'front_end_sounds.p3d'
-        out = self.art_dir / 'menu_music.wav'
-        stamp = self.art_dir / 'menu_music.txt'
-        exe = 'theorder-probe.exe' if self.L.WINDOWS else 'theorder-probe'
-        probe = next((p for p in (self.L.PORT_DIR / 'bin' / exe, self.L.PORT_DIR / 'out' / exe) if p.is_file()), None)
-        if not bank.is_file() or not probe:
-            return
-        key = f'1 {bank.stat().st_size} {int(bank.stat().st_mtime)}'
+        """The menus' sounds and the launcher's track (scripts/launcher_audio.py, theorder-probe)."""
         try:
-            if out.is_file() and stamp.read_text(encoding='ascii') == key:
-                return
-        except OSError:
-            pass
-        env = dict(os.environ)
-        if self.L.WINDOWS and not (probe.parent / 'avcodec-61.dll').is_file() and not list(probe.parent.glob('avcodec-*.dll')):
-            clang64 = Path(env.get('MSYS2_ROOT', r'C:\msys64')) / 'clang64' / 'bin'
-            env['PATH'] = f'{clang64}{os.pathsep}{env.get("PATH", "")}'
-        try:
-            self.art_dir.mkdir(parents=True, exist_ok=True)
-            r = subprocess.run([str(probe), '--menu-music', str(bank), 'front_end_surround', str(out)],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                               timeout=120, env=env, creationflags=self.L.NO_WINDOW)
-            print(f'launcher: {r.stdout.strip()[-300:]}')
-            if r.returncode == 0 and out.is_file():
-                stamp.write_text(key, encoding='ascii')
-        except (OSError, subprocess.TimeoutExpired) as error:
-            print(f'launcher: menu music: {error}')
+            import launcher_audio
+            launcher_audio.ui_sounds(game, self.L.PORT_DIR, self.L.WINDOWS, self.art_dir, self.L.NO_WINDOW, log=print)
+            launcher_audio.track(game, self.L.PORT_DIR, self.L.WINDOWS, self.art_dir,
+                                 self.values.get('menu_track') or launcher_audio.MENU_TRACK, self.L.NO_WINDOW, log=print)
+        except Exception as error:  # the launcher stays silent
+            print(f'launcher: audio: {error}')
+
+    def music_path(self):
+        import launcher_audio
+        wav = self.art_dir / 'music' / f"{self.values.get('menu_track') or launcher_audio.MENU_TRACK}.wav"
+        return str(wav) if wav.is_file() else ''
+
+    def profile(self):
+        """The player: name (the game's user name too), avatar picture and a few numbers."""
+        folder = self.L.PORT_DIR / 'user' / 'profile'
+        avatars = sorted(folder.glob('avatar_*.bmp')) if folder.is_dir() else []
+        times = self.values.get('play_time', {}) or {}
+        trophy = self.trophies()
+        return {'name': self.values.get('player_name') or '', 'avatar': str(avatars[-1]) if avatars else '',
+                'played': {g: int(times.get(g, 0) or 0) for g in ('p1', 'p2')},
+                'trophies': {g: [v.get('unlocked', 0), v.get('total', 0)] for g, v in trophy.items()},
+                'platinum': sum(1 for v in trophy.values() if v.get('grades', {}).get('P', [0, 0])[1])}
 
     def load_trophies(self, game):
         """The trophy sets' pictures and, when shadPS4 has them, names (scripts/trophies.py)."""
@@ -413,7 +409,8 @@ class Backend:
         notice, self.notice = self.notice, None
         keys = ('anisotropy', 'fsr1', 'rcas', 'rcas_strength', 'display_mode', 'vsync', 'show_fps', 'prompts',
                 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar', 'menu_vibration',
-                'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'live_wallpaper', 'menu_music')
+                'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'live_wallpaper', 'menu_music',
+                'menu_track', 'music_volume', 'ui_sounds', 'player_name', 'splash')
         return {
             'version': self.L.VERSION, 'beta': self.L.BETA, 'lang': self.lang, 'game': self.game,
             'gameDir': v.get('game_dir', ''), 'values': {k: v.get(k) for k in keys}, 'perGame': v['per_game'],
@@ -424,7 +421,8 @@ class Backend:
             'cache': {'mb': round(size / 1e6), 'files': files}, 'prepared': {g: self.prepared(g) for g in ('p1', 'p2')},
             'playTime': v.get('play_time', {}), 'launch': self.launch_state(), 'notice': notice,
             'releases': RELEASES_PAGE, 'artDir': str(self.art_dir), 'trophies': self.trophies(),
-            'music': str(self.art_dir / 'menu_music.wav') if (self.art_dir / 'menu_music.wav').is_file() else '',
+            'music': self.music_path(), 'sounds': str(self.art_dir / 'sounds') if (self.art_dir / 'sounds' / 'stamp.txt').is_file() else '',
+            'profile': self.profile(),
         }
 
     # ---- actions (from the page)
@@ -461,15 +459,57 @@ class Backend:
         except Exception:
             return {k: f'[{v}]' for k, v in self.PAD_SYMBOLS['playstation'].items()}
 
+    def do_track(self, id):
+        """A soundtrack track as a WAV for the player (made when first played)."""
+        game = self.values.get('game_dir')
+        if not game:
+            return {'path': ''}
+        import launcher_audio
+        return {'path': launcher_audio.track(game, self.L.PORT_DIR, self.L.WINDOWS, self.art_dir, id, self.L.NO_WINDOW) or ''}
+
+    def do_avatar(self, path=None, picture=None):
+        """The profile picture: a file the player chose (path) or one of the launcher's pictures
+        (picture: a path under the launcher's cache), cut square to 256 pixels."""
+        from PIL import Image
+        src = Path(path) if path else (self.art_dir / picture if picture else None)
+        if picture and not str(src.resolve()).startswith(str(self.art_dir.resolve())):
+            raise ValueError('not a launcher picture')
+        if not src or not src.is_file():
+            raise ValueError('no picture')
+        folder = self.L.PORT_DIR / 'user' / 'profile'
+        folder.mkdir(parents=True, exist_ok=True)
+        with Image.open(src) as image:
+            image = image.convert('RGB')
+            side = min(image.size)
+            left, top = (image.width - side) // 2, (image.height - side) // 2
+            image = image.crop((left, top, left + side, top + side)).resize((256, 256), Image.LANCZOS)
+            for old in folder.glob('avatar_*.bmp'):
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+            image.save(folder / f'avatar_{int(time.time() * 1000)}.bmp')
+        return self.state()
+
     def do_lore(self):
         """The archive's texts and the loading tips in the player's buttons."""
         lore = self.lore or {}
         hints = []
+        import launcher_lore
         if lore.get('hints'):
-            import launcher_lore
             hints = launcher_lore.readable_hints(lore['hints'], self.hint_symbols())
+        symbols = self.hint_symbols() if lore.get('powers') else {}
+        powers = [dict(p, buttons=launcher_lore.readable_hints([p['buttons']], symbols)[0] if p.get('buttons') else '')
+                  for p in lore.get('powers', [])] if lore.get('powers') else []
+        tracks = []
+        game = self.values.get('game_dir')
+        if game:
+            import launcher_audio
+            missions = {m['id']: m['name'] for e in lore.get('episodes', []) for m in e['missions']}
+            tracks = launcher_audio.soundtrack(game, missions)
         return {'ready': self.lore is not None, 'hints': hints, 'days': lore.get('days', []),
-                'episodes': lore.get('episodes', []), 'woi': lore.get('woi', []), 'bestiary': lore.get('bestiary', [])}
+                'episodes': lore.get('episodes', []), 'woi': lore.get('woi', []), 'bestiary': lore.get('bestiary', []),
+                'powers': powers, 'tracks': tracks}
 
     def do_poll(self):
         notice, self.notice = self.notice, None
@@ -493,9 +533,14 @@ class Backend:
             if key not in ('anisotropy', 'fsr1', 'rcas', 'rcas_strength', 'display_mode', 'vsync', 'show_fps',
                            'prompts', 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar',
                            'menu_vibration', 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language',
-                           'minimize_on_play', 'live_wallpaper', 'menu_music'):
+                           'minimize_on_play', 'live_wallpaper', 'menu_music', 'menu_track', 'music_volume', 'ui_sounds',
+                           'player_name', 'splash'):
                 raise ValueError(f'unknown setting {key}')
+            if key == 'player_name':
+                value = ' '.join(str(value).split())[:16]
             self.values[key] = value
+            if key == 'menu_track' and self.values.get('game_dir'):
+                threading.Thread(target=self.load_music, args=(self.values['game_dir'],), daemon=True).start()
             if key == 'ui_language':
                 self.lang = L.lang.set_language(value)
         self.save()

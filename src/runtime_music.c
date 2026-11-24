@@ -1,6 +1,7 @@
-/* The launcher's music: a track of the game's sound banks as a stereo WAV
- * (theorder-probe --menu-music <bank.p3d> <name> <out.wav>; the launcher plays PROTOTYPE's
- * main menu music, p1/audio/front_end_sounds.p3d's front_end_surround).
+/* The launcher's sounds: tracks of the game's sound banks as stereo WAVs
+ * (theorder-probe --extract-audio <bank.p3d> <out dir> <name>...: the soundtrack player, the main
+ * menu music, front_end_sounds.p3d's front_end_surround, and the menus' sounds, boot_strap.p3d's
+ * ui_fe_ht_tab, ui_fe_ht_nav...). --menu-music <bank> <name> <out.wav> writes one.
  *
  * A bank is a P3D file of AudioFile chunks (0xFE000000): the name twice, the codec ("mp3"), the
  * sample rate, the sample count, the data size, the channel count, then the data: each channel an
@@ -32,8 +33,9 @@ static unsigned char *read_file(const char *path, size_t *size) {
     return data;
 }
 
-/* The named AudioFile: its data (inside `file`), size and channel count. */
-static const unsigned char *find_track(const unsigned char *file, size_t size, const char *name, uint32_t *bytes, uint32_t *channels) {
+/* The named AudioFile: its data (inside `file`), size, channel count and sample rate. */
+static const unsigned char *find_track(const unsigned char *file, size_t size, const char *name, uint32_t *bytes, uint32_t *channels,
+                                       uint32_t *rate) {
     size_t want=strlen(name);
     for (size_t pos=12; pos+12<=size;) {
         uint32_t id=le32(file+pos), total=le32(file+pos+8);
@@ -43,10 +45,11 @@ static const unsigned char *find_track(const unsigned char *file, size_t size, c
         if (id==0xFE000000 && total>64 && !memcmp(c+20,"AudioFile",9) && le32(c+34)==want && !memcmp(c+38,name,want)) {
             for (uint32_t at=38; at+8<total; ++at) {
                 if (c[at]==0xFF && (c[at+1]&0xE0)==0xE0 && at>=8) {
-                    uint32_t n=le32(c+at-8), ch=le32(c+at-4);
-                    if (ch==0x40 && at>=12) { n=le32(c+at-12); ch=le32(c+at-8); } /* a field before the data */
+                    uint32_t n=le32(c+at-8), ch=le32(c+at-4), r=at>=16 ? le32(c+at-16) : 48000;
+                    if (ch==0x40 && at>=20) { n=le32(c+at-12); ch=le32(c+at-8); r=le32(c+at-20); } /* a field before the data */
                     if (ch<1 || ch>8 || n>total-at) return NULL;
                     *bytes=n; *channels=ch;
+                    *rate=r==44100 || r==32000 || r==22050 || r==24000 ? r : 48000;
                     return c+at;
                 }
             }
@@ -88,13 +91,10 @@ static float *decode_channel(const unsigned char *data, uint32_t bytes, uint32_t
 static void put16(FILE *f, uint16_t v) { fputc(v&255,f); fputc(v>>8,f); }
 static void put32(FILE *f, uint32_t v) { put16(f,(uint16_t)v); put16(f,(uint16_t)(v>>16)); }
 
-int runtime_menu_music(const char *bank, const char *name, const char *out_path) {
-    size_t size;
-    unsigned char *file=read_file(bank,&size);
-    if (!file) { fprintf(stderr,"Music: cannot read %s\n",bank); return 1; }
-    uint32_t bytes=0, channels=0;
-    const unsigned char *data=find_track(file,size,name,&bytes,&channels);
-    if (!data) { fprintf(stderr,"Music: no MP3 track %s in %s\n",name,bank); free(file); return 1; }
+static int extract(const unsigned char *file, size_t size, const char *name, const char *out_path) {
+    uint32_t bytes=0, channels=0, rate=48000;
+    const unsigned char *data=find_track(file,size,name,&bytes,&channels,&rate);
+    if (!data) { fprintf(stderr,"Music: no MP3 track %s\n",name); return 1; }
     float *ch[8]={0};
     size_t len=SIZE_MAX;
     for (uint32_t c=0;c<channels;++c) {
@@ -102,9 +102,8 @@ int runtime_menu_music(const char *bank, const char *name, const char *out_path)
         ch[c]=decode_channel(data,bytes,channels,c,&n);
         if (n<len) len=n;
     }
-    free(file);
     if (!len || len==SIZE_MAX) { fprintf(stderr,"Music: %s did not decode\n",name); return 1; }
-    /* Down to stereo, then to 16 bits at 0.89 of full scale. */
+    /* Down to stereo, then to 16 bits (scaled down only where the mix would clip). */
     float *mix=malloc(len*2*sizeof(float)), peak=1e-6f;
     for (size_t s=0;s<len;++s) {
         float l, r;
@@ -123,15 +122,52 @@ int runtime_menu_music(const char *bank, const char *name, const char *out_path)
     if (!f) { fprintf(stderr,"Music: cannot write %s\n",out_path); free(mix); return 1; }
     uint32_t data_bytes=(uint32_t)(len*4);
     fwrite("RIFF",1,4,f); put32(f,36+data_bytes); fwrite("WAVEfmt ",1,8,f);
-    put32(f,16); put16(f,1); put16(f,2); put32(f,48000); put32(f,48000*4); put16(f,4); put16(f,16);
+    put32(f,16); put16(f,1); put16(f,2); put32(f,rate); put32(f,rate*4); put16(f,4); put16(f,16);
     fwrite("data",1,4,f); put32(f,data_bytes);
-    const float gain=0.89f/peak;
+    const float gain=peak>0.98f ? 0.98f/peak : 1.0f;
     for (size_t s=0;s<len*2;++s) {
         float v=mix[s]*gain*32767.0f;
         put16(f,(uint16_t)(int16_t)(v>32767 ? 32767 : v<-32768 ? -32768 : v));
     }
     fclose(f);
     free(mix);
-    printf("Music: %s: %u channels, %.1f s written to %s\n",name,channels,len/48000.0,out_path);
+    printf("Music: %s: %u channels, %u Hz, %.1f s written to %s\n",name,channels,rate,len/(double)rate,out_path);
     return 0;
+}
+
+int runtime_menu_music(const char *bank, const char *name, const char *out_path) {
+    size_t size;
+    unsigned char *file=read_file(bank,&size);
+    if (!file) { fprintf(stderr,"Music: cannot read %s\n",bank); return 1; }
+    int r=extract(file,size,name,out_path);
+    free(file);
+    return r;
+}
+
+/* Several tracks of one bank into <dir>/<name>.wav; "*" lists the bank's tracks (one name a line). */
+int runtime_audio_extract(const char *bank, const char *dir, const char *const *names, int count) {
+    size_t size;
+    unsigned char *file=read_file(bank,&size);
+    if (!file) { fprintf(stderr,"Music: cannot read %s\n",bank); return 1; }
+    int failed=0;
+    for (int i=0;i<count;++i) {
+        if (!strcmp(names[i],"*")) {
+            for (size_t pos=12; pos+12<=size;) {
+                uint32_t id=le32(file+pos), total=le32(file+pos+8);
+                if (total<12 || pos+total>size) break;
+                const unsigned char *c=file+pos;
+                if (id==0xFE000000 && total>64 && !memcmp(c+20,"AudioFile",9)) {
+                    uint32_t n=le32(c+34);
+                    if (n<200 && 38+n<total) printf("Track: %.*s %u\n",(int)n,(const char *)c+38,total);
+                }
+                pos+=total;
+            }
+            continue;
+        }
+        char out[1024];
+        snprintf(out,sizeof(out),"%s/%s.wav",dir,names[i]);
+        failed|=extract(file,size,names[i],out);
+    }
+    free(file);
+    return failed;
 }

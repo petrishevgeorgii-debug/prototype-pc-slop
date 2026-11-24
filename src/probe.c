@@ -1332,6 +1332,10 @@ int main(int argc, char **argv) {
         else puts("CPU: complete");
         return 0;
     }
+    if (argc >= 5 && !strcmp(argv[1], "--extract-audio")) {
+        /* The launcher's sounds (runtime_music.c): tracks of a sound bank as WAVs, "*" lists them. */
+        return runtime_audio_extract(argv[2], argv[3], (const char *const *)argv + 4, argc - 4);
+    }
     if (argc == 5 && !strcmp(argv[1], "--menu-music")) {
         /* The launcher's music (runtime_music.c): a sound bank's track as a stereo WAV. */
         return runtime_menu_music(argv[2], argv[3], argv[4]);

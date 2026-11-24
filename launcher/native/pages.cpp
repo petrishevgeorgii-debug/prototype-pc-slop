@@ -8,6 +8,7 @@
 #include <ctime>
 #include <map>
 #include <mutex>
+#include <cstring>
 
 SDL_Window *app_window();
 
@@ -446,6 +447,16 @@ void wall_tick() {
             set_feed(g_mons[i], i);
         }
     }
+    dialogs_tick();
+}
+
+void choose_folder(const char *action) {
+    static std::string start;
+    start = ST["gameDir"].str();
+    SDL_ShowOpenFolderDialog(folder_chosen, (void *)action, app_window(), start.empty() || strcmp(action, "set_folder") ? nullptr : start.c_str(), false);
+}
+
+void dialogs_tick() {
     std::string pick, action;
     {
         std::lock_guard<std::mutex> g(folder_lock);

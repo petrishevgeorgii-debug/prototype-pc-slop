@@ -7,7 +7,9 @@
   * PROTOTYPE's mission pictures: the save screen's (protolistsaveimages.gfx's slotImage frames,
     one per mission, their textures in p1/art/hud/fe_permanent.p3d.rz);
   * PROTOTYPE 2's story pictures: p2/art/hud/story_*_01.p3d.rz;
-  * the mission and district names in the game's language (its text bible).
+  * the mission and district names in the game's language (its text bible);
+  * the front end's own pictures for the launcher's game-style menus (p1/art/hud/fe_frontend.p3d.rz):
+    the [PROTOTYPE] logo, the left rail with its scale, the data marks, the red glows, the controller.
 
 Everything is written once to <out> (each picture as JPEG for the web window and BMP for the
 native one, the window icon as icon.bmp, and names.json) and reused while the game files stay
@@ -23,9 +25,13 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_prompts  # noqa: E402  (RZ, P3D chunks, GNF)
 
-VERSION = 2
+VERSION = 3
 P1_HUD = Path('p1') / 'art' / 'hud'
 P2_HUD = Path('p2') / 'art' / 'hud'
+# The front end's pictures the launcher's menus use: its name -> the texture.
+MENU = {'logo': 'protomainmenu__I22.dds', 'logo_blur': 'protomainmenu__I25.dds', 'rail': 'protoselectdifficulty__IF.dds',
+        'rail_glow': 'protomainmenu__I2B.dds', 'data': 'protomainmenu__I28.dds', 'glow1': 'protostart__I7.dds',
+        'glow2': 'protostart__IA.dds', 'glow3': 'protostart__ID.dds', 'pad': 'fecontrollerimage__I1.dds'}
 FORMATS = {35: (b'DXT1', 8), 36: (b'DXT3', 16), 37: (b'DXT5', 16)}  # GNF data format: DDS, block bytes
 
 
@@ -45,8 +51,8 @@ def _texture_chunks(data):
     return out
 
 
-def decode(gnf):
-    """A GNF texture (BC1/2/3, the PS4's 1D thin tiling, stored upside down) as an RGB image."""
+def decode(gnf, alpha=False):
+    """A GNF texture (BC1/2/3, the PS4's 1D thin tiling, stored upside down) as an RGB (or RGBA) image."""
     from PIL import Image
     if gnf[:4] != b'GNF ':
         raise ValueError('not a GNF texture')
@@ -69,7 +75,7 @@ def decode(gnf):
     dds = struct.pack('<4sIIIIIII44xIII20xI16x', b'DDS ', 124, 0x1007, height, width, 0, 0, 1, 32, 4,
                       struct.unpack('<I', fourcc)[0], 0x1000) + bytes(linear)
     with Image.open(io.BytesIO(dds)) as image:
-        return image.convert('RGB').transpose(Image.FLIP_TOP_BOTTOM)
+        return image.convert('RGBA' if alpha else 'RGB').transpose(Image.FLIP_TOP_BOTTOM)
 
 
 def mission_frames(gfx):
@@ -120,7 +126,7 @@ def _content_box(image):
 
 def _key(game):
     files = [Path(game) / 'sce_sys' / 'pic0.png', Path(game) / 'sce_sys' / 'icon0.png',
-             Path(game) / P1_HUD / 'fe_permanent.p3d.rz',
+             Path(game) / P1_HUD / 'fe_permanent.p3d.rz', Path(game) / P1_HUD / 'fe_frontend.p3d.rz',
              Path(game) / P1_HUD / 'protolistsaveimages.gfx', Path(game) / P1_HUD / 'textbible_english.p3d.rz',
              *sorted((Path(game) / P2_HUD).glob('story_*_01.p3d.rz'))]
     stats = [(str(p.name), p.stat().st_size, int(p.stat().st_mtime)) for p in files if p.is_file()]
@@ -139,7 +145,7 @@ def generate(game, out, log=print):
     except (OSError, ValueError):
         pass
     from PIL import Image, ImageStat
-    result = {'key': key, 'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': []}
+    result = {'key': key, 'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': [], 'menu': []}
     game = Path(game)
     pic = game / 'sce_sys' / 'pic0.png'
     if pic.is_file():
@@ -171,6 +177,20 @@ def generate(game, out, log=print):
                     result['p1'].append(mission)
         except (OSError, ValueError, struct.error, IndexError) as error:
             log(f'launcher art: PROTOTYPE mission pictures: {error}')
+    front = game / P1_HUD / 'fe_frontend.p3d.rz'
+    if front.is_file():
+        try:
+            textures = dict(_texture_chunks(proto_prompts.read_rz(front)))
+            (out / 'menu').mkdir(parents=True, exist_ok=True)
+            for name, texture in MENU.items():
+                if texture in textures:
+                    image = decode(textures[texture], alpha=True)
+                    if max(image.size) > 512:
+                        image = image.resize((image.width // 2, image.height // 2), Image.LANCZOS)
+                    image.save(out / 'menu' / f'{name}.bmp', 'BMP')
+                    result['menu'].append(name)
+        except (OSError, ValueError, struct.error, IndexError) as error:
+            log(f'launcher art: the menu pictures: {error}')
     for path in sorted((game / P2_HUD).glob('story_*_01.p3d.rz')):
         try:
             for _, gnf in _texture_chunks(proto_prompts.read_rz(path))[:1]:

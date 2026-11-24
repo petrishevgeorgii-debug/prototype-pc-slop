@@ -9,7 +9,9 @@
     chapter's video (p1/movies/woi/woi_ecN.p3d: the subtitles) and the story missions by episode;
   * the Web of Intrigue: each target's name (WOI_NODE_N) and what its memory shows (the subtitles of
     p1/movies/woi/woi_node_NNN.p3d);
-  * the bestiary: the port's own notes about the game's enemies (BESTIARY below, Russian and English).
+  * the bestiary: the port's own notes about the game's enemies (BESTIARY below, Russian and English);
+  * the abilities: every power, move and upgrade of the upgrades menu with its description and
+    buttons (Unlock_<id>_Name/_Desc/_Bttn: P powers, M moves, U body upgrades, A vehicles and weapons).
 
 Everything is in the game's language (its text bible; the subtitles' first table). Written once to
 <out>/lore.json and reused while the files stay the same.
@@ -27,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_prompts  # noqa: E402
 import proto_presence  # noqa: E402
 
-VERSION = 1
+VERSION = 2
 WOI = Path('p1') / 'movies' / 'woi'
 
 # The bestiary: (id, name, danger 1-5, where, notes), the port's own words in Russian and English.
@@ -136,7 +138,7 @@ def generate(game, out, log=print):
             return cached
     except (OSError, ValueError):
         pass
-    result = {'key': key, 'hints': [], 'days': [], 'episodes': [], 'woi': [], 'bestiary': []}
+    result = {'key': key, 'hints': [], 'days': [], 'episodes': [], 'woi': [], 'bestiary': [], 'powers': []}
     table = {}
     for _, data in proto_presence.loose_tables(game, 1):
         table = proto_presence.strings(data)
@@ -187,9 +189,20 @@ def generate(game, out, log=print):
     for ident, name, danger, where, notes in BESTIARY:
         result['bestiary'].append({'id': ident, 'name': name[0], 'nameEn': name[1], 'danger': danger,
                                    'where': PLACES[where][0], 'whereEn': PLACES[where][1], 'note': notes[0], 'noteEn': notes[1]})
+    # The abilities, in the upgrades menu's groups and order.
+    ids = sorted({m.group(1) + m.group(2) for k in table for m in [re.fullmatch(r'Unlock_([PMUA])(\d+)_Name', k)] if m},
+                 key=lambda i: ('PMUA'.index(i[0]), int(i[1:])))
+    for ident in ids:
+        name = ' '.join(table.get(f'Unlock_{ident}_Name', '').split())
+        if not name:
+            continue
+        result['powers'].append({'id': ident, 'group': ident[0], 'name': name,
+                                 'detail': ' '.join(table.get(f'Unlock_{ident}_Desc', '').split()),
+                                 'buttons': ' '.join(table.get(f'Unlock_{ident}_Bttn', '').split())})
     out.mkdir(parents=True, exist_ok=True)
     stamp.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
-    log(f'launcher lore: {len(result["hints"])} tips, {len(days)} days, {len(nodes)} Web of Intrigue targets')
+    log(f'launcher lore: {len(result["hints"])} tips, {len(days)} days, {len(nodes)} Web of Intrigue targets, '
+        f'{len(result["powers"])} abilities')
     return result
 
 

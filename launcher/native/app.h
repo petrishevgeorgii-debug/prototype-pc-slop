@@ -23,7 +23,7 @@ bool alive();
 }
 
 // ---------------------------------------------------------------- look
-enum Font { DISPLAY, DISPLAY_M, DISPLAY_B, BODY, BODY_M, MONO, FONT_COUNT };
+enum Font { DISPLAY, DISPLAY_M, DISPLAY_B, BODY, BODY_M, MONO, GAME, FONT_COUNT };  // GAME: Tektur, the game menus' face
 struct Palette {
     ImVec4 void_, panel, panel_solid, line, line_strong, text, muted, dim, accent, accent_hi, accent_ink;
 };
@@ -121,3 +121,14 @@ float page_folder(float x, float y, float w);
 void wall_tick();
 void wall_reset();
 void hero_glitch();
+void dialogs_tick();             // the folder dialogs' answers
+void choose_folder(const char *action);  // set_folder or shadps4
+
+// ---------------------------------------------------------------- the game's menus (proto.cpp)
+void proto_frame(float W, float H);
+void proto_audio(bool minimised);  // the music and the menus' sounds
+void proto_go(const std::string &where);  // "main", "settings", "settings:keys", "extras:folder", "splash"...
+bool boot_shown();
+int proto_dialog(float W, float H, float a, const std::string &title, const std::string &text, const std::string &list, const std::string &yes, bool live);
+void proto_toast(float W, float H, float a, const std::string &text, const std::string &kind);
+SDL_Window *app_window();

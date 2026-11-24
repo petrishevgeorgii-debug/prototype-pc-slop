@@ -12,7 +12,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
 pkg_check_modules(FREETYPE REQUIRED IMPORTED_TARGET freetype2)
 set(IMGUI ${CMAKE_CURRENT_SOURCE_DIR}/../../gpu/third_party/imgui)
-set(SOURCES main.cpp core.cpp pages.cpp
+set(SOURCES main.cpp core.cpp pages.cpp proto.cpp
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
     ${IMGUI}/backends/imgui_impl_sdl3.cpp ${IMGUI}/backends/imgui_impl_sdlrenderer3.cpp
     ${IMGUI}/misc/freetype/imgui_freetype.cpp)
@@ -24,4 +24,4 @@ add_executable(launcher-ui WIN32 ${SOURCES})
 target_compile_definitions(launcher-ui PRIVATE IMGUI_ENABLE_FREETYPE IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_include_directories(launcher-ui PRIVATE ${IMGUI} ${IMGUI}/backends)
 target_link_libraries(launcher-ui PRIVATE PkgConfig::SDL3 PkgConfig::FREETYPE)
-set_source_files_properties(main.cpp core.cpp pages.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+set_source_files_properties(main.cpp core.cpp pages.cpp proto.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")

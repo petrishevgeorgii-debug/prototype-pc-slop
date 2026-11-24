@@ -245,6 +245,13 @@ bool load_fonts() {
     g_fonts[BODY_M] = add_font(body_m.empty() ? body : body_m, 0);
     std::string mono = find_font({"CascadiaMono.ttf", "consola.ttf", "DejaVuSansMono.ttf"});
     g_fonts[MONO] = add_font(mono, mono.find("Cascadia") != std::string::npos ? variable_instance(mono, 400, 100) : 0);
+    // The game menus' face: Tektur (OFL), shipped in the port's fonts folder.
+    std::string tektur;
+    if (const char *base = SDL_GetBasePath())
+        for (const char *rel : {"../fonts/", "../../gpu/third_party/fonts/", "../gpu/third_party/fonts/", "fonts/"})
+            if (file_exists(std::string(base) + rel + "Tektur-SemiCondensed.ttf")) { tektur = std::string(base) + rel + "Tektur-SemiCondensed.ttf"; break; }
+    if (tektur.empty()) tektur = find_font({"Tektur-SemiCondensed.ttf"});
+    g_fonts[GAME] = tektur.empty() ? g_fonts[DISPLAY_M] : add_font(tektur, 0);
     if (!g_fonts[BODY]) ImGui::GetIO().Fonts->AddFontDefault();
     return g_fonts[BODY] != nullptr;
 }
