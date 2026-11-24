@@ -691,6 +691,7 @@ int main(int argc, char **argv) {
         if (!shown) { SDL_ShowWindow(g_win); shown = true; }
     }
     save_geometry();
+    proto_quit();
     free_pictures();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

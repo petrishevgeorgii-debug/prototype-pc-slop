@@ -16,6 +16,9 @@
 #include "app.h"
 
 #include <algorithm>
+#include <cctype>
+#include <deque>
+#include <set>
 #include <cmath>
 #include <cstring>
 #include <ctime>
@@ -23,8 +26,17 @@
 #include <mutex>
 
 extern bool g_in_modal;
+extern ImVec4 (*g_color_hook)(const ImVec4 &);
 
 namespace {
+// What b11 adds (proto_more.inc, proto_games.inc, included at the end of this namespace).
+bool more_modal();
+bool more_on(const char *k, bool def);
+int more_int(const char *k, int def);
+std::string more_str(const char *k, const char *def);
+void more_count(const char *k);
+float more_ui_volume();
+float more_music_gain();
 // ---------------------------------------------------------------- the game's colours
 const ImVec4 RED = rgba(224, 18, 26), RED_DIM = rgba(110, 10, 14), RED_LINE = rgba(150, 12, 18, 0.78f), RED_FAINT = rgba(120, 8, 12, 0.43f);
 const ImVec4 ORANGE = rgba(255, 150, 54), CREAM = rgba(255, 236, 214), BAR = rgba(92, 0, 2, 0.92f), CELL = rgba(176, 14, 22),
@@ -104,7 +116,7 @@ void hatch(ImRect r, float step, const ImVec4 &c) {
 bool g_kbd = true;  // the last input was the keyboard or the mouse (else a gamepad): the hints' key names
 float g_idle_from = 0, g_wake_until = -1;  // the last input; the input that woke the screen saver does nothing else
 bool g_attract = false;
-bool free_input() { return !g_block_input && !g_capture.on && !boot_shown() && g_time > g_wake_until && !g_attract; }
+bool free_input() { return !g_block_input && !g_capture.on && !boot_shown() && g_time > g_wake_until && !g_attract && !more_modal(); }
 bool key(ImGuiKey k, bool repeat = true) { return free_input() && ImGui::IsKeyPressed(k, repeat); }
 bool any(std::initializer_list<ImGuiKey> keys, bool repeat = true) {
     for (auto k : keys)
@@ -115,9 +127,12 @@ bool k_up() { return any({ImGuiKey_UpArrow, ImGuiKey_GamepadDpadUp, ImGuiKey_Gam
 bool k_down() { return any({ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown}); }
 bool k_left() { return any({ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft}); }
 bool k_right() { return any({ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight}); }
-bool k_ok() { return !ImGui::GetIO().KeyAlt && any({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown}, false); }
+bool k_ok() {
+    ImGuiKey pad = more_on("swapButtons", false) ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
+    return !ImGui::GetIO().KeyAlt && any({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, pad}, false);
+}
 bool k_back() {  // also the right mouse button and the mouse's back button
-    if (any({ImGuiKey_Escape, ImGuiKey_GamepadFaceRight}, false)) return true;
+    if (any({ImGuiKey_Escape, more_on("swapButtons", false) ? ImGuiKey_GamepadFaceDown : ImGuiKey_GamepadFaceRight}, false)) return true;
     if (free_input() && (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsMouseClicked(3))) { g_kbd = true; return true; }
     return false;
 }
@@ -266,7 +281,8 @@ void sfx(const char *name) {
     if (!f.s || g_time - f.at < 0.03f) return;
     f.at = g_time;
     SDL_ClearAudioStream(f.s);
-    SDL_SetAudioStreamGain(f.s, 0.9f);
+    SDL_SetAudioStreamGain(f.s, 0.9f * more_ui_volume());
+    SDL_SetAudioStreamFrequencyRatio(f.s, 1.f);
     SDL_PutAudioStreamData(f.s, f.buf, (int)f.len);
 }
 void s_move() { sfx("ui_fe_ht_tab"); }       // moving: the options' tab sound, as asked
@@ -331,7 +347,7 @@ float track_seconds(const Track &t, float *total) {
     return ImMax(0.f, (float)((long long)t.pos - (queued > 0 ? queued : 0)) / t.second);
 }
 bool g_muted = false, g_user_stop = true;
-float volume() { return g_muted ? 0.f : (V("music_volume").is_null() ? 60.f : (float)V("music_volume").num()) / 100.f; }
+float volume() { return g_muted ? 0.f : (V("music_volume").is_null() ? 60.f : (float)V("music_volume").num()) / 100.f * more_music_gain(); }
 std::string playlist() { return V("playlist").str().empty() ? "next" : V("playlist").str(); }
 const Json *track_info(const std::string &id) {
     const Json &list = LORE["tracks"];
@@ -355,6 +371,8 @@ void play_track(const std::string &id) {
         if (path.empty() || !track_load(g_player, path, playlist() == "loop")) { toast(t("g.trackFailed"), "bad"); return; }
         g_player_id = id;
         g_user_stop = false;
+        void more_track_played(const std::string &);
+        more_track_played(id);
     });
 }
 // After a track: the next of its section, a random one, or none (Options › Sound › Playback).
@@ -362,7 +380,17 @@ std::string next_track(const std::string &cur) {
     const Json &list = LORE["tracks"];
     int n = (int)list.size(), at = -1;
     if (!n || playlist() == "once") return "";
-    if (playlist() == "shuffle") return list[(size_t)(rand() % n)]["id"].str();
+    if (playlist() == "shuffle") {  // a radio: none of the last ten again
+        static std::deque<std::string> recent;
+        std::string id;
+        for (int tries = 0; tries < 30; ++tries) {
+            id = list[(size_t)(rand() % n)]["id"].str();
+            if (std::find(recent.begin(), recent.end(), id) == recent.end() || n <= 10) break;
+        }
+        recent.push_back(id);
+        while ((int)recent.size() > ImMin(10, n - 1)) recent.pop_front();
+        return id;
+    }
     for (int i = 0; i < n; ++i)
         if (list[(size_t)i]["id"].str() == cur) at = i;
     if (at < 0) return "";
@@ -469,8 +497,8 @@ Item head(const std::string &label) {
     r.label = upper(label);
     return r;
 }
-std::function<void(Json)> sv(const char *key) { return [key](Json v) { setV(key, v); }; }
-std::function<void(Json)> sg(const char *key) { return [key](Json v) { setG(key, v); }; }
+std::function<void(Json)> sv(const char *key) { return [key](Json v) { setV(key, v); more_count("settingsChanged"); if (!strcmp(key, "ui_language")) more_count("langChanged"); }; }
+std::function<void(Json)> sg(const char *key) { return [key](Json v) { setG(key, v); more_count("settingsChanged"); }; }
 void open_folder(const char *what) {
     Ipc::request("open", obj({{"what", Json(what)}}), [](const Json &r, const std::string &) { if (!r["ok"].truthy()) toast(t("n_openFailed")); });
 }
@@ -497,8 +525,10 @@ void SDLCALL avatar_chosen(void *, const char *const *files, int) {
     }
 }
 
+void more_settings(Content &c, const std::string &cat);
 Content settings(const std::string &cat) {
     Content c;
+    if (cat == "look" || cat == "comfort") { more_settings(c, cat); return c; }
     bool p1 = ST["game"].str() != "p2";
     if (cat == "graphics") {
         c.preview = 1;
@@ -597,6 +627,7 @@ Content settings(const std::string &cat) {
         c.items.push_back(toggle("minimize", V("minimize_on_play"), sv("minimize_on_play"), true));
         c.items.push_back(toggle("liveWallpaper", V("live_wallpaper"), sv("live_wallpaper"), true));
         c.items.push_back(toggle("splash", V("splash"), sv("splash"), true));
+        more_settings(c, "launcher");
     }
     return c;
 }
@@ -712,6 +743,7 @@ Content trophies(const std::string &cat) {
 }
 
 // ---------------------------------------------------------------- the game's films
+extern bool g_shot_wanted;
 struct Film {
     std::string title;
     std::vector<std::string> lines;
@@ -745,11 +777,14 @@ void with_film(Item &r, const std::string &video, const Json &lines, const Json 
         const Json &tt = times[k];
         f.times.push_back({tt.size() == 2 && !tt[0].is_null() ? (float)tt[0].num() : -1.f, tt.size() == 2 && !tt[1].is_null() ? (float)tt[1].num() : -1.f});
     }
-    r.run = [path, f] {
+    std::string id = r.id;
+    r.run = [path, f, id] {
         bool subs = g_film.subs;
         if (!video_open(path)) { toast(t("g.filmFailed"), "bad"); return; }
         g_film = f;
         g_film.subs = subs;
+        void more_film_open(const std::string &, const std::string &);
+        more_film_open(path, id);
     };
     r.run_hint = t("g.watch");
     r.value = "▶ " + r.value;
@@ -958,6 +993,8 @@ Content profile(const std::string &) {
         c.items.push_back(info(t(strcmp(game, "p1") ? "g.trophiesP2" : "g.trophiesP1"),
                                std::to_string(tr["unlocked"].integer()) + " / " + std::to_string(tr["total"].integer()), ORANGE));
     }
+    void more_profile(Content &c);
+    more_profile(c);
     return c;
 }
 
@@ -1078,19 +1115,25 @@ std::map<std::string, float> g_scroll, g_dscroll;
 std::vector<Screen> screens() {
     std::vector<Screen> s;
     auto cat = [](const char *id) { return std::make_pair(std::string(id), upper(t((std::string("g.c_") + id).c_str()))); };
-    s.push_back({"settings", upper(t("g.settings")), {cat("graphics"), cat("display"), cat("mouse"), cat("keys"), cat("pad"), cat("sound"), cat("launcher")}});
+    auto own = [](const char *id, const char *r, const char *e) { return std::make_pair(std::string(id), upper(ru() ? r : e)); };
+    s.push_back({"settings", upper(t("g.settings")), {cat("graphics"), cat("display"), cat("mouse"), cat("keys"), cat("pad"), cat("sound"), cat("launcher"),
+                                                      own("look", "Оформление", "Looks"), own("comfort", "Удобство", "Comfort")}});
     s.push_back({"saves", upper(t("g.saves")), {cat("cells"), cat("backups")}});
     s.push_back({"trophies", upper(t("g.trophies")), {cat("all"), cat("got"), cat("locked")}});
-    s.push_back({"archive", upper(t("g.archive")), {cat("chronicle"), cat("woi"), cat("powers"), cat("bestiary")}});
+    s.push_back({"archive", upper(t("g.archive")), {cat("chronicle"), cat("woi"), cat("powers"), cat("bestiary"), own("marks", "Закладки", "Bookmarks"), own("recent", "Недавнее", "Recent")}});
     Screen m{"music", upper(t("g.music")), {}};
     for (const char *g : {"menu", "ambient", "combat", "suspense", "story"}) {
         bool has = false;
         for (size_t i = 0; i < LORE["tracks"].size() && !has; ++i) has = LORE["tracks"][i]["group"].str() == g;
         if (has || !strcmp(g, "menu")) m.cats.push_back(cat(g));
     }
+    if (LORE["tracks"].size())
+        for (auto c : {own("fav", "Любимые", "Starred"), own("top", "Частые", "Most played"), own("history", "История", "History"), own("week", "Трек недели", "Of the week")}) m.cats.push_back(c);
     s.push_back(m);
     s.push_back({"profile", upper(t("g.profile")), {cat("profile")}});
     s.push_back({"extras", upper(t("g.extras")), {cat("mods"), cat("updates"), cat("folder")}});
+    s.push_back({"lab", upper(ru() ? "Лаборатория" : "Laboratory"), {own("tools", "Инструменты", "Tools"), own("stats", "Статистика", "Statistics"), own("feats", "Достижения", "Achievements"),
+                                                                     own("arcade", "Аркада", "Arcade"), own("fun", "Развлечения", "Fun"), own("journal", "Дневник", "Journal"), own("about", "О порте", "About")}});
     return s;
 }
 Screen screen_of(const std::string &id) {
@@ -1098,20 +1141,31 @@ Screen screen_of(const std::string &id) {
         if (s.id == id) return s;
     return {};
 }
-Content build(const std::string &screen, const std::string &cat) {
+Content lab(const std::string &cat);
+Content more_music(const std::string &cat);
+Content more_archive(const std::string &cat);
+void more_decorate(const std::string &screen, const std::string &cat, Content &c);
+Content build_(const std::string &screen, const std::string &cat) {
     if (screen == "settings") return settings(cat);
     if (screen == "saves") return saves(cat);
     if (screen == "trophies") return trophies(cat);
-    if (screen == "archive") return archive(cat);
-    if (screen == "music") return music(cat);
+    if (screen == "archive") return cat == "marks" || cat == "recent" ? more_archive(cat) : archive(cat);
+    if (screen == "music") return cat == "fav" || cat == "top" || cat == "history" || cat == "week" ? more_music(cat) : music(cat);
     if (screen == "profile") return profile(cat);
+    if (screen == "lab") return lab(cat);
     return extras(cat);
+}
+Content build(const std::string &screen, const std::string &cat) {
+    Content c = build_(screen, cat);
+    more_decorate(screen, cat, c);
+    return c;
 }
 
 void enter(const std::string &screen) {
     if (screen == g_screen) return;
     g_screen = screen;
     g_screen_t0 = g_time;
+    if (more_on("noAnim", false) || more_on("reduceMotion", false)) g_screen_t0 = g_time - 10;
     g_capture.on = false;
     if (g_editing) { g_editing = false; SDL_StopTextInput(app_window()); }
 }
@@ -1123,6 +1177,15 @@ void video(ImRect r, float strength) {
     // another every 12 seconds.
     const Json &list = art_list();
     bool live = V("live_wallpaper").is_null() || V("live_wallpaper").truthy();
+    std::string mode = more_str("wallMode", "films");
+    if (mode == "dark") return;
+    strength *= 1 - more_int("wallDim", 0) / 100.f;
+    float every = (float)more_int("wallEvery", 12);
+    if (more_on("parallax", false) && !more_on("reduceMotion", false)) {  // the wallpaper shifts a little after the mouse
+        ImVec2 m = ImGui::GetIO().MousePos;
+        float dx = (m.x / ImMax(1.f, W_) - 0.5f) * -X(0.02f), dy = (m.y / ImMax(1.f, H_) - 0.5f) * -Y(0.02f);
+        r.Min.x += dx, r.Max.x += dx, r.Min.y += dy, r.Max.y += dy;
+    }
     static int idx = 0;
     static float t0 = 0, film_t0 = -10;
     static bool film_on = false;
@@ -1156,7 +1219,7 @@ void video(ImRect r, float strength) {
         }
         films.erase(std::remove(films.begin(), films.end(), std::string()), films.end());
     }
-    if (live && !films.empty() && !ST["launch"]["running"].truthy()) {
+    if (live && mode == "films" && !films.empty() && !ST["launch"]["running"].truthy()) {
         if (!film_on || !wall_film_tick()) {
             film_on = false;
             for (int tries = 0; tries < 3 && !film_on; ++tries) {
@@ -1175,11 +1238,11 @@ void video(ImRect r, float strength) {
         wall_film_close();
         film_on = false;
     }
-    if (live && g_time - t0 > 12) { t0 = g_time; idx++; }
+    if (live && g_time - t0 > every) { t0 = g_time; idx++; }
     if (list.size()) {
-        float fade = live ? ImClamp((g_time - t0) / 1.5f, 0.f, 1.f) * ImClamp((12 - (g_time - t0)) / 1.5f, 0.f, 1.f) : 1.f;
+        float fade = live ? ImClamp((g_time - t0) / 1.5f, 0.f, 1.f) * ImClamp((every - (g_time - t0)) / 1.5f, 0.f, 1.f) : 1.f;
         Picture *p = picture(art_picture(ST["game"].str() == "p2" ? "p2" : "p1", list[(size_t)(idx % list.size())].str()));
-        if (p && p->gray) soft(p->gray, (float)p->w / p->h, 0.26f * strength * fade, 1.08f + 0.04f * (live ? (g_time - t0) / 12 : 0));
+        if (p && p->gray) soft(p->gray, (float)p->w / p->h, 0.26f * strength * fade, 1.08f + 0.04f * (live ? (g_time - t0) / every : 0));
     }
 edges:
     // The edges fading into black.
@@ -1195,14 +1258,17 @@ edges:
 void chrome(bool panel, float content_a, bool lines = true) {
     DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(rgba(1, 0, 1)));
     if (!panel) video(ImRect(ImVec2(X(0.24f), Y(0.08f)), ImVec2(X(0.76f), Y(0.90f))), 1.f);
-    else {  // a dull red haze behind the options
+    else if (!more_on("contrast", false)) {  // a dull red haze behind the options
         DL->AddRectFilledMultiColor(ImVec2(X(0.31f), Y(0.45f)), ImVec2(X(0.80f), Y(0.89f)), col(rgba(60, 0, 0), 0), col(rgba(60, 0, 0), 0),
                                     col(rgba(90, 4, 6), 0.47f), col(rgba(90, 4, 6), 0.47f));
     }
     // The red glow (the game's protostart pictures, added up), breathing.
     float breathe = 0.82f + 0.18f * sinf(g_time * 0.7f);
-    Tex *g1 = fe("glow1", true), *g2 = fe("glow2", true), *g3 = fe("glow3", true);
-    if (g1) {
+    bool red_theme();
+    bool contrast = more_on("contrast", false);
+    Tex *g1 = red_theme() && !contrast ? fe("glow1", true) : nullptr, *g2 = fe("glow2", true), *g3 = fe("glow3", true);
+    if (contrast) {
+    } else if (g1) {
         image(g1, ImRect(ImVec2(X(0.02f), Y(0.05f)), ImVec2(X(0.36f), Y(0.95f))), ImVec4(1, 1, 1, 0.85f * breathe));
         if (g2) image(g2, ImRect(ImVec2(X(0.30f), Y(0.12f)), ImVec2(X(0.66f), Y(0.90f))), ImVec4(1, 1, 1, 0.40f * (1.6f - breathe)));
         if (g3) image(g3, ImRect(ImVec2(X(0.70f), Y(0.08f)), ImVec2(X(1.02f), Y(0.92f))), ImVec4(1, 1, 1, 0.22f));
@@ -1213,7 +1279,8 @@ void chrome(bool panel, float content_a, bool lines = true) {
     }
     // Scan lines over all of it.
     float step = ImMax(2.f, H_ / 300);
-    for (float y = 0; y < H_; y += step) DL->AddRectFilled(ImVec2(0, y), ImVec2(W_, y + step * 0.5f), col(rgba(1, 0, 1), 0.38f));
+    if (more_on("scanlines", true) && !contrast)
+        for (float y = 0; y < H_; y += step) DL->AddRectFilled(ImVec2(0, y), ImVec2(W_, y + step * 0.5f), col(rgba(1, 0, 1), 0.38f));
     if (!lines) return;
     // The frame lines and their orange markers.
     for (float y : {0.043f, 0.055f, 0.092f, 0.889f, 0.929f, 0.94f}) gline(0, Y(y), W_, Y(y), y == 0.092f || y == 0.889f ? RED_LINE : RED_FAINT);
@@ -1286,11 +1353,16 @@ std::string greeting() {
     long long last = (long long)ImMax(st["p1"]["last"].num(), st["p2"]["last"].num());
     long long days = last > 0 ? ((long long)now - last) / 86400 : 0;
     if (days >= 2) s += "  ·  " + t("g.away", {{"n", std::to_string(days)}});
+    std::string more_greeting(long long days_away);
+    std::string extra = more_greeting(days);
+    if (!extra.empty()) s = extra;
     return upper(s);
 }
 void band() {
     float h = U * 0.02f, y = Y(0.0735f) - h * 0.62f, cy = Y(0.0735f);
     std::string v = game_name() + "  ·  " + upper(t("g.port")) + " " + ST["version"].str() + (ST["beta"].integer() ? " B" + std::to_string(ST["beta"].integer()) : "");
+    std::string more_band_left();
+    v += more_band_left();
     gtext(h, X(0.098f), y, rgba(170, 30, 30), v);
     const Json &up = ST["update"];
     if (!up.is_null() && up["newer"].truthy()) gtext(h, X(0.098f) + tw(h, v) + h * 1.5f, y, ORANGE, upper(t("updNewer", {{"v", up["latest"].str()}})), true);
@@ -1300,8 +1372,11 @@ void band() {
     float mw = ImMin(tw(h, mid), X(0.3f)), mx = X(0.5f) - mw / 2;
     if (playing) {
         float bx = mx - h * 1.6f;
+        float more_level();
+        float real = more_level();
         for (int i = 0; i < 4; ++i) {
             float lv = 0.35f + 0.65f * fabsf(sinf(g_time * (5.f + i * 1.7f) + i));
+            if (real > 0) lv = ImClamp(real * (0.55f + 0.45f * fabsf(sinf(g_time * (7.f + i * 2.3f) + i))) * 1.6f, 0.08f, 1.f);  // the track's own level
             DL->AddRectFilled(ImVec2(bx + i * h * 0.32f, cy + h * 0.45f - h * 0.9f * lv), ImVec2(bx + i * h * 0.32f + h * 0.2f, cy + h * 0.45f), col(ORANGE));
         }
         ImRect chip(ImVec2(bx, cy - h * 0.7f), ImVec2(mx + mw, cy + h * 0.7f));
@@ -1311,8 +1386,10 @@ void band() {
     // The right: the clock, the player.
     const Json &p = ST["profile"];
     std::string name = p["name"].str().empty() ? upper(t("g.noName")) : p["name"].str();
+    std::string more_band_name(const std::string &);
+    name = more_band_name(name);
     float right = X(0.925f), side = Y(0.03f);
-    Picture *av = p["avatar"].str().empty() ? nullptr : picture(p["avatar"].str());
+    Picture *av = p["avatar"].str().empty() || more_on("streamer", false) ? nullptr : picture(p["avatar"].str());
     float nx = right - tw(h, name);
     if (av) {
         ImRect box(ImVec2(right - side, cy - side / 2), ImVec2(right, cy + side / 2));
@@ -1341,6 +1418,25 @@ void band() {
 // The title, typed out with a cursor the way the game shows it.
 void title(const std::string &s) {
     if (s != g_title_text) { g_title_text = s; g_title_t0 = g_time; }
+    std::string style = more_str("titleStyle", "type");
+    if (style == "none" || more_on("noAnim", false) || more_on("reduceMotion", false)) g_title_t0 = ImMin(g_title_t0, g_time - 10);
+    if (style == "decrypt" && g_time - g_title_t0 < 0.7f) {  // random signs settling into the word, left to right
+        float h = U * 0.036f, k = (g_time - g_title_t0) / 0.7f;
+        std::string out;
+        const char *p = s.c_str(), *end = p + s.size();
+        int i = 0, n = 0;
+        for (const char *q = p; q < end; ++n) { unsigned c; int kk = ImTextCharFromUtf8(&c, q, end); q += kk ? kk : 1; }
+        while (p < end) {
+            unsigned c;
+            int kk = ImTextCharFromUtf8(&c, p, end);
+            if (c == ' ' || i < (int)(k * n)) out.append(p, kk ? kk : 1);
+            else out += (char)("#%&@$*+=?/<>01"[rand() % 14]);
+            p += kk ? kk : 1;
+            ++i;
+        }
+        gtext(h, X(0.085f), Y(0.222f), RED, out, true);
+        return;
+    }
     float age = g_time - g_title_t0;
     int n = (int)(age / 0.03f), chars = 0;
     std::string shown;
@@ -1602,8 +1698,10 @@ void detail_box(const Item &it, float top, float bottom) {
 }
 
 // Above the rows: a picture (Graphics), the controller (Gamepad) or the player (Profile).
+float more_preview(const Content &c);
 float preview(const Content &c) {
     if (!c.preview) return Y(0.115f);
+    if (c.preview == 4) return more_preview(c);
     ImRect r(ImVec2(X(0.335f), Y(0.112f)), ImVec2(X(0.775f), Y(0.43f)));
     if (c.preview == 1) {
         if (Picture *p = c.picture.empty() ? nullptr : picture(c.picture)) draw_picture(p, r, 0, 1, 1);
@@ -1736,6 +1834,8 @@ std::vector<MainItem> main_items() {
             m[3].help += " " + t("g.goal", {{"name", upper(name)}, {"what", what}});
         }
     }
+    m.push_back({"lab", ru() ? "Лаборатория" : "Laboratory", ru() ? "Статистика, достижения лаунчера, аркада, дневник, палитра команд (Ctrl+K) и консоль (~)."
+                                                                 : "Statistics, the launcher's achievements, an arcade, a journal, the command palette (Ctrl+K) and the console (~)."});
     m.push_back({"game", t("g.gameIs", {{"game", game_name()}}), t("g.h_game")});
     m.back().enabled = !running;
     m.push_back({"quit", t("g.quit"), t("g.h_quit")});
@@ -1755,7 +1855,11 @@ void open_main(const MainItem &it) {
         else if (!ST["ready"].truthy()) { g_cat["extras"] = 2; enter("extras"); }
         else { g_glitch_t0 = g_time; play(); }
     } else if (it.id == "game") switch_game(1);
-    else if (it.id == "quit") ask(t("g.quitTitle"), t("g.quitText"), "", t("g.quit"), [] { SDL_Event e{}; e.type = SDL_EVENT_QUIT; SDL_PushEvent(&e); });
+    else if (it.id == "quit") {
+        void more_quit();
+        if (!more_on("confirmQuit", true)) more_quit();
+        else ask(t("g.quitTitle"), t("g.quitText"), "", t("g.quit"), [] { more_quit(); });
+    }
     else enter(it.id);
 }
 
@@ -1777,7 +1881,12 @@ void tips() {
     float phase = fmodf(g_time, 12.f), fade = ImClamp(ImMin(phase / 0.5f, (12.f - phase) / 0.5f), 0.f, 1.f);
     ImRect r(ImVec2(X(0.52f), Y(0.735f)), ImVec2(X(0.875f), Y(0.872f)));
     std::string head_, body;
-    if (nw && (slot % 3 == 2 || !nh)) {
+    std::string more_intercept(int slot);
+    std::string ic = more_on("radio", true) && slot % 4 == 3 ? more_intercept(slot) : "";
+    if (!ic.empty()) {
+        head_ = upper(ru() ? "Перехват Blackwatch" : "Blackwatch intercept");
+        body = ic;
+    } else if (nw && (slot % 3 == 2 || !nh)) {
         const Json &n = woi[(size_t)((slot * 7) % nw)];
         char num[16];
         snprintf(num, sizeof num, "%03d", n["id"].integer());
@@ -1843,6 +1952,8 @@ void logo(ImRect lr, float alpha) {
     DL->AddRectFilledMultiColor(ImVec2(lr.Min.x, sy - lh * 0.06f), ImVec2(lr.Max.x, sy), col(CREAM, 0), col(CREAM, 0), col(CREAM, 0.16f), col(CREAM, 0.16f));
     DL->PopClipRect();
     g_alpha = old;
+    void more_logo_click();
+    if (g_attract ? ImGui::IsMouseClicked(0) && ImGui::IsMouseHoveringRect(lr.Min, lr.Max) : clicked(lr)) more_logo_click();  // ten clicks: a secret
 }
 
 void main_menu() {
@@ -1853,9 +1964,13 @@ void main_menu() {
     if (k_down()) { g_main = (g_main + 1) % n; s_move(); }
     if (items[(size_t)g_main].id == "game" && (k_left() || k_right()) && items[(size_t)g_main].enabled) { switch_game(1); s_value(); }
     bool open = k_ok();
-    if (k_back()) { s_back(); open_main(items.back()); }  // Esc: quit?
+    int more_main(const std::vector<MainItem> &items, int &sel);
+    bool more_quit_now();
+    int direct = more_main(items, g_main);
+    if (direct >= 0) { g_main = direct; open = true; }
+    if (k_back()) { s_back(); if (!more_quit_now()) open_main(items.back()); }  // Esc: quit? (twice: at once)
     title(upper(t("g.mainMenu")));
-    float h = U * 0.03f, step = Y(0.0403f), y0 = Y(0.317f);
+    float h = U * 0.03f, step = n > 10 ? Y(0.0372f) : Y(0.0403f), y0 = Y(0.317f);
     for (int i = 0; i < n; ++i) {
         const MainItem &it = items[(size_t)i];
         float appear = ImClamp((g_time - g_screen_t0 - 0.04f * i) / 0.2f, 0.f, 1.f);
@@ -1984,6 +2099,7 @@ void section() {
     Content c = build(g_screen, cat);
     int n = (int)c.items.size();
     int &sel = g_row[k];
+    void more_section(const std::string &cat, Content &c, int &sel);
     if (sel >= n) sel = n - 1;
     if (n && (sel < 0 || !selectable(c.items[(size_t)sel], c.style))) {
         int found = -1;
@@ -2004,6 +2120,7 @@ void section() {
                 };
                 it.alt_hint = t("g.randomEntry");
             }
+    if (!g_editing) more_section(cat, c, sel);
     Item *cur = sel >= 0 && sel < n ? &c.items[(size_t)sel] : nullptr;
     if (!g_editing && cur) {
         auto move = [&](int dir) {
@@ -2041,7 +2158,14 @@ void section() {
         if (clicked(r) && !on) { ci = (int)i; s_move(); }
         gtext(h, p.x, p.y, on ? ORANGE : hv ? RED : RED_DIM, label, on, X(0.2f));
     }
-    // The panel.
+    // The panel: where it is (the screen and the section), what the section counts.
+    {
+        float bh = U * 0.0135f;
+        std::string crumbs = sc.title + "  ›  " + sc.cats[(size_t)ci].second;
+        if (sel >= 0 && sel < n && !c.items[(size_t)sel].label.empty() && c.style != Content::ENTRIES) crumbs += "  ›  " + c.items[(size_t)sel].label;
+        gtext(bh, X(LX), Y(0.0955f), RED_DIM, crumbs, false, X(0.3f));
+        if (!c.header.empty() && c.style != Content::ENTRIES) gtext(bh, X(PX1) - X(0.012f) - ImMin(tw(bh, c.header), X(0.15f)), Y(0.0955f), MARKER, c.header, false, X(0.15f));
+    }
     float old = g_alpha;
     g_alpha *= a;
     if (!n && !c.empty.empty()) gpara(U * 0.024f, X(LX), Y(0.16f), X(PX1) - X(LX) - X(0.02f), ORANGE, c.empty, 1.45f);
@@ -2108,13 +2232,15 @@ void splash() {
     bw = button(x, y, r, 0, RED);
     gtext(h, x + bw + r * 0.55f, y - h * 0.62f, RED, label);
     g_alpha = old;
-    bool go = age > 0.4f && free_input() && (ImGui::IsMouseClicked(0) || k_ok() || k_back());
+    bool go = age > 0.4f && free_input() && ((ImGui::IsMouseClicked(0) && !ImGui::IsMouseHoveringRect(lr.Min, lr.Max)) || k_ok() || k_back());  // clicks on the logo: a secret
     for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END && !go && age > 0.4f && free_input(); ++k)
         if (k < ImGuiKey_MouseLeft && ImGui::IsKeyPressed((ImGuiKey)k, false)) go = true;
     if (go) { sfx("ui_fe_main_select"); enter("main"); }
 }
 std::vector<std::string> wrap(float h, const std::string &s, float width);
+void more_film_close();
 void film_close() {
+    more_film_close();
     video_close();
     g_film.end_at = -1;
     s_back();
@@ -2143,9 +2269,14 @@ void film_frame() {
             if (now >= t0 && now <= t1) line = g_film.lines[i];
         }
         if (!line.empty()) {
-            float sh = U * 0.03f, y = r.Max.y + U * 0.025f;
-            for (auto &l : wrap(sh, line, X(0.8f))) {
-                gtext(sh, X(0.5f) - tw(sh, l) / 2, y, CREAM, l, true);
+            float sh = U * 0.03f * more_int("subSize", 100) / 100.f;
+            auto lines = wrap(sh, line, X(0.8f));
+            float y = more_str("subPos", "under") == "over" ? r.Max.y - sh * 1.3f * lines.size() - U * 0.02f : r.Max.y + U * 0.025f;
+            std::string sc = more_str("subColor", "cream");
+            ImVec4 c = sc == "white" ? rgba(255, 255, 255) : sc == "yellow" ? rgba(255, 230, 90) : sc == "red" ? RED : CREAM;
+            for (auto &l : lines) {
+                if (more_on("subBack", false)) DL->AddRectFilled(ImVec2(X(0.5f) - tw(sh, l) / 2 - sh * 0.3f, y - sh * 0.05f), ImVec2(X(0.5f) + tw(sh, l) / 2 + sh * 0.3f, y + sh * 1.25f), col(rgba(0, 0, 0), 0.7f));
+                gtext(sh, X(0.5f) - tw(sh, l) / 2, y, c, l, true);
                 y += sh * 1.3f;
             }
         }
@@ -2166,6 +2297,7 @@ void film_frame() {
         gtext(ph, c.x - tw(ph, p) / 2, c.y - ph * 0.6f, CREAM, p, true);
     }
     if (k_back()) { film_close(); return; }
+    if (key(ImGuiKey_F12, false)) g_shot_wanted = true;
     if (k_ok() || clicked(r)) { video_pause(!video_paused()); s_ok(); }
     if (k_left()) { video_seek(now - 5); s_row(); }
     if (k_right()) { video_seek(now + 5); s_row(); }
@@ -2197,7 +2329,19 @@ void attract() {
     if (Tex *glow = fe("glow2", true)) image(glow, ImRect(ImVec2(X(0.25f), Y(0.12f)), ImVec2(X(0.75f), Y(0.7f))), ImVec4(1, 1, 1, 0.7f));
     float lw = X(0.38f), lh = lw * 0.25f, drift = sinf(g_time * 0.3f) * Y(0.01f);
     ImRect lr(ImVec2(X(0.5f) - lw / 2, Y(0.36f) - lh / 2 + drift), ImVec2(X(0.5f) + lw / 2, Y(0.36f) + lh / 2 + drift));
-    logo(lr, 1.f);
+    if (more_str("saverStyle", "logo") == "clock") {
+        char b[16];
+        time_t now = time(nullptr);
+        struct tm tmv;
+#ifdef _WIN32
+        localtime_s(&tmv, &now);
+#else
+        localtime_r(&now, &tmv);
+#endif
+        strftime(b, sizeof b, "%H:%M", &tmv);
+        float ch = U * 0.16f;
+        gtext(ch, X(0.5f) - tw(ch, b) / 2, Y(0.3f), CREAM, b, true);
+    } else logo(lr, 1.f);
     const Json &hs = LORE["hints"];
     if (hs.size()) {
         int i = (int)(g_time / 10.f) % (int)hs.size();
@@ -2234,8 +2378,10 @@ void glitch() {
 // Keys that work everywhere: F1 the keys, F5 play, F12 a picture of the window, M mute, - and = the
 // music's volume, and a code from older games.
 bool g_shot_wanted = false;
+bool more_hotkeys();
 void hotkeys() {
     if (g_editing) return;
+    if (more_hotkeys()) return;
     if (key(ImGuiKey_F5, false)) { g_glitch_t0 = g_time; play(); }
     if (key(ImGuiKey_F1, false)) { s_ok(); proto_help(); }
     if (key(ImGuiKey_F12, false)) g_shot_wanted = true;
@@ -2245,6 +2391,7 @@ void hotkeys() {
     }
     if (key(ImGuiKey_M, false)) {
         g_muted = !g_muted;
+        if (g_muted) more_count("mutes");
         toast(t(g_muted ? "g.muted" : "g.unmuted"));
     }
     int dv = (key(ImGuiKey_Equal) || key(ImGuiKey_KeypadAdd)) ? 10 : (key(ImGuiKey_Minus) || key(ImGuiKey_KeypadSubtract)) ? -10 : 0;
@@ -2253,7 +2400,8 @@ void hotkeys() {
         setV("music_volume", Json(v));
         g_muted = false;
         s_value();
-        toast(t("g.volumeIs", {{"n", std::to_string(v)}}));
+        void more_osd(const std::string &, float);
+    more_osd(upper(t("g.volumeIs", {{"n", std::to_string(v)}})), v / 100.f);
     }
     // Up, up, down, down, left, right, left, right, B, A.
     static const ImGuiKey code[] = {ImGuiKey_UpArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow,
@@ -2267,18 +2415,24 @@ void hotkeys() {
                 g_glitch_t0 = g_time;
                 sfx("ui_fe_main_select");
                 toast(t("g.konami"), "ok");
+                more_count("konami");
             }
         }
 }
+
+#include "proto_more.inc"
+#include "proto_games.inc"
 }  // namespace
 
 // ================================================================ the window's parts
+void proto_quit() { more_closing(); }
 void proto_touch() {  // any input: the screen saver goes, the idle time starts again
     if (g_attract) g_wake_until = g_time + 0.35f;
     g_idle_from = g_time;
 }
 bool proto_screenshot_wanted() {
     bool w = g_shot_wanted;
+    if (w) more_count("shots");
     g_shot_wanted = false;
     return w;
 }
@@ -2298,6 +2452,16 @@ void proto_go(const std::string &where) {
     }
     if (screen == "splash" && !V("splash").is_null() && !V("splash").truthy()) screen = "main";
     if (screen == "attract") { screen = "main"; g_idle_from = -1000; }  // the screen saver now (tests)
+    if (screen == "console" || screen == "palette" || screen == "game") {  // the Laboratory's modals (tests)
+        std::string what = screen, arg = colon != std::string::npos ? w.substr(colon + 1) : "";
+        screen = "main";
+        g_screen.clear();
+        enter(screen);
+        if (what == "console") { modal(M_CONSOLE); console_run("help"); console_run("version"); }
+        else if (what == "palette") palette_open(false);
+        else game_start(arg);
+        return;
+    }
     if (screen != "splash" && screen != "main" && screen_of(screen).cats.empty()) screen = "main";
     g_screen.clear();
     enter(screen);
@@ -2305,7 +2469,9 @@ void proto_go(const std::string &where) {
 }
 
 void proto_frame(float W, float H) {
-    W_ = W, H_ = H, U = ImMin(H, W * 0.6f);
+    W_ = W, H_ = H, U = ImMin(H, W * 0.6f) * more_int("textScale", 100) / 100.f;
+    more_begin();
+    more_vertices_begin();
     {
         std::string file;
         {
@@ -2318,18 +2484,38 @@ void proto_frame(float W, float H) {
         g_attract = false;
         g_idle_from = g_time;
         film_frame();
+        more_pace();
         return;
     }
-    g_attract = g_screen != "splash" && g_time - g_idle_from > 150 && !ST["launch"]["running"].truthy() && !g_block_input && !g_editing &&
-                !g_capture.on;
+    int saver = more_int("saverAfter", 150);
+    g_attract = saver > 0 && g_screen != "splash" && g_time - g_idle_from > saver && !ST["launch"]["running"].truthy() && !g_block_input && !g_editing &&
+                !g_capture.on && !more_modal();
+    if (g_attract && more_str("saverStyle", "logo") == "tour") {  // a tour of the sections instead of the logo
+        static float next = 0;
+        if (g_time > next) {
+            next = g_time + 8;
+            auto all = screens();
+            const Screen &sc = all[(size_t)(rand() % all.size())];
+            if (!sc.cats.empty()) g_cat[sc.id] = rand() % (int)sc.cats.size();
+            g_screen.clear();
+            enter(sc.id);
+        }
+        g_attract = false;
+        more_count("saverSecs");
+    }
     hotkeys();
     bool panel = g_screen != "main" && g_screen != "splash";
     float a = ease_out(ImClamp((g_time - g_screen_t0) / 0.25f, 0.f, 1.f));
     chrome(panel, a, g_screen != "splash");
-    if (g_screen != "splash") band();
-    if (g_screen == "splash") splash();
-    else if (g_screen == "main") main_menu();
-    else section();
+    bool hide = more_on("hideUi", false) && g_screen != "splash";
+    if (hide) {  // only the wallpaper: H or a click brings the menus back
+        if (panel) video(ImRect(ImVec2(X(0.24f), Y(0.08f)), ImVec2(X(0.76f), Y(0.90f))), 1.f);
+    } else {
+        if (g_screen != "splash") band();
+        if (g_screen == "splash") splash();
+        else if (g_screen == "main") main_menu();
+        else section();
+    }
     // A screen change: a band of static sweeping down, as the game's menus cut.
     float age = g_time - g_screen_t0;
     if (age < 0.22f) {
@@ -2341,6 +2527,10 @@ void proto_frame(float W, float H) {
     }
     if (g_attract) attract();
     glitch();
+    DL = ImGui::GetWindowDrawList();
+    more_end();
+    more_vertices_end();
+    more_pace();
 }
 
 void proto_audio(bool minimised) {
@@ -2387,7 +2577,7 @@ std::vector<std::string> wrap(float h, const std::string &s, float width) {
 }  // namespace
 
 int proto_dialog(float W, float H, float a, const std::string &head, const std::string &body, const std::string &list, const std::string &yes, bool live) {
-    W_ = W, H_ = H, U = ImMin(H, W * 0.6f);
+    W_ = W, H_ = H, U = ImMin(H, W * 0.6f) * more_int("textScale", 100) / 100.f;
     float old = g_alpha;
     g_alpha = a;
     DL->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), col(rgba(1, 0, 1, 0.78f)));
@@ -2464,7 +2654,7 @@ int proto_dialog(float W, float H, float a, const std::string &head, const std::
 }
 
 void proto_toast(float W, float H, float a, const std::string &msg, const std::string &kind) {
-    W_ = W, H_ = H, U = ImMin(H, W * 0.6f);
+    W_ = W, H_ = H, U = ImMin(H, W * 0.6f) * more_int("textScale", 100) / 100.f;
     float old = g_alpha;
     g_alpha = a;
     // In the right column, under the frame's top line: the panel stays readable.

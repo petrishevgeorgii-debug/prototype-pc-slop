@@ -125,7 +125,9 @@ ImDrawList *DL = nullptr;
 SDL_Renderer *g_renderer = nullptr;
 bool g_block_input = false;
 
-ImU32 col(const ImVec4 &c, float a) {
+ImVec4 (*g_color_hook)(const ImVec4 &) = nullptr;  // the launcher's theme (proto_more.inc), over every colour
+ImU32 col(const ImVec4 &c0, float a) {
+    ImVec4 c = g_color_hook ? g_color_hook(c0) : c0;
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, ImClamp(c.w * a * g_alpha, 0.f, 1.f)));
 }
 ImVec4 rgba(int r, int g, int b, float a) { return ImVec4(r / 255.f, g / 255.f, b / 255.f, a); }

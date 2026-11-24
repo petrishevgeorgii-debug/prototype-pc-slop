@@ -147,6 +147,7 @@ void proto_audio(bool minimised);  // the music and the menus' sounds
 void proto_go(const std::string &where);  // "main", "settings", "settings:keys", "extras:folder", "splash"...
 bool boot_shown();
 void proto_touch();               // any input (the screen saver)
+void proto_quit();                // the window closes: the launcher's own preferences are saved
 bool proto_screenshot_wanted();   // F12 was pressed
 int proto_dialog(float W, float H, float a, const std::string &title, const std::string &text, const std::string &list, const std::string &yes, bool live);
 void proto_toast(float W, float H, float a, const std::string &text, const std::string &kind);
