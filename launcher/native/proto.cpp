@@ -205,6 +205,21 @@ Tex *fe(const char *name, bool add = false) {
     if (it != g_tex.end()) return it->second.t ? &it->second : nullptr;
     Tex tx;
     if (SDL_Surface *s = SDL_LoadBMP((dir + sep() + "menu" + sep() + name + ".bmp").c_str())) {
+        if (!strncmp(name, "glow", 4) || !strcmp(name, "logo_blur"))
+            if (SDL_Surface *c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32)) {
+                SDL_DestroySurface(s);
+                s = c;
+                auto smooth = [](float v) { v = ImClamp(v, 0.f, 1.f); return v * v * (3 - 2 * v); };
+                for (int y = 0; y < s->h; ++y) {
+                    Uint8 *row = (Uint8 *)s->pixels + y * s->pitch;
+                    float my = smooth(ImMin(y, s->h - 1 - y) / (s->h * 0.3f));
+                    for (int x = 0; x < s->w; ++x) {
+                        float m = my * smooth(ImMin(x, s->w - 1 - x) / (s->w * 0.3f));
+                        for (int k = 0; k < 4; ++k) row[x * 4 + k] = (Uint8)(row[x * 4 + k] * (k == 3 ? 1.f : m));
+                        if (!strcmp(name, "logo_blur")) row[x * 4 + 3] = (Uint8)(row[x * 4 + 3] * m);
+                    }
+                }
+            }
         tx.t = SDL_CreateTextureFromSurface(g_renderer, s);
         tx.w = s->w, tx.h = s->h;
         SDL_DestroySurface(s);
@@ -1764,6 +1779,50 @@ void tips() {
     if (clicked(r)) { ++g_tip_shift; s_row(); }
 }
 
+// The [PROTOTYPE] logo, alive: its glow breathes, a scan line runs down it, and now and then it
+// tears into slices with a red and a pale copy beside them, as the game's screens glitch.
+void logo(ImRect lr, float alpha) {
+    Tex *lg = fe("logo"), *blur = fe("logo_blur", true);
+    float old = g_alpha;
+    g_alpha *= alpha;
+    float lw = lr.GetWidth(), lh = lr.GetHeight();
+    float breathe = 0.5f + 0.5f * sinf(g_time * 1.6f);
+    float grow = 1 + 0.012f * breathe;
+    ImVec2 c = lr.GetCenter();
+    lr = ImRect(ImVec2(c.x - lw * grow / 2, c.y - lh * grow / 2), ImVec2(c.x + lw * grow / 2, c.y + lh * grow / 2));
+    lw = lr.GetWidth(), lh = lr.GetHeight();
+    if (!lg) {
+        float h = lh * 0.8f;
+        gtext(h, c.x - tw(h, "[PROTOTYPE]") / 2, c.y - h * 0.6f, CREAM, "[PROTOTYPE]", true);
+        g_alpha = old;
+        return;
+    }
+    if (blur) image(blur, ImRect(ImVec2(lr.Min.x - lw * 0.05f, lr.Min.y - lh * 0.25f), ImVec2(lr.Max.x + lw * 0.05f, lr.Max.y + lh * 0.25f)),
+                    ImVec4(1, 0.3f, 0.22f, 0.35f + 0.45f * breathe));
+    // A glitch every few seconds, a quarter of a second long.
+    float cycle = fmodf(g_time, 4.3f);
+    bool tear = cycle < 0.25f || (cycle > 2.1f && cycle < 2.18f);
+    ImTextureID id = (ImTextureID)(intptr_t)lg->t;
+    if (!tear) DL->AddImage(id, lr.Min, lr.Max, ImVec2(0, 0), ImVec2(1, 1), col(ImVec4(1, 1, 1, 1)));
+    else {
+        const int n = 9;
+        for (int i = 0; i < n; ++i) {
+            float v0 = (float)i / n, v1 = (float)(i + 1) / n;
+            float dx = ((rand() % 100) / 100.f - 0.5f) * lw * (rand() % 3 == 0 ? 0.08f : 0.015f);
+            ImVec2 a(lr.Min.x + dx, lr.Min.y + lh * v0), b(lr.Max.x + dx, lr.Min.y + lh * v1);
+            DL->AddImage(id, ImVec2(a.x - lw * 0.012f, a.y), ImVec2(b.x - lw * 0.012f, b.y), ImVec2(0, v0), ImVec2(1, v1), col(rgba(255, 20, 20), 0.6f));
+            DL->AddImage(id, ImVec2(a.x + lw * 0.008f, a.y), ImVec2(b.x + lw * 0.008f, b.y), ImVec2(0, v0), ImVec2(1, v1), col(rgba(200, 255, 255), 0.25f));
+            DL->AddImage(id, a, b, ImVec2(0, v0), ImVec2(1, v1), col(ImVec4(1, 1, 1, 1)));
+        }
+    }
+    // The scan line.
+    float sy = lr.Min.y - lh * 0.2f + fmodf(g_time * 0.45f, 1.f) * lh * 1.4f;
+    DL->PushClipRect(lr.Min, lr.Max, true);
+    DL->AddRectFilledMultiColor(ImVec2(lr.Min.x, sy - lh * 0.06f), ImVec2(lr.Max.x, sy), col(CREAM, 0), col(CREAM, 0), col(CREAM, 0.16f), col(CREAM, 0.16f));
+    DL->PopClipRect();
+    g_alpha = old;
+}
+
 void main_menu() {
     auto items = main_items();
     int n = (int)items.size();
@@ -2009,20 +2068,14 @@ void section() {
 void splash() {
     if (g_splash_t0 < 0) g_splash_t0 = g_time;
     float age = g_time - g_splash_t0;
-    Tex *glow = fe("glow2", true), *logo = fe("logo"), *blur = fe("logo_blur", true);
+    Tex *glow = fe("glow2", true);
     if (glow) image(glow, ImRect(ImVec2(X(0.30f), Y(0.22f)), ImVec2(X(0.76f), Y(0.80f))), ImVec4(1, 1, 1, 0.9f));
     float flicker = age < 0.9f ? (rand() % 100 < 70 ? 1.f : 0.3f) * ImClamp(age / 0.5f, 0.f, 1.f) : 1.f;
     float lw = X(0.453f), lh = lw * 0.25f, cx = X(0.5f), cy = Y(0.47f);
     ImRect lr(ImVec2(cx - lw / 2, cy - lh / 2), ImVec2(cx + lw / 2, cy + lh / 2));
     float old = g_alpha;
     g_alpha *= flicker;
-    if (logo) {
-        if (blur) image(blur, ImRect(ImVec2(lr.Min.x - lw * 0.03f, lr.Min.y - lh * 0.1f), ImVec2(lr.Max.x + lw * 0.03f, lr.Max.y + lh * 0.1f)), ImVec4(1, 0.3f, 0.25f, 0.55f + 0.2f * sinf(g_time * 1.7f)));
-        image(logo, lr, ImVec4(1, 1, 1, 1));
-    } else {
-        float h = U * 0.11f;
-        gtext(h, cx - tw(h, "[PROTOTYPE]") / 2, cy - h * 0.6f, CREAM, "[PROTOTYPE]", true);
-    }
+    logo(lr, 1.f);
     g_alpha = old;
     float h = U * 0.026f, r = U * 0.015f;
     std::string label = upper(t("g.toContinue"));
@@ -2117,13 +2170,12 @@ void attract() {
     float a = ease_out(ImClamp((g_time - t0) / 1.5f, 0.f, 1.f));
     float old = g_alpha;
     g_alpha = a;
-    DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(rgba(1, 0, 1), 0.985f));
+    DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(rgba(1, 0, 1)));
     video(ImRect(ImVec2(X(0.15f), Y(0.05f)), ImVec2(X(0.85f), Y(0.95f))), 0.9f);
     if (Tex *glow = fe("glow2", true)) image(glow, ImRect(ImVec2(X(0.25f), Y(0.12f)), ImVec2(X(0.75f), Y(0.7f))), ImVec4(1, 1, 1, 0.7f));
     float lw = X(0.38f), lh = lw * 0.25f, drift = sinf(g_time * 0.3f) * Y(0.01f);
     ImRect lr(ImVec2(X(0.5f) - lw / 2, Y(0.36f) - lh / 2 + drift), ImVec2(X(0.5f) + lw / 2, Y(0.36f) + lh / 2 + drift));
-    if (Tex *logo = fe("logo")) image(logo, lr, ImVec4(1, 1, 1, 0.9f));
-    else gtext(U * 0.09f, X(0.5f) - tw(U * 0.09f, "[PROTOTYPE]") / 2, lr.Min.y, CREAM, "[PROTOTYPE]", true);
+    logo(lr, 1.f);
     const Json &hs = LORE["hints"];
     if (hs.size()) {
         int i = (int)(g_time / 10.f) % (int)hs.size();
