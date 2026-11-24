@@ -714,4 +714,8 @@ float video_duration() { return 0; }
 bool video_paused() { return false; }
 void video_pause(bool) {}
 void video_seek(float) {}
+bool wall_film_open(const std::string &) { return false; }
+void wall_film_close() {}
+bool wall_film_tick() { return false; }
+SDL_Texture *wall_film_texture(int *w, int *h) { *w = *h = 0; return nullptr; }
 #endif

@@ -1088,30 +1088,63 @@ void enter(const std::string &screen) {
 
 // ---------------------------------------------------------------- the frame: glow, lines, rail
 void video(ImRect r, float strength) {
-    // The game's ambient film behind its menus, as near as the launcher gets: a picture in red under
-    // scan lines, slowly closer, another every 12 seconds.
+    // The game's ambient film behind its menus: the Web of Intrigue's own films (live wallpaper),
+    // red, soft, under scan lines, one after another; without them, pictures, slowly closer,
+    // another every 12 seconds.
     const Json &list = art_list();
     bool live = V("live_wallpaper").is_null() || V("live_wallpaper").truthy();
     static int idx = 0;
-    static float t0 = 0;
-    if (live && g_time - t0 > 12) { t0 = g_time; idx++; }
-    float fade = live ? ImClamp((g_time - t0) / 1.5f, 0.f, 1.f) * ImClamp((12 - (g_time - t0)) / 1.5f, 0.f, 1.f) : 1.f;
-    if (list.size()) {
-        Picture *p = picture(art_picture(ST["game"].str() == "p2" ? "p2" : "p1", list[(size_t)(idx % list.size())].str()));
-        if (p && p->gray) {
-            float A = r.GetWidth() / r.GetHeight(), a = (float)p->w / p->h, zoom = 1.08f + 0.04f * (live ? (g_time - t0) / 12 : 0);
-            float uw = (a > A ? A / a : 1) / zoom, uh = (a > A ? 1 : a / A) / zoom;
-            ImVec2 uv0(0.5f - uw / 2, 0.45f - uh / 2), uv1(0.5f + uw / 2, 0.45f + uh / 2);
-            // Soft, as the film behind the game's menus: the picture a few times, a little apart.
-            const float ox[] = {0, 1, -1, 0, 0, 0.7f, -0.7f}, oy[] = {0, 0, 0, 1, -1, 0.7f, -0.7f};
-            float d = r.GetWidth() * 0.006f;
-            DL->PushClipRect(r.Min, r.Max, true);
-            for (int i = 0; i < 7; ++i)
-                DL->AddImage((ImTextureID)(intptr_t)p->gray, ImVec2(r.Min.x + ox[i] * d, r.Min.y + oy[i] * d), ImVec2(r.Max.x + ox[i] * d, r.Max.y + oy[i] * d), uv0, uv1,
-                             col(rgba(255, 26, 22), 0.26f * strength * fade / (i ? 5.f : 2.5f)));
-            DL->PopClipRect();
-        }
+    static float t0 = 0, film_t0 = -10;
+    static bool film_on = false;
+    auto soft = [&](SDL_Texture *tex, float aspect, float a, float zoom) {
+        float A = r.GetWidth() / r.GetHeight();
+        float uw = (aspect > A ? A / aspect : 1) / zoom, uh = (aspect > A ? 1 : aspect / A) / zoom;
+        ImVec2 uv0(0.5f - uw / 2, 0.45f - uh / 2), uv1(0.5f + uw / 2, 0.45f + uh / 2);
+        // Soft, as the film behind the game's menus: the picture a few times, a little apart.
+        const float ox[] = {0, 1, -1, 0, 0, 0.7f, -0.7f}, oy[] = {0, 0, 0, 1, -1, 0.7f, -0.7f};
+        float d = r.GetWidth() * 0.006f;
+        DL->PushClipRect(r.Min, r.Max, true);
+        for (int i = 0; i < 7; ++i)
+            DL->AddImage((ImTextureID)(intptr_t)tex, ImVec2(r.Min.x + ox[i] * d, r.Min.y + oy[i] * d), ImVec2(r.Max.x + ox[i] * d, r.Max.y + oy[i] * d), uv0, uv1,
+                         col(rgba(255, 26, 22), a / (i ? 5.f : 2.5f)));
+        DL->PopClipRect();
+    };
+    // The films: the targets' memories and the chapters'.
+    static std::vector<std::string> films;
+    static size_t films_for = (size_t)-1;
+    if (films_for != LORE["woi"].size() + LORE["days"].size() * 1000) {
+        films_for = LORE["woi"].size() + LORE["days"].size() * 1000;
+        films.clear();
+        for (const char *k : {"woi", "days"})
+            for (size_t i = 0; i < LORE[k].size(); ++i)
+                if (!LORE[k][i]["video"].str().empty()) films.push_back(LORE[k][i]["video"].str());
     }
+    if (live && !films.empty() && !ST["launch"]["running"].truthy()) {
+        if (!film_on || !wall_film_tick()) {
+            film_on = false;
+            for (int tries = 0; tries < 3 && !film_on; ++tries) {
+                std::string path = film_path(films[(size_t)(rand() % films.size())]);
+                film_on = !path.empty() && wall_film_open(path);
+            }
+            film_t0 = g_time;
+        }
+        int fw, fh;
+        if (SDL_Texture *tex = film_on ? wall_film_texture(&fw, &fh) : nullptr) {
+            float fade = ImClamp((g_time - film_t0) / 1.5f, 0.f, 1.f);
+            soft(tex, fh > 0 ? (float)fw / fh : 2.22f, 0.36f * strength * fade, 1.0f);
+            goto edges;
+        }
+    } else if (film_on) {
+        wall_film_close();
+        film_on = false;
+    }
+    if (live && g_time - t0 > 12) { t0 = g_time; idx++; }
+    if (list.size()) {
+        float fade = live ? ImClamp((g_time - t0) / 1.5f, 0.f, 1.f) * ImClamp((12 - (g_time - t0)) / 1.5f, 0.f, 1.f) : 1.f;
+        Picture *p = picture(art_picture(ST["game"].str() == "p2" ? "p2" : "p1", list[(size_t)(idx % list.size())].str()));
+        if (p && p->gray) soft(p->gray, (float)p->w / p->h, 0.26f * strength * fade, 1.08f + 0.04f * (live ? (g_time - t0) / 12 : 0));
+    }
+edges:
     // The edges fading into black.
     float e = r.GetWidth() * 0.3f;
     ImU32 k = col(rgba(1, 0, 1)), z = col(rgba(1, 0, 1), 0);

@@ -33,14 +33,16 @@ struct Player {
     Uint64 start = 0, paused_at = 0;               // the clock (ns)
     double duration = 0, tb = 0, last_pts = 0;
     std::vector<float> mix;
-} P_;
+};
+Player P_, B_;  // the film watched; the wallpaper's
+void close_player(Player &P_);
 
-double now_s() {
-    Uint64 t = P_.paused ? P_.paused_at : SDL_GetTicksNS();
-    return (double)(t - P_.start) / 1e9;
+double now_s(Player &p) {
+    Uint64 t = p.paused ? p.paused_at : SDL_GetTicksNS();
+    return (double)(t - p.start) / 1e9;
 }
 
-void push_audio(Audio &a, AVFrame *f) {
+void push_audio(Player &P_, Audio &a, AVFrame *f) {
     if (!a.stream || f->nb_samples <= 0) return;
     int ch = f->ch_layout.nb_channels, n = f->nb_samples;
     P_.mix.resize((size_t)n * 2);
@@ -60,13 +62,13 @@ void push_audio(Audio &a, AVFrame *f) {
     SDL_PutAudioStreamData(a.stream, P_.mix.data(), n * 2 * (int)sizeof(float));
 }
 
-void decode_audio(Audio &a, AVPacket *pkt) {
+void decode_audio(Player &P_, Audio &a, AVPacket *pkt) {
     if (avcodec_send_packet(a.ctx, pkt) < 0) return;
-    while (avcodec_receive_frame(a.ctx, P_.frame) == 0) push_audio(a, P_.frame);
+    while (avcodec_receive_frame(a.ctx, P_.frame) == 0) push_audio(P_, a, P_.frame);
 }
 
 // The next video frame into P_.pending (reading on, the sound pushed as it comes). False at the end.
-bool next_frame() {
+bool next_frame(Player &P_) {
     AVPacket *pkt = av_packet_alloc();
     bool got = false;
     while (!got) {
@@ -78,30 +80,29 @@ bool next_frame() {
         if (pkt->stream_index == P_.vindex) avcodec_send_packet(P_.vctx, pkt);
         else
             for (auto &a : P_.audio)
-                if (a.index == pkt->stream_index) decode_audio(a, pkt);
+                if (a.index == pkt->stream_index) decode_audio(P_, a, pkt);
         av_packet_unref(pkt);
     }
     av_packet_free(&pkt);
     return got;
 }
 
-double frame_time(AVFrame *f) {
+double frame_time(Player &P_, AVFrame *f) {
     int64_t pts = f->best_effort_timestamp != AV_NOPTS_VALUE ? f->best_effort_timestamp : f->pts;
     return pts == AV_NOPTS_VALUE ? P_.last_pts + 1 / 30.0 : pts * P_.tb;
 }
 
-void show(AVFrame *f) {
+void show(Player &P_, AVFrame *f) {
     if (!P_.tex) return;
     if (f->format == AV_PIX_FMT_YUV420P)
         SDL_UpdateYUVTexture(P_.tex, nullptr, f->data[0], f->linesize[0], f->data[1], f->linesize[1], f->data[2], f->linesize[2]);
     P_.shown = true;
 }
-}  // namespace
 
-bool video_open(const std::string &path) {
-    video_close();
+bool open_player(Player &P_, const std::string &path, bool sound) {
+    close_player(P_);
     if (avformat_open_input(&P_.fmt, path.c_str(), nullptr, nullptr) < 0) return false;
-    if (avformat_find_stream_info(P_.fmt, nullptr) < 0) { video_close(); return false; }
+    if (avformat_find_stream_info(P_.fmt, nullptr) < 0) { close_player(P_); return false; }
     for (unsigned i = 0; i < P_.fmt->nb_streams; ++i) {
         AVStream *st = P_.fmt->streams[i];
         const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
@@ -111,17 +112,17 @@ bool video_open(const std::string &path) {
         if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && P_.vindex < 0) {
             P_.vindex = (int)i, P_.vctx = ctx, P_.tb = av_q2d(st->time_base);
             P_.w = ctx->width, P_.h = ctx->height;
-        } else if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+        } else if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && sound) {
             Audio a;
             a.index = (int)i, a.ctx = ctx;
             P_.audio.push_back(a);
         } else avcodec_free_context(&ctx);
     }
-    if (P_.vindex < 0) { video_close(); return false; }
+    if (P_.vindex < 0) { close_player(P_); return false; }
     P_.duration = P_.fmt->duration > 0 ? P_.fmt->duration / (double)AV_TIME_BASE : 0;
     P_.tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STREAMING, P_.w, P_.h);
     if (P_.tex) SDL_SetTextureScaleMode(P_.tex, SDL_SCALEMODE_LINEAR);
-    if ((SDL_WasInit(SDL_INIT_AUDIO) || SDL_InitSubSystem(SDL_INIT_AUDIO)) && (P_.dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr)))
+    if (sound && !P_.audio.empty() && (SDL_WasInit(SDL_INIT_AUDIO) || SDL_InitSubSystem(SDL_INIT_AUDIO)) && (P_.dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr)))
         for (auto &a : P_.audio) {
             SDL_AudioSpec spec{SDL_AUDIO_F32, 2, a.ctx->sample_rate > 0 ? a.ctx->sample_rate : 48000};
             a.stream = SDL_CreateAudioStream(&spec, nullptr);
@@ -129,12 +130,12 @@ bool video_open(const std::string &path) {
         }
     P_.frame = av_frame_alloc();
     P_.pending = av_frame_alloc();
-    P_.has_pending = next_frame();
+    P_.has_pending = next_frame(P_);
     P_.start = SDL_GetTicksNS();
     return true;
 }
 
-void video_close() {
+void close_player(Player &P_) {
     for (auto &a : P_.audio) {
         if (a.stream) SDL_DestroyAudioStream(a.stream);
         avcodec_free_context(&a.ctx);
@@ -148,18 +149,21 @@ void video_close() {
     P_ = Player();
 }
 
-bool video_active() { return P_.fmt != nullptr; }
-bool video_ended() { return P_.ended; }
-
 // Shows the frame whose time has come; false once the film is over.
-bool video_tick() {
+bool tick_player(Player &P_) {
     if (!P_.fmt) return false;
     if (P_.paused) return true;
-    double t = now_s();
-    while (P_.has_pending && frame_time(P_.pending) <= t) {
-        P_.last_pts = frame_time(P_.pending);
-        show(P_.pending);
-        P_.has_pending = next_frame();
+    double t = now_s(P_);
+    if (P_.has_pending && t - frame_time(P_, P_.pending) > 1.0) {  // not drawn for a while (another screen): go on from here
+        P_.start = SDL_GetTicksNS() - (Uint64)(frame_time(P_, P_.pending) * 1e9);
+        t = now_s(P_);
+    }
+    int shown = 0;
+    while (P_.has_pending && frame_time(P_, P_.pending) <= t && shown < 8) {
+        P_.last_pts = frame_time(P_, P_.pending);
+        show(P_, P_.pending);
+        P_.has_pending = next_frame(P_);
+        ++shown;
     }
     if (!P_.has_pending) {
         bool quiet = true;
@@ -168,12 +172,28 @@ bool video_tick() {
     }
     return !P_.ended;
 }
+}  // namespace
+
+bool video_open(const std::string &path) { return open_player(P_, path, true); }
+void video_close() { close_player(P_); }
+bool video_active() { return P_.fmt != nullptr; }
+bool video_ended() { return P_.ended; }
+bool video_tick() { return tick_player(P_); }
+
+// The wallpaper's film: silent, its own clock.
+bool wall_film_open(const std::string &path) { return open_player(B_, path, false); }
+void wall_film_close() { close_player(B_); }
+bool wall_film_tick() { return tick_player(B_); }
+SDL_Texture *wall_film_texture(int *w, int *h) {
+    *w = B_.w, *h = B_.h;
+    return B_.shown ? B_.tex : nullptr;
+}
 
 SDL_Texture *video_texture(int *w, int *h) {
     *w = P_.w, *h = P_.h;
     return P_.shown ? P_.tex : nullptr;
 }
-float video_position() { return P_.fmt ? (float)ImClamp(now_s(), 0.0, P_.duration > 0 ? P_.duration : 1e9) : 0; }
+float video_position() { return P_.fmt ? (float)ImClamp(now_s(P_), 0.0, P_.duration > 0 ? P_.duration : 1e9) : 0; }
 float video_duration() { return (float)P_.duration; }
 bool video_paused() { return P_.paused; }
 
@@ -200,10 +220,10 @@ void video_seek(float seconds) {
     }
     P_.eof = P_.ended = false;
     // Up to the target: frames decoded and dropped, their sound too.
-    P_.has_pending = next_frame();
-    while (P_.has_pending && frame_time(P_.pending) < target - 0.04) {
-        show(P_.pending);
-        P_.has_pending = next_frame();
+    P_.has_pending = next_frame(P_);
+    while (P_.has_pending && frame_time(P_, P_.pending) < target - 0.04) {
+        show(P_, P_.pending);
+        P_.has_pending = next_frame(P_);
     }
     for (auto &a : P_.audio)
         if (a.stream) SDL_ClearAudioStream(a.stream);

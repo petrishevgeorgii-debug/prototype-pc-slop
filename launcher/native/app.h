@@ -136,6 +136,10 @@ float video_duration();
 bool video_paused();
 void video_pause(bool on);
 void video_seek(float seconds);
+bool wall_film_open(const std::string &path);  // the live wallpaper's film (silent)
+void wall_film_close();
+bool wall_film_tick();
+SDL_Texture *wall_film_texture(int *w, int *h);
 
 // ---------------------------------------------------------------- the game's menus (proto.cpp)
 void proto_frame(float W, float H);
