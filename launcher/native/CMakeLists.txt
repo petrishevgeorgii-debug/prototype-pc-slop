@@ -24,4 +24,13 @@ add_executable(launcher-ui WIN32 ${SOURCES})
 target_compile_definitions(launcher-ui PRIVATE IMGUI_ENABLE_FREETYPE IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_include_directories(launcher-ui PRIVATE ${IMGUI} ${IMGUI}/backends)
 target_link_libraries(launcher-ui PRIVATE PkgConfig::SDL3 PkgConfig::FREETYPE)
+# The Web of Intrigue's films (video.cpp): FFmpeg, as theorder-probe uses it. Without it the
+# launcher builds all the same and shows the memories as text.
+pkg_check_modules(FFMPEG IMPORTED_TARGET libavformat libavcodec libavutil)
+if (FFMPEG_FOUND)
+    target_sources(launcher-ui PRIVATE video.cpp)
+    target_link_libraries(launcher-ui PRIVATE PkgConfig::FFMPEG)
+    target_compile_definitions(launcher-ui PRIVATE LAUNCHER_VIDEO)
+    set_source_files_properties(video.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+endif()
 set_source_files_properties(main.cpp core.cpp pages.cpp proto.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")

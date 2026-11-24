@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_prompts  # noqa: E402
 import proto_presence  # noqa: E402
 
-VERSION = 2
+VERSION = 3
 WOI = Path('p1') / 'movies' / 'woi'
 
 # The bestiary: (id, name, danger 1-5, where, notes), the port's own words in Russian and English.
@@ -105,13 +105,40 @@ def first_table(package):
     return {}
 
 
-def subtitles(path):
-    """A video's subtitles, line by line in their order (keys woiNNN_001, _002...)."""
+def timed_subtitles(path):
+    """A video's subtitles in their order (keys woiNNN_001, _002...): [(text, start, end)], the times
+    in seconds from the package's engine::FmvSubtitleManager block (its META list: each key with
+    two floats), None where it has none."""
     try:
-        table = first_table(Path(path).read_bytes())
+        data = Path(path).read_bytes()
     except OSError:
         return []
-    return [' '.join(table[k].split()) for k in sorted(table) if table[k].strip()]
+    table = first_table(data)
+    times = {}
+    at = data.find(b'META')
+    if at >= 0 and at + 8 <= len(data):
+        pos, count = at + 8, struct.unpack_from('<I', data, at + 4)[0]
+        for _ in range(min(count, 256)):
+            if pos + 4 > len(data):
+                break
+            n = struct.unpack_from('<I', data, pos)[0]
+            if n > 128 or pos + 4 + n + 8 > len(data):
+                break
+            key = data[pos + 4:pos + 4 + n].decode('latin-1')
+            t0, t1 = struct.unpack_from('<ff', data, pos + 4 + n)
+            times[key] = (round(t0, 2), round(t1, 2))
+            pos += 4 + n + 8
+    return [(' '.join(table[k].split()), *(times.get(k) or (None, None))) for k in sorted(table) if table[k].strip()]
+
+
+def subtitles(path):
+    """A video's subtitles, line by line in their order."""
+    return [text for text, _, _ in timed_subtitles(path)]
+
+
+def times(path):
+    """[[start, end]] of a video's subtitles, in subtitles()' order."""
+    return [[t0, t1] for _, t0, t1 in timed_subtitles(path)]
 
 
 def _key(game):
@@ -159,7 +186,8 @@ def generate(game, out, log=print):
     if first:
         d, _ = _day(first)
         days.append({'chapter': 0, 'day': d, 'title': ' '.join(first.split()), 'infected': None,
-                     'story': subtitles(woi / 'woi_ec1.p3d')})
+                     'story': subtitles(woi / 'woi_ec1.p3d'), 'storyTimes': times(woi / 'woi_ec1.p3d'),
+                     'video': 'woi_ec1' if (woi / 'woi_ec1.bik').is_file() else ''})
     for n in range(1, 20):
         text = table.get(f'WOI_EC_FINISHED_{n}')
         if not text:
@@ -168,7 +196,9 @@ def generate(game, out, log=print):
         d, pct = _day(text)
         days.append({'chapter': n, 'day': d, 'title': lines[0].rstrip(':') if lines else '',
                      'detail': ' '.join(lines[1:]), 'infected': pct,
-                     'story': subtitles(woi / f'woi_ec{n + 1}.p3d') if (woi / f'woi_ec{n + 1}.p3d').is_file() else []})
+                     'story': subtitles(woi / f'woi_ec{n + 1}.p3d') if (woi / f'woi_ec{n + 1}.p3d').is_file() else [],
+                     'storyTimes': times(woi / f'woi_ec{n + 1}.p3d'),
+                     'video': f'woi_ec{n + 1}' if (woi / f'woi_ec{n + 1}.bik').is_file() else ''})
     result['days'] = days
     # Episodes and their missions (the database's order).
     missions = proto_presence.names(table)
@@ -183,7 +213,9 @@ def generate(game, out, log=print):
         if m and table[k].strip():
             n = int(m.group(1))
             video = woi / f'woi_node_{n:03d}.p3d'
-            nodes.append({'id': n, 'name': ' '.join(table[k].split()), 'memory': subtitles(video) if video.is_file() else []})
+            nodes.append({'id': n, 'name': ' '.join(table[k].split()), 'memory': subtitles(video) if video.is_file() else [],
+                          'memoryTimes': times(video) if video.is_file() else [],
+                          'video': video.stem if video.with_suffix('.bik').is_file() else ''})
     result['woi'] = sorted(nodes, key=lambda x: x['id'])
     # The bestiary.
     for ident, name, danger, where, notes in BESTIARY:

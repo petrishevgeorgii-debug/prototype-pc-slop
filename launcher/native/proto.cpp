@@ -115,7 +115,7 @@ bool k_up() { return any({ImGuiKey_UpArrow, ImGuiKey_GamepadDpadUp, ImGuiKey_Gam
 bool k_down() { return any({ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown}); }
 bool k_left() { return any({ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft}); }
 bool k_right() { return any({ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight}); }
-bool k_ok() { return any({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown}, false); }
+bool k_ok() { return !ImGui::GetIO().KeyAlt && any({ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_GamepadFaceDown}, false); }
 bool k_back() {  // also the right mouse button and the mouse's back button
     if (any({ImGuiKey_Escape, ImGuiKey_GamepadFaceRight}, false)) return true;
     if (free_input() && (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsMouseClicked(3))) { g_kbd = true; return true; }
@@ -151,6 +151,12 @@ bool xbox_buttons() {
 void glyph(ImVec2 c, float r, int symbol, const ImVec4 &color) {
     ImU32 k = col(color);
     DL->AddCircle(c, r, k, 32, r * 0.14f);
+    if (symbol == 4) {  // the d-pad's left and right
+        float a = r * 0.42f;
+        DL->AddTriangleFilled(ImVec2(c.x - r * 0.62f, c.y), ImVec2(c.x - r * 0.12f, c.y - a), ImVec2(c.x - r * 0.12f, c.y + a), k);
+        DL->AddTriangleFilled(ImVec2(c.x + r * 0.62f, c.y), ImVec2(c.x + r * 0.12f, c.y - a), ImVec2(c.x + r * 0.12f, c.y + a), k);
+        return;
+    }
     if (xbox_buttons()) {
         const char *letter[] = {"A", "B", "Y", "X"};
         float h = r * 1.25f;
@@ -572,6 +578,7 @@ Content settings(const std::string &cat) {
     } else {  // launcher
         Json lang = V("ui_language").str().empty() ? Json("auto") : V("ui_language");
         c.items.push_back(choice("language", lang, {{Json("auto"), t("langAuto")}, {Json("en"), "English"}, {Json("ru"), "Русский"}}, sv("ui_language")));
+        c.items.push_back(toggle("fullscreen", V("launcher_fullscreen"), sv("launcher_fullscreen"), true));
         c.items.push_back(toggle("minimize", V("minimize_on_play"), sv("minimize_on_play"), true));
         c.items.push_back(toggle("liveWallpaper", V("live_wallpaper"), sv("live_wallpaper"), true));
         c.items.push_back(toggle("splash", V("splash"), sv("splash"), true));
@@ -689,6 +696,41 @@ Content trophies(const std::string &cat) {
     return c;
 }
 
+// ---------------------------------------------------------------- the game's films
+struct Film {
+    std::string title;
+    std::vector<std::string> lines;
+    std::vector<std::pair<float, float>> times;  // each line's start and end (s); -1 where unknown
+    bool subs = true;
+    float end_at = -1;
+} g_film;
+std::string film_path(const std::string &video) {
+    std::string dir = ST["gameDir"].str();
+    if (dir.empty() || video.empty()) return "";
+    std::string p = dir + sep() + "p1" + sep() + "movies" + sep() + "woi" + sep() + video + ".bik";
+    return SDL_GetPathInfo(p.c_str(), nullptr) ? p : "";
+}
+// An entry's film: Enter plays it (with its subtitles at their times).
+void with_film(Item &r, const std::string &video, const Json &lines, const Json &times, const std::string &title) {
+    std::string path = film_path(video);
+    if (path.empty()) return;
+    Film f;
+    f.title = title;
+    for (size_t k = 0; k < lines.size(); ++k) {
+        f.lines.push_back(lines[k].str());
+        const Json &tt = times[k];
+        f.times.push_back({tt.size() == 2 && !tt[0].is_null() ? (float)tt[0].num() : -1.f, tt.size() == 2 && !tt[1].is_null() ? (float)tt[1].num() : -1.f});
+    }
+    r.run = [path, f] {
+        bool subs = g_film.subs;
+        if (!video_open(path)) { toast(t("g.filmFailed"), "bad"); return; }
+        g_film = f;
+        g_film.subs = subs;
+    };
+    r.run_hint = t("g.watch");
+    r.value = "▶ " + r.value;
+}
+
 Content archive(const std::string &cat) {
     Content c;
     c.style = Content::DETAIL;
@@ -706,6 +748,7 @@ Content archive(const std::string &cat) {
             r.detail_title = upper(d["title"].str());
             if (!d["detail"].str().empty()) r.detail.push_back(d["detail"].str());
             for (size_t k = 0; k < d["story"].size(); ++k) r.detail.push_back(d["story"][k].str());
+            with_film(r, d["video"].str(), d["story"], d["storyTimes"], r.label + "  ·  " + r.detail_title);
             c.items.push_back(r);
         }
         const Json &eps = LORE["episodes"];
@@ -734,6 +777,7 @@ Content archive(const std::string &cat) {
             r.detail_title = std::string("#") + num + "  " + r.label;
             for (size_t k = 0; k < n["memory"].size(); ++k) r.detail.push_back(n["memory"][k].str());
             if (r.detail.empty()) r.detail.push_back(t("woiNoMemory"));
+            with_film(r, n["video"].str(), n["memory"], n["memoryTimes"], upper(t("g.c_woi")) + "  ·  " + r.detail_title);
             c.items.push_back(r);
         }
     } else if (cat == "powers") {
@@ -1961,6 +2005,73 @@ void splash() {
         if (k < ImGuiKey_MouseLeft && ImGui::IsKeyPressed((ImGuiKey)k, false)) go = true;
     if (go) { sfx("ui_fe_main_select"); enter("main"); }
 }
+std::vector<std::string> wrap(float h, const std::string &s, float width);
+void film_close() {
+    video_close();
+    g_film.end_at = -1;
+    s_back();
+}
+void film_frame() {
+    video_tick();
+    DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(rgba(0, 0, 0)));
+    int vw, vh;
+    SDL_Texture *tex = video_texture(&vw, &vh);
+    ImRect area(ImVec2(X(0.03f), Y(0.085f)), ImVec2(X(0.97f), Y(0.74f)));
+    float a = vw > 0 && vh > 0 ? (float)vw / vh : 2.22f, w = area.GetWidth(), h = w / a;
+    if (h > area.GetHeight()) h = area.GetHeight(), w = h * a;
+    ImVec2 c = area.GetCenter();
+    ImRect r(ImVec2(c.x - w / 2, c.y - h / 2), ImVec2(c.x + w / 2, c.y + h / 2));
+    if (tex) DL->AddImage((ImTextureID)(intptr_t)tex, r.Min, r.Max);
+    brackets(ImRect(ImVec2(r.Min.x - U * 0.01f, r.Min.y - U * 0.01f), ImVec2(r.Max.x + U * 0.01f, r.Max.y + U * 0.01f)), U * 0.03f, RED_LINE, 2);
+    float th = U * 0.024f;
+    gtext(th, r.Min.x, r.Min.y - U * 0.01f - th * 1.6f, RED, g_film.title, true, r.GetWidth());
+    float now = video_position(), d = video_duration();
+    // The subtitles at their times (spread over the film where the game gave none).
+    if (g_film.subs) {
+        std::string line;
+        for (size_t i = 0; i < g_film.lines.size(); ++i) {
+            float t0 = g_film.times[i].first, t1 = g_film.times[i].second;
+            if (t0 < 0 || t1 < 0) t0 = d * i / g_film.lines.size(), t1 = d * (i + 1) / g_film.lines.size();
+            if (now >= t0 && now <= t1) line = g_film.lines[i];
+        }
+        if (!line.empty()) {
+            float sh = U * 0.03f, y = r.Max.y + U * 0.025f;
+            for (auto &l : wrap(sh, line, X(0.8f))) {
+                gtext(sh, X(0.5f) - tw(sh, l) / 2, y, CREAM, l, true);
+                y += sh * 1.3f;
+            }
+        }
+    }
+    // The time line: a click there goes to that moment.
+    float by = Y(0.872f), x0 = X(0.1f), x1 = X(0.86f), bh = ImMax(2.f, U * 0.005f);
+    DL->AddRectFilled(ImVec2(x0, by - bh / 2), ImVec2(x1, by + bh / 2), col(CELL_OFF));
+    float f = d > 0 ? ImClamp(now / d, 0.f, 1.f) : 0;
+    DL->AddRectFilled(ImVec2(x0, by - bh / 2), ImVec2(x0 + (x1 - x0) * f, by + bh / 2), col(RED));
+    DL->AddCircleFilled(ImVec2(x0 + (x1 - x0) * f, by), bh * 1.6f, col(CREAM));
+    gtext(U * 0.02f, x1 + U * 0.015f, by - U * 0.013f, ORANGE, mmss(now) + " / " + mmss(d));
+    ImRect bar(ImVec2(x0, by - U * 0.015f), ImVec2(x1, by + U * 0.015f));
+    if (clicked(bar) && d > 0) video_seek((ImGui::GetIO().MousePos.x - x0) / (x1 - x0) * d);
+    if (video_paused()) {
+        float ph = U * 0.06f;
+        std::string p = upper(t("g.paused"));
+        DL->AddRectFilled(r.Min, r.Max, col(rgba(0, 0, 0), 0.45f));
+        gtext(ph, c.x - tw(ph, p) / 2, c.y - ph * 0.6f, CREAM, p, true);
+    }
+    if (k_back()) { film_close(); return; }
+    if (k_ok() || clicked(r)) { video_pause(!video_paused()); s_ok(); }
+    if (k_left()) { video_seek(now - 5); s_row(); }
+    if (k_right()) { video_seek(now + 5); s_row(); }
+    if (k_alt() || key(ImGuiKey_S, false)) { g_film.subs = !g_film.subs; s_value(); }
+    if (video_ended()) {
+        if (g_film.end_at < 0) g_film.end_at = g_time;
+        if (g_time - g_film.end_at > 0.8f) { film_close(); return; }
+    }
+    hints({{1, upper(t("g.back")), "ESC", [] { film_close(); }},
+           {0, upper(video_paused() ? t("g.resume") : t("g.pauseAct")), "ENTER", [] { video_pause(!video_paused()); }},
+           {4, upper(t("g.rewind")), "← →", nullptr},
+           {2, upper(g_film.subs ? t("g.subsOff") : t("g.subsOn")), "S", [] { g_film.subs = !g_film.subs; }}});
+}
+
 void proto_help() {
     ask(t("g.keysTitle"), t("g.keysText"), t("g.keysList"), t("g.gotIt"), nullptr);
 }
@@ -2021,6 +2132,10 @@ void hotkeys() {
     if (key(ImGuiKey_F5, false)) { g_glitch_t0 = g_time; play(); }
     if (key(ImGuiKey_F1, false)) { s_ok(); proto_help(); }
     if (key(ImGuiKey_F12, false)) g_shot_wanted = true;
+    if (key(ImGuiKey_F11, false) || (ImGui::GetIO().KeyAlt && key(ImGuiKey_Enter, false))) {  // full screen (borderless) or a window
+        bool fs = V("launcher_fullscreen").is_null() || V("launcher_fullscreen").truthy();
+        setV("launcher_fullscreen", Json(!fs));
+    }
     if (key(ImGuiKey_M, false)) {
         g_muted = !g_muted;
         toast(t(g_muted ? "g.muted" : "g.unmuted"));
@@ -2092,6 +2207,12 @@ void proto_frame(float W, float H) {
         }
         if (!file.empty()) act("avatar", obj({{"path", Json(file)}}), [](const Json &) { toast(t("g.avatarSet")); });
     }
+    if (video_active()) {  // a film: only it
+        g_attract = false;
+        g_idle_from = g_time;
+        film_frame();
+        return;
+    }
     g_attract = g_screen != "splash" && g_time - g_idle_from > 150 && !ST["launch"]["running"].truthy() && !g_block_input && !g_editing &&
                 !g_capture.on;
     hotkeys();
@@ -2119,8 +2240,9 @@ void proto_audio(bool minimised) {
     bool game = ST["launch"]["running"].truthy();
     bool menu_on = V("menu_music").is_null() || V("menu_music").truthy();
     std::string path = ST["music"].str();
-    bool player = g_player.s && !g_player.ended && !game && !minimised;
-    bool menu = menu_on && !path.empty() && !game && !minimised && !player;
+    bool film = video_active();
+    bool player = g_player.s && !g_player.ended && !game && !minimised && !film;
+    bool menu = menu_on && !path.empty() && !game && !minimised && !player && !film;
     if (menu && g_menu.path != path && !g_audio_failed) track_load(g_menu, path, true);
     float v = 0.62f * volume();
     track_pump(g_menu, menu ? v : 0.f, 0.8f);

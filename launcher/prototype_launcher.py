@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 4
+BETA = 5
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
@@ -141,7 +141,7 @@ DEFAULTS = {
     'vibration': 100, 'light_bar': True, 'menu_vibration': 1, 'extra_vibration': True,
     'haptics': True, 'haptics_sound': 2, 'discord': True, 'ui_language': 'auto', 'menu_mouse': True,
     'game': 'p1', 'minimize_on_play': True, 'live_wallpaper': True, 'menu_music': True, 'menu_track': 'front_end_surround',
-    'music_volume': 60, 'ui_sounds': True, 'player_name': '', 'splash': True, 'playlist': 'next', 'play_time': {},
+    'music_volume': 60, 'ui_sounds': True, 'player_name': '', 'splash': True, 'playlist': 'next', 'launcher_fullscreen': True, 'play_time': {},
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.

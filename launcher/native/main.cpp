@@ -341,7 +341,7 @@ std::string geometry_file() {
 void save_geometry() {
     if (g_offline || !g_win) return;
     bool max = SDL_GetWindowFlags(g_win) & SDL_WINDOW_MAXIMIZED;
-    if (SDL_GetWindowFlags(g_win) & SDL_WINDOW_MINIMIZED) return;
+    if (SDL_GetWindowFlags(g_win) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN)) return;  // the window's own place is kept
     if (max) SDL_RestoreWindow(g_win);  // the size it comes back to
     int x, y, w, h;
     SDL_GetWindowPosition(g_win, &x, &y);
@@ -639,6 +639,15 @@ int main(int argc, char **argv) {
             if (!Ipc::alive()) break;  // the launcher is gone
             poll();
         }
+        // Full screen without a frame (the default) or a window: Options › Launcher, F11, Alt+Enter.
+        {
+            static int applied = -1;
+            bool want = !g_offline && (V("launcher_fullscreen").is_null() || V("launcher_fullscreen").truthy());
+            if ((int)want != applied && !ST.is_null()) {
+                SDL_SetWindowFullscreen(g_win, want);
+                applied = want;
+            }
+        }
         // While the game runs the window steps aside (minimised), and comes back when it ends.
         const Json &l = ST["launch"];
         bool minimise = V("minimize_on_play").is_null() || V("minimize_on_play").truthy();
@@ -691,3 +700,18 @@ int main(int argc, char **argv) {
     SDL_Quit();
     return 0;
 }
+
+#ifndef LAUNCHER_VIDEO
+// Built without FFmpeg: no films (the memories stay text).
+bool video_open(const std::string &) { return false; }
+void video_close() {}
+bool video_active() { return false; }
+bool video_ended() { return true; }
+bool video_tick() { return false; }
+SDL_Texture *video_texture(int *w, int *h) { *w = *h = 0; return nullptr; }
+float video_position() { return 0; }
+float video_duration() { return 0; }
+bool video_paused() { return false; }
+void video_pause(bool) {}
+void video_seek(float) {}
+#endif

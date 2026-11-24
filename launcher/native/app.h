@@ -124,6 +124,19 @@ void hero_glitch();
 void dialogs_tick();             // the folder dialogs' answers
 void choose_folder(const char *action);  // set_folder or shadps4
 
+// ---------------------------------------------------------------- the game's films (video.cpp; LAUNCHER_VIDEO)
+bool video_open(const std::string &path);
+void video_close();
+bool video_active();
+bool video_ended();
+bool video_tick();                   // shows the frame whose time has come
+SDL_Texture *video_texture(int *w, int *h);
+float video_position();
+float video_duration();
+bool video_paused();
+void video_pause(bool on);
+void video_seek(float seconds);
+
 // ---------------------------------------------------------------- the game's menus (proto.cpp)
 void proto_frame(float W, float H);
 void proto_audio(bool minimised);  // the music and the menus' sounds

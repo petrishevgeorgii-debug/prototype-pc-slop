@@ -94,10 +94,12 @@ const TEXT = {
     exit42: 'Игра запросила файл, которого нет в папке игры',
     langAuto: 'Как в Windows',
     g: {
+      watch: 'Смотреть', filmFailed: 'Не удалось открыть ролик', paused: 'Пауза', resume: 'Продолжить', pauseAct: 'Пауза',
+      rewind: 'Перемотка', subsOn: 'Субтитры', subsOff: 'Без субтитров',
       h_continue: 'Последнее сохранение: {mission}, {when}.', goal: 'Цель на сегодня: «{name}» — {what}',
       keysHelp: 'Клавиши', keysTitle: 'Клавиши лаунчера', gotIt: 'Понятно',
       keysText: 'Всё делается и мышью: наведите и щёлкните, правая кнопка — назад, колесо листает списки и разделы.',
-      keysList: 'Стрелки — выбор, влево/вправо — значение\nEnter / Пробел — выбрать\nEsc / правая кнопка мыши — назад\nQ / E / Tab — раздел\nBackspace — второе действие (△)\nPage Up / Page Down — листать текст\nF5 — играть из любого меню\nF1 — эта подсказка\nF12 — снимок окна (Изображения\\PROTOTYPE)\nM — выключить / включить музыку\n- / = — громкость музыки',
+      keysList: 'Стрелки — выбор, влево/вправо — значение\nEnter / Пробел — выбрать\nEsc / правая кнопка мыши — назад\nQ / E / Tab — раздел\nBackspace — второе действие (△)\nPage Up / Page Down — листать текст\nF5 — играть из любого меню\nF1 — эта подсказка\nF11 / Alt+Enter — весь экран или окно\nF12 — снимок окна (Изображения\\PROTOTYPE)\nM — выключить / включить музыку\n- / = — громкость музыки',
       anyKey: 'Нажмите любую клавишу', muted: 'Музыка выключена (M)', unmuted: 'Музыка включена', volumeIs: 'Громкость музыки: {n}%',
       konami: 'Код принят. Добро пожаловать в Blacklight, Зевс.', randomEntry: 'Случайная запись',
       randomTrack: 'Случайный трек', randomTrackHelp: 'Любой трек из саундтрека игры.', tracks: 'Треки',
@@ -148,6 +150,7 @@ const TEXT = {
       agent: 'Агент Blacklight · досье открыто', looseShaders: 'Отдельные шейдеры'
     },
     rows: {
+      fullscreen: ['Во весь экран', 'Лаунчер открывается на весь экран без рамки. F11 или Alt+Enter переключают окно и весь экран.'],
       playlist: ['Воспроизведение', 'Что играет после трека в разделе «Музыка»: ничего, тот же трек, следующий в разделе или случайный.'],
       menuTrack: ['Музыка лаунчера', 'Какой трек игры играет в лаунчере. Слушать треки можно в разделе «Музыка» главного меню.'],
       volume: ['Громкость музыки', ''],
@@ -269,10 +272,12 @@ const TEXT = {
     exit42: 'The game asked for a file that is not in the game folder',
     langAuto: 'As Windows',
     g: {
+      watch: 'Watch', filmFailed: 'Could not open the film', paused: 'Paused', resume: 'Resume', pauseAct: 'Pause',
+      rewind: 'Rewind', subsOn: 'Subtitles', subsOff: 'No subtitles',
       h_continue: 'Last save: {mission}, {when}.', goal: 'Today\'s goal: “{name}” — {what}',
       keysHelp: 'Keys', keysTitle: 'The launcher\'s keys', gotIt: 'Got it',
       keysText: 'The mouse does everything too: point and click, the right button goes back, the wheel scrolls lists and sections.',
-      keysList: 'Arrows: select, left/right: change a value\nEnter / Space: choose\nEsc / right mouse button: back\nQ / E / Tab: section\nBackspace: the other action (Triangle)\nPage Up / Page Down: scroll a text\nF5: play from any menu\nF1: this help\nF12: a picture of the window (Pictures\\PROTOTYPE)\nM: music off / on\n- / =: music volume',
+      keysList: 'Arrows: select, left/right: change a value\nEnter / Space: choose\nEsc / right mouse button: back\nQ / E / Tab: section\nBackspace: the other action (Triangle)\nPage Up / Page Down: scroll a text\nF5: play from any menu\nF1: this help\nF11 / Alt+Enter: full screen or a window\nF12: a picture of the window (Pictures\\PROTOTYPE)\nM: music off / on\n- / =: music volume',
       anyKey: 'Press any key', muted: 'Music off (M)', unmuted: 'Music on', volumeIs: 'Music volume: {n}%',
       konami: 'Code accepted. Welcome to Blacklight, Zeus.', randomEntry: 'Random entry',
       randomTrack: 'Random track', randomTrackHelp: 'Any track of the game\'s soundtrack.', tracks: 'Tracks',
@@ -323,6 +328,7 @@ const TEXT = {
       agent: 'Blacklight operative · file open', looseShaders: 'Loose shaders'
     },
     rows: {
+      fullscreen: ['Full screen', 'The launcher opens full screen without a frame. F11 or Alt+Enter switch between a window and full screen.'],
       playlist: ['Playback', 'What plays after a track in Music: nothing, the same track, the next of its section or a random one.'],
       menuTrack: ['Launcher music', 'Which game track plays in the launcher. Listen to the tracks in the main menu\'s Music.'],
       volume: ['Music volume', ''],
