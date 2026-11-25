@@ -49,10 +49,25 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual((r, g, b), (r, r, r))
         self.assertEqual(a, 255)
 
+    def test_the_row_s_bar_lies_in_the_glow_s_reach(self):
+        bar = pb._row_bar((256, 32), (30, 0, 225, 32))
+        left, top, right, bottom = inked(bar)
+        self.assertGreaterEqual(left, 30)
+        self.assertLessEqual(right, 225)
+        r, g, b, a = bar.getpixel((128, 28))
+        self.assertEqual(r, b)                   # red drawn as the mark's magenta (or the wire's black)
+
+    def test_the_emblem_is_one_ink_with_its_ring_clear(self):
+        mark = pb._emblem_mark((256, 256), (0, 0, 256, 256))
+        self.assertEqual(mark.getpixel((128, 128)), (0, 0, 0, 255))      # the disc in the middle
+        self.assertEqual(mark.getpixel((128, 128 - 62))[3], 0)           # the ring around it
+        self.assertEqual(mark.getpixel((4, 4))[3], 0)
+
     def test_the_pause_pictures_without_the_front_end(self):
         pictures = pb.pause_pictures(None)
         self.assertIn(pb.PAUSE_BAR, pictures)
         self.assertIn(pb.PAUSE_TICKS, pictures)
+        self.assertIn(pb.PAUSE_ROW, pictures)
         self.assertNotIn(pb.PAUSE_PLATE, pictures)
 
 

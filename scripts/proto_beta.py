@@ -625,6 +625,7 @@ PAUSE_BAR = 'protoingamepause__I41.dds'
 PAUSE_PICTURES = {PAUSE_BAR: _menu_bar}
 PAUSE_PLATE = 'protoingamepause__I44.dds'   # over the pause list: the GENTEK plate
 PAUSE_TICKS = 'protoingamepause__I5D.dds'   # the marks down the screen's sides
+PAUSE_ROW = 'protosave__I1.dds'             # the glow under a chosen row or tab (shared by the pause screens)
 PAUSE_BACKS = ('protoingamepause__I47.dds', 'protoingamepause__I4A.dds')   # the boxes behind the list's buttons
 PAUSE_TEXT = {'unhighlight': 0xD2D2D2, 'disabled': 0x767676}   # the list's other buttons: readable, in white
 TITLE_WIDTH = 164    # the title over the pause list, in the picture's pixels (the list is 150 wide)
@@ -677,11 +678,50 @@ def _title(logo):
     return draw
 
 
+def _row_bar(size, box):
+    """The glow under a chosen row or tab of the pause screens as the bar bound in barbed wire
+    (the pause list's, _menu_bar): over the glow's own reach (`box`), its ends fading out."""
+    from PIL import Image, ImageChops, ImageDraw
+    left, top, right, bottom = box
+    w, h = max(8, right - left), max(8, bottom - top)
+    row, rows = ATLAS_FILL
+    band = _health_atlas((512, 256), None).crop((0, row, min(512, round(w * rows / h)), row + rows))
+    band = band.resize((w, h), Image.LANCZOS)
+    r, g, b, a = band.split()
+    fade = Image.new('L', (w, h), 255)
+    draw = ImageDraw.Draw(fade)
+    for x in range(min(10, w // 4)):
+        shade = 255 * (x + 1) // (min(10, w // 4) + 1)
+        draw.line([(x, 0), (x, h)], fill=shade)
+        draw.line([(w - 1 - x, 0), (w - 1 - x, h)], fill=shade)
+    band = Image.merge('RGBA', (r, g.point(lambda v: v // 3), r, ImageChops.multiply(a, fade)))
+    out = Image.new('RGBA', size, (0, 0, 0, 0))
+    out.paste(band, (left, top))
+    return out
+
+
+def _emblem_mark(size, box):
+    """The mark behind the pause screens (GENTEK's hexagons): the 2008 health bar's emblem as
+    one ink, its white ring left clear, so it reads as a target whatever tint a screen gives it."""
+    from PIL import Image
+    emblem = _bullseye(size, (0, 0) + tuple(size))
+    dark = emblem.convert('RGB').convert('L').point(lambda v: 255 if v < 110 else 0)
+    alpha = Image.composite(emblem.getchannel('A'), Image.new('L', emblem.size, 0), dark)
+    out = Image.new('RGBA', size, (0, 0, 0, 0))
+    out.putalpha(alpha)
+    return out
+
+
+PERMANENT_PACKAGE = 'fe_permanent.p3d.rz'
+PERMANENT_PICTURES = {'protoblackfade__I9.dds': _emblem_mark}
+
+
 def pause_pictures(front=None):
-    """The pause package's pictures: the bar, no marks down the sides and, with the front end's
-    package (`front`, its bytes), the title."""
+    """The pause package's pictures: the bar (the list's and the rows'), no marks down the sides
+    and, with the front end's package (`front`, its bytes), the title."""
     pictures = dict(PAUSE_PICTURES)
     pictures[PAUSE_TICKS] = _clear
+    pictures[PAUSE_ROW] = _row_bar
     logo = package_picture(front, FRONT_LOGO) if front else None
     if logo is not None:
         pictures[PAUSE_PLATE] = _title(logo)
@@ -741,10 +781,10 @@ def _wire_column(original):
     return draw
 
 
-FRONT_PICTURES = {'protomainmenu__I28.dds': _clear}
+# (the main menu shows a second, stretched copy of the column over the first: that one goes)
+FRONT_PICTURES = {'protomainmenu__I28.dds': _clear, 'protomainmenu__I2B.dds': _clear}
 FRONT_FILTERS = {'protoselectdifficulty__IF.dds': _wire_column,
-                 'protocontrolleroptiongamepad__I7.dds': _wire_column,
-                 'protomainmenu__I2B.dds': _wire_column}
+                 'protocontrolleroptiongamepad__I7.dds': _wire_column}
 
 
 def patch_pictures(data, pictures=None, filters=None):
@@ -1480,6 +1520,7 @@ def _edit_colour(d, body, end, rgb):
 
 
 WIRE_BAR = b'mcButtonGlow'   # the pause list's chosen button lies on the wire bar: its text stays white
+WIRE_ROW = {'highlight', 'onselect', 'unhighlight', 'empty'}   # ... as a pause screen's row or tab (PAUSE_ROW)
 
 
 def _mark_text_colour(d, body, end):
@@ -1503,11 +1544,12 @@ def patch_selection(data, keep=()):
     frames give a text (`textColor = ...`), the tints on a text's blurred copy and the red glows
     and shadows. The bar or haze under a chosen row keeps its colour (grey under the film); a
     red haze drawn over the text goes under it. A control without any text, on its own or in
-    the sprite that shows it (a node's ring), takes the mark on its flat red or white tint. The pause list's buttons, on
-    their wire bar (WIRE_BAR), and the sprites in `keep` keep their text. Unchanged when the
-    movie has no such control."""
+    the sprite that shows it (a node's ring), takes the mark on its flat red or white tint.
+    What lies on the wire bar keeps its white text: the pause list's buttons (WIRE_BAR), the
+    pause screens' rows and tabs (WIRE_ROW), and the sprites in `keep`. Unchanged when the movie
+    has no such control."""
     start = pm.movie_start(data)
-    kinds, sprites, edits, placed = {}, {}, {}, {}
+    kinds, sprites, edits, placed, wired = {}, {}, {}, {}, {}
     for code, head, body, end in pm.tags(data, start, len(data)):
         if code in (26, 70):
             f = _parse_place(data, body, code, end)
@@ -1543,6 +1585,7 @@ def patch_selection(data, keep=()):
                 elif c2 == 12:
                     rows.append((state, c2, h2, e2, {'depth': None, 'body': b2}))
             sprites[sid] = (head, body, end, control, rows)
+            wired[sid] = WIRE_ROW <= set(labels.values())
     if not any(s[3] for s in sprites.values()):
         return data
 
@@ -1580,7 +1623,7 @@ def patch_selection(data, keep=()):
         whole = sid in only
         if not control and not whole:
             continue
-        kept = sid in keep or any(f.get('name') == WIRE_BAR for f in places(sid))
+        kept = sid in keep or wired.get(sid) or any(f.get('name') == WIRE_BAR for f in places(sid))
         # ... with a text of its own, or part of a control that has one (a row's bar, its arrows)
         worded = any(texts(f['char']) for f in places(sid)) or any(
             parent and any(texts(f['char']) for f in places(parent)) for parent, _ in placed.get(sid, ()))

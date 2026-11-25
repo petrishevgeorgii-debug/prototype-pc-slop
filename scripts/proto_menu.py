@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 27        # of this script's output (part of the cache key)
+VERSION = 28        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -629,13 +629,13 @@ def patch_all(movies, label, trainer=None, beta_hud=False):
                     pass  # another build of the control: it stays as it is
     if LEGAL in movies:
         try:
-            out[LEGAL] = skip_bundle_menu(movies[LEGAL])
+            out[LEGAL] = skip_bundle_menu(out.get(LEGAL) or movies[LEGAL])
         except (ValueError, StopIteration, IndexError):
             pass  # another build of the screen: the bundle menu stays
     for name in QUIT_INPUTS:
         if name in movies:
             try:
-                out[name] = (main_menu_quit if name == 'protomainmenu.gfx' else pause_quit)(movies[name])
+                out[name] = (main_menu_quit if name == 'protomainmenu.gfx' else pause_quit)(out.get(name) or movies[name])
             except (ValueError, StopIteration, IndexError):
                 pass  # another build of the screen: it stays as it is
     return out
@@ -1199,7 +1199,8 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                       if (Path(r) / str(HUD).replace('\\', '/').lower() / name).is_file()), hud / name)
         return found if found.is_file() else None
     pause_package, front_package = package('fe_pause.p3d.rz'), package('fe_frontend.p3d.rz')
-    inputs.extend(p for p in (pause_package, front_package) if p)
+    permanent_package = package('fe_permanent.p3d.rz')
+    inputs.extend(p for p in (pause_package, front_package, permanent_package) if p)
     key = hashlib.sha256(json.dumps({
         'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
@@ -1214,7 +1215,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
         pass
     target = out / str(HUD).replace('\\', '/').lower()
     names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))),
-             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'protopausegame.gfx',
+             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     def clean():
@@ -1269,6 +1270,14 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_frontend.p3d.rz', package)
                     log('Beta 2008: barbed wire down the front end\'s menus')
+            if permanent_package:
+                import proto_beta
+                import proto_prompts
+                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(permanent_package),
+                                                              proto_beta.PERMANENT_PICTURES)
+                if pictures:
+                    proto_prompts.write_rz(target / 'fe_permanent.p3d.rz', package)
+                    log('Beta 2008: the 2008 emblem behind the pause screens')
         else:
             found = archive_movies(archives)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]

@@ -5,6 +5,14 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b35)
+- **The pause screens' rows and tabs on the wire bar (Интерфейс 2008)**: the glow under a chosen row or tab (one picture shared by the pause header, objectives, quit and the pause options, `protosave__I1` in fe_pause) is the bar bound in barbed wire, as under the pause list's button (`proto_beta._row_bar`); those rows and tabs keep their white text (`WIRE_ROW` in `patch_selection`).
+- **The 2008 emblem behind the pause screens**: GENTEK's hexagons there (`protoblackfade__I9`, fe_permanent, now written as an override too) are the health bar's target emblem in one ink (`_emblem_mark`).
+
+### Fixed (b35)
+- **Main menu**: it shows a second, stretched copy of the column picture over the first, so b33 and b34 drew two strands of wire on top of each other; the second picture is cleared.
+- The quit screen and the legal screen lost the mod's menu changes: their own patches (quit to the desktop, the bundle menu) were made from the game's movie, not from the one already changed. The quit screen's chosen row was never marked since b30.
+
 ### Changed (b34)
 - **The front end's barbed wire is drawn for the menus** (Интерфейс 2008): b33 scaled down the health bar's wire, whose barbs are blots of ink at that size (it read as a garland). `proto_beta._wire_strand` draws two thin twisted wires with a knot and four sharp points every so often, in grey.
 

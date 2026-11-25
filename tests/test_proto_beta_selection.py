@@ -152,6 +152,18 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(colour(out, 2), 0xffcc99)
         self.assertEqual(places(out, 4)[2]['rest'][2:5], b'\xb0\x00\xb0')
 
+    def test_a_row_on_the_wire_bar_keeps_its_text(self):
+        # a pause screen's row or tab: its glow is the wire bar's picture, its text stays white
+        data = movie(edit(1, 0x7d7748), edit(2, 0xffcc99), edit(3, 0x7d7748), shape(5),
+                     sprite(4, label('highlight'), place(1, 5), place(3, 2, filters=GLOW), SHOW, remove(3),
+                            label('onselect'), place(3, 3), SHOW, remove(3),
+                            label('unhighlight'), place(3, 1), SHOW, remove(3),
+                            label('empty'), SHOW),
+                     place(1, 4))
+        out = pb.patch_selection(data)
+        self.assertEqual((colour(out, 2), colour(out, 3)), (0xffcc99, 0x7d7748))
+        self.assertEqual(places(out, 4)[1]['rest'][2:5], b'\xb0\x00\xb0')
+
     def test_other_states_and_plain_sprites_stay(self):
         red = ((0, 0, 0, 256), (200, 0, 0, 0))
         data = movie(edit(1, 0xff0000), shape(5),
