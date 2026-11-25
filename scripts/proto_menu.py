@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 23        # of this script's output (part of the cache key)
+VERSION = 24        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -610,18 +610,23 @@ def patch_all(movies, label, trainer=None, beta_hud=False):
         try:
             import proto_beta
             out[BETA_PAUSE] = proto_beta.patch_pause(movies[BETA_PAUSE])
+            if out[BETA_PAUSE] != movies[BETA_PAUSE]:
+                out['.pause'] = b'1'
         except (ValueError, StopIteration, IndexError, struct.error):
             pass  # another build of the pause menu: it stays as it is
-    if beta_hud:  # every menu's chosen button in the mod's red (the standard control's glow)
+    if beta_hud:  # every menu's chosen control in the mod's red (the HUD is not a menu: no film there)
         import proto_beta
         for name, movie in movies.items():
-            try:
-                current = out.get(name) or movie
-                marked = proto_beta.patch_highlight(current)
-                if marked != current:
-                    out[name] = marked
-            except (ValueError, StopIteration, IndexError, struct.error):
-                pass  # another build of the control: it stays as it is
+            if name == BETA_HUD:
+                continue
+            for mark in (proto_beta.patch_highlight, proto_beta.patch_selection):
+                try:
+                    current = out.get(name) or movie
+                    marked = mark(current)
+                    if marked != current:
+                        out[name] = marked
+                except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+                    pass  # another build of the control: it stays as it is
     if LEGAL in movies:
         try:
             out[LEGAL] = skip_bundle_menu(movies[LEGAL])
@@ -1181,7 +1186,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             hud_package = None
         else:
             inputs.append(hud_package)
-    # ... and every other menu movie (those with the standard control get its chosen button's red).
+    # ... and every other menu movie (their chosen controls take the mod's red).
     menu_movies = sorted(f for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives'))) \
         if beta_hud and loose else []
     inputs.extend(menu_movies)
@@ -1224,12 +1229,12 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                         movie = loose_movie(extra)
                     except ValueError:
                         continue
-                    if b'SetHighlightColour' in movie:
-                        movies[extra.name] = movie
+                    movies[extra.name] = movie
             target.mkdir(parents=True, exist_ok=True)
             patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
+            pause_bar = patched.pop('.pause', None)
             for name, data in patched.items():
                 (target / name.lower()).write_bytes(data)
             if hud_package:
@@ -1239,7 +1244,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_ingame.p3d.rz', package)
                 log(f'Beta 2008: {pictures} HUD pictures in the 2008 style')
-            if pause_package and BETA_PAUSE in patched and patched[BETA_PAUSE] != movies.get(BETA_PAUSE):
+            if pause_package and pause_bar:
                 import proto_beta
                 import proto_prompts
                 package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(pause_package), proto_beta.PAUSE_PICTURES)
@@ -1260,6 +1265,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                                 trainer_label(language), beta_hud)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
+            pause_bar = patched.pop('.pause', None)
             per_archive = {}
             for name, data in patched.items():
                 for path, entry_at, _, packed in found[name]:

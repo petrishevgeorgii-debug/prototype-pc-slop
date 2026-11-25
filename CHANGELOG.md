@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b31)
+- **Every menu control's chosen state is red (Интерфейс 2008)**: b30 reached only the standard control; the main menu's buttons (`protoButton`, protocontrols.gfx) and the lists are other sprites, so the chosen item there stayed white. `proto_beta.patch_selection` works on any control, a sprite whose frames are labelled with a chosen state (Highlight beside UnHighlight, onselect, ...): in those frames, and in the characters only they show, the flat red tints (the bars and hazes of a chosen row), the red glows and shadows take the mark colour; a red haze drawn over the text moves under it, so the text stays white on the bar; where the chosen state shows only another text and no picture (the main menu, the standard buttons, the pause tabs), that text takes the mark. Applied to every menu movie of the HUD folder but the HUD itself (no film pass in play).
+
 ### Added (b30)
 - **The chosen button is red in every menu (Интерфейс 2008)**: the game's standard menu control (the `stdcontrol` class, compiled into each menu movie) shows the chosen button's text with a glow of its text colour, and only once a colour was set. `proto_beta.patch_highlight` makes that glow the mod's mark colour from the start, which the menus' film pass shows as red, in every movie that has the class (main menu, options, save and load, difficulty, quit, extras, credits, the pause screens...). All the HUD folder's menu movies are read for it; those with the class are written to the overrides.
 

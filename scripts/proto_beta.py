@@ -1239,6 +1239,226 @@ def patch_highlight(data):
     return pm.with_length(bytes(out)) if changed else data
 
 
+CHOSEN_LABELS = ('highlight', 'highlighted', 'onselect', 'selected')   # a control's chosen states
+
+
+def _is_red(r, g, b):
+    return r >= 100 and g == 0 and b == 0
+
+
+def _mark_filters(rest):
+    """A PlaceObject3's filters with the red glows and shadows in the mark's colour, or None."""
+    if not rest:
+        return None
+    out, p, changed = bytearray(rest), 1, False
+    sizes = {0: 23, 1: 9, 2: 15, 3: 27, 6: 80}
+    for _ in range(rest[0]):
+        if p >= len(rest) or rest[p] not in sizes:
+            break
+        kind = rest[p]
+        if kind in (0, 2) and _is_red(*rest[p + 1:p + 4]):
+            out[p + 3] = out[p + 1]
+            changed = True
+        p += 1 + sizes[kind]
+    return bytes(out) if changed else None
+
+
+def _colour_at(d, body):
+    """Where a DefineEditText's colour is, or None when it has none."""
+    p = _rect_end(d, body + 2)
+    flags, flags2 = d[p], d[p + 1]
+    p += 2
+    if flags & 0x01:
+        p += 2
+    if flags2 & 0x80:
+        p = d.index(b'\0', p) + 1
+    if flags & 0x01:
+        p += 2
+    return p if flags & 0x04 else None
+
+
+def _edit_colour(d, body, end, rgb):
+    """A DefineEditText's body with its text in one colour (the field's and its first text's)."""
+    p = _colour_at(d, body)
+    if p is None:
+        return None
+    out = bytearray(d[body:end])
+    out[p - body:p - body + 3] = rgb.to_bytes(3, 'big')
+    at = out.find(b'color="#', p - body)
+    if at >= 0:
+        out[at + 8:at + 14] = b'%06x' % rgb
+    return bytes(out)
+
+
+def patch_selection(data, keep=()):
+    """A menu movie with what shows a control as chosen in the mark's colour (MARK: the mod's
+    red once the menus' film pass has run; everything else there is black and white).
+
+    A control is a sprite whose frames carry labels, one of them a chosen state (CHOSEN_LABELS:
+    Highlight beside UnHighlight, ...). In those frames, and inside the characters only they
+    show: the flat red tints (the bars and hazes under a chosen row), the red glows and shadows
+    take the mark; a red haze drawn over the text goes under it, so the text stays white on the
+    bar; and where the chosen state shows no picture at all, only another text, that text takes
+    the mark. `keep`: sprites left as they are. Unchanged when the movie has no such control."""
+    start = pm.movie_start(data)
+    kinds, sprites, edits, placed = {}, {}, {}, {}
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code in (26, 70):
+            f = _parse_place(data, body, code, end)
+            if 'char' in f:
+                placed.setdefault(f['char'], []).append((0, False))
+        elif code == 37:
+            cid = struct.unpack_from('<H', data, body)[0]
+            kinds[cid], edits[cid] = 'edit', (head, body, end)
+        elif code == 39:
+            sid = struct.unpack_from('<H', data, body)[0]
+            kinds[sid] = 'sprite'
+            inner = pm.tags(data, body + 4, end)
+            labels, frame = {}, 0
+            for c2, h2, b2, e2 in inner:
+                if c2 == 43:
+                    labels[frame] = data[b2:data.index(b'\0', b2)].decode('latin-1').lower()
+                elif c2 == 1:
+                    frame += 1
+            control = len(labels) > 1 and any(l in CHOSEN_LABELS for l in labels.values()) \
+                and sid not in keep
+            rows, frame, state = [], 0, False
+            for c2, h2, b2, e2 in inner:
+                if frame in labels:
+                    state = control and labels[frame] in CHOSEN_LABELS
+                if c2 == 1:
+                    frame += 1
+                elif c2 in (26, 70):
+                    f = _parse_place(data, b2, c2, e2)
+                    rows.append((state, c2, h2, e2, f))
+                    if 'char' in f:
+                        placed.setdefault(f['char'], []).append((sid, state))
+                elif c2 == 28:
+                    rows.append((state, c2, h2, e2, {'depth': struct.unpack_from('<H', data, b2)[0]}))
+            sprites[sid] = (head, body, end, control, rows)
+    if not any(s[3] for s in sprites.values()):
+        return data
+
+    only = set()        # the characters only a chosen state shows
+    while True:
+        more = {c for c, where in placed.items() if c not in only
+                and all(chosen or parent in only for parent, chosen in where)}
+        if not more:
+            break
+        only |= more
+
+    def text_only(char, seen=()):
+        if kinds.get(char) == 'edit':
+            return True
+        if kinds.get(char) != 'sprite' or char in seen:
+            return False
+        chars = [f['char'] for _, c, _, _, f in sprites[char][4] if c != 28 and 'char' in f]
+        return bool(chars) and all(text_only(c, seen + (char,)) for c in chars)
+
+    def texts(char, seen=()):
+        if kinds.get(char) == 'edit':
+            return {char}
+        out = set()
+        if kinds.get(char) == 'sprite' and char not in seen:
+            for _, c, _, _, f in sprites[char][4]:
+                if c != 28 and 'char' in f:
+                    out |= texts(f['char'], seen + (char,))
+        return out
+
+    new_tags = {}       # a tag's start: its new bytes
+    marked, blocked, groups = set(), set(), []
+    for sid, (head, body, end, control, rows) in sprites.items():
+        whole = sid in only
+        if not control and not whole:
+            continue
+        at, text_depths, pictures, mine = {}, set(), False, set()
+        over = {}       # a red haze's depth: its character (None: more than one there)
+        for state, code, h, e, f in rows:
+            if code == 28:
+                continue
+            depth = f['depth']
+            if 'char' in f:
+                at[depth] = f['char']
+            char = at.get(depth)
+            if not (state or whole):
+                continue
+            is_text = text_only(char) if char is not None else False
+            changed = False
+            if 'char' in f:
+                if is_text:
+                    text_depths.add(depth)
+                    mine |= texts(char)
+                else:
+                    pictures = True
+            mul, add = f.get('cx', (None, None))
+            if add is not None and _is_red(*add[:3]):
+                flat = mul is None or tuple(mul[:3]) in ((0, 0, 0), (256, 256, 256))
+                if mul is not None and flat:
+                    mul = (0, 0, 0, mul[3])
+                f['cx'] = (mul, (add[0], 0, add[0], add[3]))
+                changed = True
+                if not is_text:
+                    pictures = True
+                    if 'char' in f:
+                        over[depth] = char if over.get(depth, char) == char else None
+            if code == 70 and f.get('flags3', 0) & 1:
+                rest = _mark_filters(f['rest'])
+                if rest is not None:
+                    f['rest'], changed = rest, True
+            if changed:
+                new_tags[h] = pm.tag(code, _build_place(f))
+        if control:
+            (blocked if pictures else marked).update(mine)
+            groups.append(mine)
+            # A red haze over the text: under it (one free depth below the lowest text).
+            used = {f['depth'] for _, _, _, _, f in rows}
+            for depth, char in over.items():
+                if char is None or not text_depths or depth < min(text_depths):
+                    continue
+                target = min(text_depths) - 1
+                if target < 1 or target in used:
+                    continue
+                if any(c != 28 and f['depth'] == depth and f.get('char', char) != char
+                       for _, c, _, _, f in rows):
+                    continue
+                used.add(target)
+                for state, code, h, e, f in rows:
+                    if f['depth'] != depth:
+                        continue
+                    if code == 28:
+                        new_tags[h] = pm.tag(28, struct.pack('<H', target))
+                    else:
+                        f['depth'] = target
+                        new_tags[h] = pm.tag(code, _build_place(f))
+    marked = (marked - blocked) & only
+
+    def black(char):
+        p = _colour_at(data, edits[char][1])
+        return p is not None and data[p:p + 3] == b'\0\0\0'
+    for group in groups:    # a black copy under a coloured text is its shadow: it stays black
+        mine = group & marked
+        if any(black(c) for c in mine) and not all(black(c) for c in mine):
+            marked -= {c for c in mine if black(c)}
+    for char in sorted(marked):
+        head, body, end = edits[char]
+        new = _edit_colour(data, body, end, MARK)
+        if new is not None:
+            new_tags[head] = pm.tag(37, new)
+    if not new_tags:
+        return data
+
+    out = bytearray(data[:start])
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code == 39:
+            inner = bytearray()
+            for c2, h2, b2, e2 in pm.tags(data, body + 4, end):
+                inner += new_tags.get(h2, data[h2:e2])
+            out += pm.tag(39, data[body:body + 4] + bytes(inner))
+        else:
+            out += new_tags.get(head, data[head:end])
+    return pm.with_length(bytes(out))
+
+
 WHEEL_RING_DEPTH = 2   # in powerring, under its wedges and nodes (1 is the counter ring)
 
 
