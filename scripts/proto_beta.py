@@ -603,12 +603,52 @@ BETA_PICTURES['protohud__I59.dds'] = _clear        # the wheel's side arcs (none
 BETA_PICTURES['protohud__I10B.dds'] = _clear       # the bracket by the health bar
 
 
-def patch_pictures(data):
-    """fe_ingame (bytes) with the 2008 HUD's pictures; returns (data, replaced)."""
+def _ink_menu(keep_red):
+    """A filter for the pause menus' art (fe_pause, the game's red computer terminal): the 2008
+    HUD's ink instead, white and grey on black with a little grain; keep_red leaves what is
+    strongly red as it is (the map's red icons)."""
+    def make(original):
+        def f(image):
+            from PIL import Image, ImageChops
+            r, g, b, a = image.split()
+            value = ImageChops.lighter(r, ImageChops.lighter(g, b))
+            if min(image.size) >= 128:  # grain, as paper
+                grain = _noise(image.size, 41, 0.8).point(lambda v: 205 + v * 50 // 255)
+                value = ImageChops.multiply(value, grain)
+            mono = Image.merge('RGBA', (value.point(lambda v: v * 240 // 255), value.point(lambda v: v * 240 // 255),
+                                        value.point(lambda v: v * 232 // 255), a))
+            if keep_red:
+                red = ImageChops.subtract(r, ImageChops.lighter(g, b)).point(lambda v: 255 if v > 90 else 0)
+                mono.paste(image, (0, 0), red)
+            return mono
+        return f
+    return make
+
+
+# The pause menus' pictures by the movie they belong to (the name before "__"): the terminal's
+# screens all in ink; the map's icons keep their red.
+MENU_MOVIES = {'protoingamepause': False, 'protoquit': False, 'protosave': False, 'protostatistics': False,
+               'protopowerpurchase': False, 'protopausevideo': False, 'protopauseaudio': False, 'protoevents': False,
+               'objectives': False, 'protomap': True}
+
+
+def menu_rule(name):
+    """The filter of one of fe_pause's pictures, or None."""
+    movie = name.split('__')[0]
+    return _ink_menu(MENU_MOVIES[movie]) if movie in MENU_MOVIES else None
+
+
+def patch_pictures(data, rule=None):
+    """fe_ingame (bytes) with the 2008 HUD's pictures, or, with a rule (name -> a filter or None),
+    another package with its pictures filtered; returns (data, replaced)."""
     import launcher_art
     import proto_prompts
     from PIL import Image
+    filters = BETA_FILTERS
     wanted = set(BETA_PICTURES) | set(BETA_FILTERS)
+    if rule is not None:
+        filters = _Rule(rule)
+        wanted = filters
     found = []
 
     def walk(start, end, name):
@@ -633,9 +673,14 @@ def patch_pictures(data):
         # A picture under 32 pixels tall is stored in whole 32 x 32 tiles: drawn into the first
         # rows of the stored (upside down) picture, the rest left clear.
         padded = (height + 31) // 32 * 32
-        if name in BETA_FILTERS:
-            original = launcher_art.decode(gnf, alpha=True)  # upright
-            image = BETA_FILTERS[name](original)(original.copy())
+        if name in filters:
+            if height != padded:
+                continue
+            try:
+                original = launcher_art.decode(gnf, alpha=True).convert('RGBA')  # upright
+            except Exception:  # a layout the decoder does not know: the picture stays
+                continue
+            image = filters[name](original)(original.copy())
         else:
             box = (0, 0, width, height)
             if height == padded:
@@ -651,6 +696,19 @@ def patch_pictures(data):
         out[at:at + len(blocks)] = blocks
         replaced += 1
     return bytes(out), replaced
+
+
+class _Rule:
+    """A rule (name -> a filter or None) as the table of filters patch_pictures reads."""
+
+    def __init__(self, rule):
+        self.rule = rule
+
+    def __contains__(self, name):
+        return name is not None and self.rule(name) is not None
+
+    def __getitem__(self, name):
+        return self.rule(name)
 
 
 # ---- the 2008 health bar: a red bar wound with black barbed wire
@@ -1012,6 +1070,8 @@ NORM_Y = 34        # normHealth's place in healthHUD (its y)
 BAR_Y = 46         # ... now: the bar's middle (-5) at the emblem's (33)
 BAR_SHIFT = -3     # ... and its x: the bar starts at the emblem's edge
 WIRE_TALL = 1.5    # the wire over the empty bar: this much of the bar's height
+FLAT_LAYERS = (22, 28, 30, 46)   # normHealth's depths of the flat colour layers over the bar
+BODY = 0.70        # the drawn fill's body: this much of the band's height
 
 
 def patch_health(data):
@@ -1075,6 +1135,16 @@ def patch_health(data):
         if (f['depth'] == 12 and f.get('char') == bracket) or f.get('name') == b'critMassIndicator':
             f['cx'] = ((256, 256, 256, 0), None)  # the bracket and the critical mass strip: hidden
             return True
+        if f['depth'] in FLAT_LAYERS and 'matrix' in f:
+            # The flat layers over the bar (damage, critical mass, its flash, the gain) keep to
+            # the drawn fill's body, not the whole band (they showed as cream lines along it).
+            sx, sy, r0, r1, tx, ty = f['matrix']
+            if abs(sy - 65536) < 16:
+                middle = ty / 20 + (0 if f['depth'] == 46 else 5)
+                f['matrix'] = (sx, int(round(BODY * 65536)), r0, r1, tx,
+                               int(round((middle - (0 if f['depth'] == 46 else 5 * BODY)) * 20)))
+                return True
+            return False
         if f['depth'] == 6 and f.get('cx') and f['cx'][1] and f['cx'][1][:3] == (255, 234, 207):
             f['cx'] = ((0, 0, 0, 0), f['cx'][1])  # the empty bar's cream: gone (the wire band has its grey)
             return True

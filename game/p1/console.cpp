@@ -186,30 +186,7 @@ __port_beta = function(flags)
     local ok, v = pcall(time_GetElapsedRealTime)
     if ok and type(v) == 'number' then t = v end
   elseif os and os.clock then t = os.clock() end
-  local wide = string.find(flags, 'c', 1, true) ~= nil   -- the 2008 chase camera
-  local cine = string.find(flags, 'k', 1, true) ~= nil   -- the close shot on consumes
-  -- The consume shot (as at 2:01 in the 2008 demo): when Alex starts to consume someone, the
-  -- game's own dramatic camera plays one of its close shots around him (the native side adds
-  -- the cameras, __port_beta_shot starts it). If it does not start, the chase camera moves in.
-  local consuming = false
-  if cine and go_IsPlayerConsuming then
-    local ok, v = pcall(go_IsPlayerConsuming)
-    consuming = ok and v and true or false
-    if consuming and not B.consuming then
-      -- The shot is started from one of the game's own timers, where its scripts run: starting
-      -- a camera from here (the interface's thread of the frame) crashed the animation jobs (b26).
-      if string.find(flags, 'd', 1, true) and sm_StartTimer then
-        local ok2 = pcall(sm_StartTimer, 0.01, '__port_beta_shot()')
-        if not ok2 then B.fallback = true; B.hold = t + 2.6 end
-      else
-        B.fallback = true
-        B.hold = t + 2.6
-      end
-    end
-    B.consuming = consuming
-  end
-  B.now = t
-  if (wide or cine) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
+  if string.find(flags, 'c', 1, true) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
     try(function()
       local now = cm_GetCameraBaseDist(0)
       if not B.base then B.base = now end
@@ -228,28 +205,18 @@ __port_beta = function(flags)
       end
       local target = math.min(speed / 30, 1)
       B.k = (B.k or 0) + (target - (B.k or 0)) * 0.04
-      -- Without the dramatic camera: the chase camera close and low beside Alex for the consume.
-      local on = cine and B.fallback and (consuming or (B.hold and t < B.hold))
-      B.m = (B.m or 0) + ((on and 1 or 0) - (B.m or 0)) * (on and 0.12 or 0.05)
-      local m = B.m
-      local far = wide and (1.18 + 0.22 * B.k) or 1
-      local d = B.base * (far * (1 - m) + 0.42 * m)
+      local d = B.base * (1.18 + 0.22 * B.k)
       cm_SetCameraBaseDist(0, d)
       B.set = d
-      -- On foot, as in the 2008 demo: a little to the side (over the right shoulder) and from
-      -- above; in the consume shot further to the side and down at the chest.
+      -- As in the 2008 demo: a little to the side (over the right shoulder) and from above.
       if cm_GetCameraAvatarOffset and cm_SetCameraAvatarOffset and Vector then
         if not B.offset then
           local o = cm_GetCameraAvatarOffset(0)
           B.offset = { x = o.x, y = o.y, z = o.z }
         end
-        local sx, sy = wide and 0.65 or 0, wide and 0.45 or 0
-        cm_SetCameraAvatarOffset(0, Vector(B.offset.x + sx * (1 - m) + 0.95 * m,
-                                           B.offset.y + sy * (1 - m) - 0.35 * m, B.offset.z))
+        cm_SetCameraAvatarOffset(0, Vector(B.offset.x + 0.65, B.offset.y + 0.45, B.offset.z))
       end
-      if cm_SetCameraMinHeight then
-        cm_SetCameraMinHeight((wide and 4.3 or 3.4) * (1 - m) + 1.6 * m)  -- the game's own is 3.4
-      end
+      if cm_SetCameraMinHeight then cm_SetCameraMinHeight(4.3) end  -- the game's own is 3.4
     end)
   elseif B.base and B.set and cm_SetCameraBaseDist then
     try(function()  -- switched off: the game's camera again
@@ -262,76 +229,9 @@ __port_beta = function(flags)
     B.set = nil
   end
   if #errors > 0 then return table.concat(errors, '; ') end
-  if B.shot then
-    local said = B.shot
-    B.shot = nil
-    return 'the consume shot: ' .. said
-  end
   return nil
 end
-
--- The consume shot, run by a timer of the game's script manager: the game's own camera animations
--- about a character (art/alex/alex.p3d, loaded with Alex; its fight trees play them on the stealth
--- consumes): close, low, moving around him, as the consume cameras of the 2008 build. The dramatic
--- camera picks one it can see Alex from, follows him, blends in over a quarter of a second, and is
--- ended after three seconds, a consume's length.
-__port_beta_shot = function()
-  local B = __port_beta_state
-  if not B then return end
-  local ok, err = pcall(function()
-    local started = false
-    if cm_AddDramaticCamera and cm_StartDramaticCamera and Vector and PLAYER_1 and
-        not (cm_IsDramaticCameraActive and cm_IsDramaticCameraActive()) then
-      if cm_EnableDramaticCamera and not B.dramatic then cm_EnableDramaticCamera(true); B.dramatic = true end
-      local shots = {
-        'alex_stealth_consumes_bearhug_002_gv_cam1',      -- low, around him from behind to the front
-        'alex_stealth_consumes_full_nelson_002_gv_cam1',  -- from above in front, down behind him
-        'alex_stealth_consumes_break_neck_gv_cam1',       -- over the shoulder
-        'alex_stealth_consumes_rip_jugular_002_gv_cam1',  -- close at the head
-      }
-      local added = 0
-      for i = 1, #shots do
-        if cm_AddDramaticCamera(shots[i], true, false, 1) then added = added + 1 end
-      end
-      started = cm_StartDramaticCamera(PLAYER_1, Vector(0, 0, 0), true, 0, 0.25, 0.5) and true or false
-      B.shot = started and 'the dramatic camera' or ('the chase camera (the dramatic camera did not start, ' .. added .. ' added)')
-    else
-      B.shot = 'the chase camera'
-    end
-    B.fallback = not started
-    if started then
-      if sm_StartTimer then sm_StartTimer(3.0, '__port_beta_shot_end()') end
-    else
-      B.hold = (B.now or 0) + 2.6
-    end
-  end)
-  if not ok then
-    B.fallback = true
-    B.shot = tostring(err)
-  end
-end
-
-__port_beta_shot_end = function()
-  pcall(function()
-    if cm_EndDramaticCamera and cm_IsDramaticCameraActive and cm_IsDramaticCameraActive() then cm_EndDramaticCamera(0.5) end
-  end)
-end
 )LUA";
-
-// cm_AddDramaticCamera (0x70d190) gives its camera an end frame of 0, a shot of no length; the
-// patch "Beta 2008 - Dramatic Camera Length" (patches/Prototype-Orbis.xml, on with the consume
-// shot) makes it the whole animation. Only then does the script use the dramatic camera.
-bool ShotPatched() {
-    static const int patched = [] {
-        const bool ok = Matches(0x70d213, {0xc5, 0xf1, 0x76, 0xc9});
-        if (!ok) {
-            std::printf("Beta 2008: the consume shot uses the chase camera (the dramatic camera's patch is not applied)\n");
-            std::fflush(stdout);
-        }
-        return ok ? 1 : 0;
-    }();
-    return patched != 0;
-}
 
 void BetaRun(const char* flags) {
     void* manager = Guest::Call<void*>(kScriptManager);
@@ -382,9 +282,7 @@ void BetaFrame(const char* screen) {
         return std::string(v ? v : "");
     }();
     if (flags.empty() || !screen || std::strcmp(screen, "IGHUD") != 0 || !Ready()) return;  // in play only
-    // 'd': the dramatic camera can be used for the consume shot.
-    static const std::string with_shot = flags + (flags.find('k') != std::string::npos && ShotPatched() ? "d" : "");
-    BetaRun(with_shot.c_str());
+    BetaRun(flags.c_str());
 }
 
 void ConsoleFrame() {

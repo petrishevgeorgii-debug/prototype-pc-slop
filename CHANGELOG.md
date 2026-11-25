@@ -5,6 +5,11 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b28)
+- **The consume shot is gone** (Бета 2008 › Кинокамера при поглощении): the game's stealth-consume cameras did not fit an ordinary consume (with the claws the camera went up and away), so the option, its script, and the patch of `cm_AddDramaticCamera` are removed. The 2008 chase camera stays.
+- **The health bar in critical mass**: the flat colour layers over the bar (damage, critical mass and its flash, the gain) keep to the drawn fill's body; they showed as cream lines along its edges.
+- `proto_beta.patch_pictures` takes a rule for another package's pictures, and `menu_rule` turns the pause menus' art (fe_pause) to ink; not used by a build yet (the pause menus' look is being chosen).
+
 ### Fixed (b27)
 - **The crash on a consume with the consume shot on (b26)**: the dramatic camera was started from the interface's part of the frame, with cameras added by the port's native code, and one of the game's animation jobs then read a broken pointer (`last_run.log`: read fault at 0x263470 in a core::AsyncTask). The shot is now started the way a script of the game would: from a timer of its script manager (`sm_StartTimer`), with the game's own `cm_AddDramaticCamera` and `cm_StartDramaticCamera`, cameras plain (not mirrored) at their own speed, ended after three seconds. One instruction of `cm_AddDramaticCamera` is patched so a camera gets its whole animation instead of an end frame of 0 (patch "Beta 2008 - Dramatic Camera Length", on with the consume shot; without it the chase camera moves in instead). The native camera code is gone.
 - **A see-through red band with wire over the disguise icons (b26)**: the scan lines behind the minimap still showed their picture, now the health bar's, through a second set of fill styles in their shape; the scan lines are hidden outright.
