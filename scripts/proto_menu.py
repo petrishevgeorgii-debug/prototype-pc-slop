@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 28        # of this script's output (part of the cache key)
+VERSION = 29        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1265,8 +1265,9 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             if front_package:
                 import proto_beta
                 import proto_prompts
-                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(front_package),
-                                                              proto_beta.FRONT_PICTURES, proto_beta.FRONT_FILTERS)
+                front = proto_prompts.read_rz(front_package)
+                package, pictures = proto_beta.patch_pictures(front, proto_beta.FRONT_PICTURES,
+                                                              proto_beta.front_filters(front))
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_frontend.p3d.rz', package)
                     log('Beta 2008: barbed wire down the front end\'s menus')

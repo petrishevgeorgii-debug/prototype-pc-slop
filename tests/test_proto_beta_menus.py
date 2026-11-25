@@ -37,6 +37,20 @@ class MenuPictureTests(unittest.TestCase):
         self.assertGreater(bottom, 470)          # down the whole picture
         self.assertEqual(wire.getpixel((200, 256))[3], 0)
 
+    def test_the_column_carries_the_logo_right_of_the_wire(self):
+        art = Image.new('RGBA', (256, 512), (0, 0, 0, 0))
+        art.paste((200, 0, 0, 255), (72, 0, 75, 512))
+        logo = Image.new('RGBA', (512, 128), (0, 0, 0, 0))
+        logo.paste((230, 120, 90, 255), (8, 20, 500, 110))
+        plain = pb._wire_column(art)(art.copy())
+        titled = pb._wire_column(art, logo)(art.copy())
+        wire_right = inked(plain)[2]
+        self.assertEqual(titled.crop((0, 0, wire_right, 512)).tobytes(), plain.crop((0, 0, wire_right, 512)).tobytes())
+        left, top, right, bottom = inked(titled.crop((wire_right, 0, 256, 512)))
+        self.assertGreaterEqual(left, 4)                 # clear of the wire
+        self.assertAlmostEqual(right - left, pb.LOGO_WIDTH, delta=3)   # its edges are soft
+        self.assertLess(bottom, 70)                      # at the top: over the screen's title
+
     def test_the_title_is_the_logo_in_white_where_the_plate_was(self):
         logo = Image.new('RGBA', (512, 128), (0, 0, 0, 0))
         logo.paste((230, 120, 90, 255), (8, 20, 500, 110))

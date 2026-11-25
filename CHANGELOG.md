@@ -5,6 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b36)
+- **[PROTOTYPE] over the front end's screens (Интерфейс 2008)**: the column picture beside the main menu, the options, load, extras and credits carries the game's own logo in white at its top, right of the wire and over the screen's title, as the pause list does (`proto_beta.front_filters`, `_wire_column(original, logo)`).
+- The pause list's title is a little narrower (152): its closing bracket sat on the frame's line.
+
 ### Added (b35)
 - **The pause screens' rows and tabs on the wire bar (Интерфейс 2008)**: the glow under a chosen row or tab (one picture shared by the pause header, objectives, quit and the pause options, `protosave__I1` in fe_pause) is the bar bound in barbed wire, as under the pause list's button (`proto_beta._row_bar`); those rows and tabs keep their white text (`WIRE_ROW` in `patch_selection`).
 - **The 2008 emblem behind the pause screens**: GENTEK's hexagons there (`protoblackfade__I9`, fe_permanent, now written as an override too) are the health bar's target emblem in one ink (`_emblem_mark`).

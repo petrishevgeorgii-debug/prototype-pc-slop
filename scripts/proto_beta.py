@@ -628,7 +628,7 @@ PAUSE_TICKS = 'protoingamepause__I5D.dds'   # the marks down the screen's sides
 PAUSE_ROW = 'protosave__I1.dds'             # the glow under a chosen row or tab (shared by the pause screens)
 PAUSE_BACKS = ('protoingamepause__I47.dds', 'protoingamepause__I4A.dds')   # the boxes behind the list's buttons
 PAUSE_TEXT = {'unhighlight': 0xD2D2D2, 'disabled': 0x767676}   # the list's other buttons: readable, in white
-TITLE_WIDTH = 164    # the title over the pause list, in the picture's pixels (the list is 150 wide)
+TITLE_WIDTH = 152    # the title over the pause list, in the picture's pixels (the list is as wide)
 
 # The front end's pictures (fe_frontend): the columns of terminal art beside the menus (a kinked
 # line, numbers, blocks) become a strand of barbed wire (_wire_strand).
@@ -662,20 +662,25 @@ def _title(logo):
     """The pause list's head: the player's own [PROTOTYPE] (the main menu's picture), in white,
     where the GENTEK plate was."""
     def draw(size, box):
-        from PIL import Image, ImageOps
+        from PIL import Image
         out = Image.new('RGBA', size, (0, 0, 0, 0))
-        art = logo.crop(logo.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox() or (0, 0) + logo.size)
-        w = min(TITLE_WIDTH, size[0] - 8)
-        h = max(1, round(art.height * w / art.width))
-        if h > size[1] - 4:
-            h = size[1] - 4
-            w = max(1, round(art.width * h / art.height))
-        art = art.resize((w, h), Image.LANCZOS)
-        grey = ImageOps.grayscale(art.convert('RGB')).point(lambda v: min(255, int(v * 1.15)))
-        art = Image.merge('RGBA', (grey, grey, grey, art.getchannel('A')))
-        out.paste(art, ((box[0] + box[2] - w) // 2, (box[1] + box[3] - h) // 2))
+        art = _white_logo(logo, min(TITLE_WIDTH, size[0] - 8), size[1] - 4)
+        out.paste(art, ((box[0] + box[2] - art.width) // 2, (box[1] + box[3] - art.height) // 2))
         return out
     return draw
+
+
+def _white_logo(logo, width, height=None):
+    """The game's logo cut to its ink, in white, `width` across (less when it would be taller
+    than `height`)."""
+    from PIL import Image, ImageOps
+    art = logo.crop(logo.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox() or (0, 0) + logo.size)
+    w, h = width, max(1, round(art.height * width / art.width))
+    if height is not None and h > height:
+        w, h = max(1, round(art.width * height / art.height)), height
+    art = art.resize((w, h), Image.LANCZOS)
+    grey = ImageOps.grayscale(art.convert('RGB')).point(lambda v: min(255, int(v * 1.15)))
+    return Image.merge('RGBA', (grey, grey, grey, art.getchannel('A')))
 
 
 def _row_bar(size, box):
@@ -761,9 +766,11 @@ def _wire_strand(thick, length, seed=2008):
     return big.resize((thick, length), Image.LANCZOS)
 
 
-def _wire_column(original):
+def _wire_column(original, logo=None):
     """A front-end column of terminal art as a strand of barbed wire beside its line (the
-    leftmost column inked for a quarter of the picture's height), the rest clear."""
+    leftmost column inked for a quarter of the picture's height), the rest clear; with the game's
+    `logo`, that in white at the top, right of the wire: over the screen's title, which starts
+    where the line ran."""
     def draw(image):
         from PIL import Image
         w, h = image.size
@@ -776,15 +783,28 @@ def _wire_column(original):
         wire = Image.new('RGBA', (thick, h), WIRE_INK + (255,))
         wire.putalpha(strand)
         out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-        out.paste(wire, (min(max(line - thick // 2, 0), w - thick), 0))
+        at = min(max(line - thick // 2, 0), w - thick)
+        out.paste(wire, (at, 0))
+        if logo is not None and w - (at + thick + 6) - 6 >= 96:
+            title = _white_logo(logo, min(LOGO_WIDTH * w // 256, w - (at + thick + 6) - 6))
+            out.paste(title, (at + thick + 6, h * 3 // 100))
         return out
     return draw
 
 
 # (the main menu shows a second, stretched copy of the column over the first: that one goes)
 FRONT_PICTURES = {'protomainmenu__I28.dds': _clear, 'protomainmenu__I2B.dds': _clear}
-FRONT_FILTERS = {'protoselectdifficulty__IF.dds': _wire_column,
-                 'protocontrolleroptiongamepad__I7.dds': _wire_column}
+FRONT_COLUMNS = ('protoselectdifficulty__IF.dds', 'protocontrolleroptiongamepad__I7.dds')
+FRONT_FILTERS = {name: _wire_column for name in FRONT_COLUMNS}
+LOGO_WIDTH = 176     # the logo over a front-end screen's title, in a 256-wide column's pixels
+
+
+def front_filters(front):
+    """The front end's filters with its own logo (`front`: the package's bytes) on the columns."""
+    logo = package_picture(front, FRONT_LOGO)
+    if logo is None:
+        return FRONT_FILTERS
+    return {name: (lambda original, logo=logo: _wire_column(original, logo)) for name in FRONT_COLUMNS}
 
 
 def patch_pictures(data, pictures=None, filters=None):
