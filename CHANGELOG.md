@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Removed (b49)
+- **Blood on the screen after a consume**: b47's splash is gone entirely: the pass's `blood` and `blood_seed`, gpu/shim/port_beta.cpp, the menu bridge's `beta_blood`, the Lua flag `b` and the launcher's flag. The picture and the game side are as in b46.
+
 ### Changed (b48)
 - **Alex's print without the dagger**: b47's grey dagger down the middle of the print is gone; the rest of b47's print stays.
 

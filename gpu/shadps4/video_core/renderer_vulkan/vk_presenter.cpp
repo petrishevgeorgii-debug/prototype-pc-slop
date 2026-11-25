@@ -16,7 +16,6 @@
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "port_overlay.h"
 #include "port_pointer.h"
-#include "port_beta.h"
 #include "port_settings.h"
 #include "port_graphics.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
@@ -584,8 +583,6 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.menu = menu;
             pp_settings.seed = seed;
         }
-        // port: the 2008 beta mod's blood on the screen after a consume (port_beta.cpp).
-        pp_settings.blood = PortBeta::BloodNow(&pp_settings.blood_seed);
         pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
     }
     if (frame_dump) {

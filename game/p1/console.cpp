@@ -166,10 +166,10 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 
 // ---------------------------------------------------------------- the 2008 beta mod
 // THEORDER_BETA (run.py, from the launcher's Extras > Mods): 'c' the camera a little farther from
-// Alex and farther still at speed, as in the April 2008 build (the game's own camera calls, cm_*);
-// 'b' blood on the screen when he starts to consume someone (go_IsPlayerConsuming; the picture is
-// gpu/shim/port_beta.cpp's). Run from Lua every frame of the HUD screen; each part guarded, so a
-// build without one of the calls just goes without.
+// Alex and farther still at speed, as in the April 2008 build; 'k' a cinematic camera when Alex
+// consumes anyone (the final game keeps those for Web of Intrigue targets). Both are the game's
+// own camera calls (cm_*), made from Lua every frame of the HUD screen; each guarded, so a
+// build without one of them just goes without.
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -228,16 +228,6 @@ __port_beta = function(flags)
     end)
     B.set = nil
   end
-  -- Blood on the screen as Alex starts to consume someone ('b', as at 1:19 of the 2008 demo): the
-  -- native side is told by the return value.
-  local blood = false
-  if string.find(flags, 'b', 1, true) and go_IsPlayerConsuming then
-    local ok, v = pcall(go_IsPlayerConsuming)
-    local now = ok and v and true or false
-    blood = now and not B.consuming
-    B.consuming = now
-  end
-  if blood then return '!blood' end
   if #errors > 0 then return table.concat(errors, '; ') end
   return nil
 end
@@ -277,15 +267,8 @@ void BetaRun(const char* flags) {
         }
     };
     Guest::Call<void>(kPushString, manager, flags);
-    if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
-        const char* said = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
-        if (said && std::strcmp(said, "!blood") == 0) {
-            const TheOrderGameMenu* menu = Native::Menu();
-            if (menu && menu->beta_blood) menu->beta_blood();
-        } else {
-            note(said);
-        }
-    }
+    if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString)
+        note(Guest::Call<const char*>(kToLString, lua, -1, nullptr));
     Guest::Call<void>(kSetTop, manager, top);
 }
 

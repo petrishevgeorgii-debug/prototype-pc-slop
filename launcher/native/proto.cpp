@@ -1030,8 +1030,8 @@ Content extras(const std::string &cat) {
             c.items.push_back(r);
         };
         beta("beta_hud", "Интерфейс 2008", "2008 HUD",
-             "Интерфейс и Алекс из демо 2008 года: колючее кольцо мини-карты цвета тревоги, мини-карта крупнее и левее с одним диском маскировки, карта и значки как в 2008, чернильная мишень и красная полоса здоровья в колючей проволоке, колесо сил в дымном кольце с золотыми значками, брызги крови на экране при поглощении, принт 2008 года на куртке Алекса. Все меню игры — чёрно-белая плёнка с зерном и красным выбором.",
-             "The HUD and Alex of the 2008 demo: a thorny minimap ring in the alert's colour, the minimap bigger and further left with one disguise disc, the map and its icons as in 2008, an ink target and a red health bar bound in barbed wire, the power wheel a ring of smoke with gold icons, blood on the screen on consumes, the 2008 print on Alex's jacket. All the game's menus are black and white film with grain and a red choice.");
+             "Интерфейс и Алекс из демо 2008 года: колючее кольцо мини-карты цвета тревоги, мини-карта крупнее и левее с одним диском маскировки, карта и значки как в 2008, чернильная мишень и красная полоса здоровья в колючей проволоке, колесо сил в дымном кольце с золотыми значками, принт 2008 года на куртке Алекса. Все меню игры — чёрно-белая плёнка с зерном и красным выбором.",
+             "The HUD and Alex of the 2008 demo: a thorny minimap ring in the alert's colour, the minimap bigger and further left with one disguise disc, the map and its icons as in 2008, an ink target and a red health bar bound in barbed wire, the power wheel a ring of smoke with gold icons, the 2008 print on Alex's jacket. All the game's menus are black and white film with grain and a red choice.");
         beta("beta_camera", "Камера 2008", "2008 camera",
              "Камера как в демо 2008 года: чуть сбоку из-за правого плеча, выше и дальше, а на бегу и в полёте отъезжает ещё.",
              "The camera as in the 2008 demo: a little to the side over the right shoulder, higher and farther, and farther still at speed.");
