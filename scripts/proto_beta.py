@@ -117,7 +117,8 @@ def patch_hud(data):
         state = next(iter(params.values()), Reg(2))
         return at, at, ring_colour(state)
     data = edit_deep(data, locate, 'SetAwarenessWatched')
-    return patch_health(data)
+    data = patch_health(data)
+    return patch_powers(data)
 
 
 # ---- the 2008 HUD's pictures (p1/art/hud/fe_ingame.p3d.rz)
@@ -205,16 +206,68 @@ def _alert(size, box):
 
 
 def _bullseye(size, box):
-    """The health bar's emblem: the 2008 build's black and white target."""
-    from PIL import Image, ImageDraw
-    im = Image.new('RGBA', size, (0, 0, 0, 0))
+    """The health bar's emblem as in the 2008 build: a black disc with a thin light ring and a big
+    black middle, small notches on its rim."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import math
+    k = 4
+    w, h = size
+    im = Image.new('RGBA', (w * k, h * k), (0, 0, 0, 0))
     dr = ImageDraw.Draw(im)
-    s = min(box[2] - box[0], box[3] - box[1])
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    for r, c in ((0.5, (10, 10, 10, 255)), (0.42, (240, 240, 240, 255)), (0.33, (10, 10, 10, 255)), (0.17, (240, 240, 240, 255)),
-                 (0.11, (10, 10, 10, 255))):
-        dr.ellipse((cx - s * r, cy - s * r, cx + s * r, cy + s * r), fill=c)
-    return im
+    s_ = min(box[2] - box[0], box[3] - box[1]) * k
+    cx, cy = (box[0] + box[2]) / 2 * k, (box[1] + box[3]) / 2 * k
+    black, light = (8, 8, 8, 255), (225, 225, 222, 255)
+    r = s_ * 0.44
+    dr.ellipse((cx - r, cy - r, cx + r, cy + r), fill=black)
+    for a in range(0, 360, 45):  # notches on the rim
+        t = math.radians(a + 22.5)
+        x, y = cx + r * math.cos(t), cy + r * math.sin(t)
+        q = s_ * 0.035
+        dr.rectangle((x - q, y - q, x + q, y + q), fill=black)
+    for rr, c in ((0.36, light), (0.31, (150, 150, 148, 255)), (0.29, black), (0.265, (90, 90, 88, 255)), (0.25, black)):
+        dr.ellipse((cx - s_ * rr, cy - s_ * rr, cx + s_ * rr, cy + s_ * rr), fill=c)
+    return im.filter(ImageFilter.SMOOTH).resize(size, Image.LANCZOS)
+
+
+def _braid(size, box):
+    """The health bar's fill (32 x 128, along the bar from top to bottom, see patch_health): red
+    flesh wound tight with dark wire in a rough diamond lattice, bulging between the wraps, as the
+    2008 bar."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import math
+    import random
+    w, h = size            # w across the bar, h along it
+    k = 4
+    L, A = h * k, w * k    # drawn along x, then turned
+    im = Image.new('RGBA', (L, A), (120, 4, 8, 255))
+    dr = ImageDraw.Draw(im)
+    rnd = random.Random(2008)
+    period = L / 2   # two diamonds a picture (so the picture repeats)
+    # The bulges: a bright red blob in each diamond, and half ones at the edges.
+    for j in range(0, 3):
+        for cx, cy in ((j * period, A * 0.5), (j * period - period / 2, 0), (j * period - period / 2, A)):
+            rx, ry = period * 0.42, A * 0.46
+            for t, c in ((1.0, (175, 10, 14)), (0.75, (225, 28, 30)), (0.45, (255, 70, 62))):
+                dr.ellipse((cx - rx * t, cy - ry * t, cx + rx * t, cy + ry * t), fill=c + (255,))
+    im = im.filter(ImageFilter.GaussianBlur(A * 0.06))
+    dr = ImageDraw.Draw(im)
+    dark = (24, 0, 2, 255)
+
+    def strand(x0, y0, x1, y1, width):
+        pts = []
+        for i in range(17):
+            t = i / 16
+            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            pts.append((x + A * 0.04 * math.sin(t * 7 + x0), y))
+        for i in range(len(pts) - 1):
+            wd = width * (0.7 + 0.5 * math.sin(math.pi * i / 16))
+            dr.line((pts[i], pts[i + 1]), fill=dark, width=max(1, int(wd)))
+    for j in range(-1, 4):
+        x0 = j * period - period / 2
+        strand(x0, -A * 0.05, x0 + period, A * 1.05, A * 0.16)
+        strand(x0 + period, -A * 0.05, x0, A * 1.05, A * 0.12)
+    im = im.filter(ImageFilter.SMOOTH).resize((h, w), Image.LANCZOS)
+    return im.transpose(Image.TRANSPOSE)   # along the bar is the picture's height
 
 
 def _grey_map(original):
@@ -278,12 +331,97 @@ def _disguise_disc(size, box):
     return im.filter(ImageFilter.SMOOTH).resize(size, Image.LANCZOS)
 
 
+def _gold_icon(original):
+    """A power's icon on the power wheel in the 2008 style: the black figure gold, its pale outline
+    a faint dark brown."""
+    def f(image):
+        px = image.load()
+        w, h = image.size
+        for y in range(h):
+            for x in range(w):
+                r, g, b, a = px[x, y]
+                if not a:
+                    continue
+                light = (r + g + b) / (3 * 255)
+                if light < 0.5:
+                    t = light * 2
+                    px[x, y] = (int(232 - 60 * t), int(172 - 50 * t), int(48 - 20 * t), a)
+                else:
+                    px[x, y] = (70, 40, 6, int(a * 0.55))
+        return image
+    return f
+
+
+def _orange_icon(original):
+    """The chosen power's icon (an outline, animated in): orange, as in the 2008 wheel."""
+    def f(image):
+        px = image.load()
+        w, h = image.size
+        for y in range(h):
+            for x in range(w):
+                r, g, b, a = px[x, y]
+                if a:
+                    light = (r + g + b) / (3 * 255)
+                    px[x, y] = (255, int(90 + 80 * light), int(20 + 40 * light), a)
+        return image
+    return f
+
+
+def _smoke(size, box, ring=None, seed=2008):
+    """A soft cloud of smoke (white, its colour set by the movie), or a ring of it (ring: the
+    ring's radius and width as parts of the half size)."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import math
+    import random
+    w, h = size
+    rnd = random.Random(seed)
+    im = Image.new('L', size, 0)
+    dr = ImageDraw.Draw(im)
+    cx, cy = w / 2, h / 2
+    half = min(w, h) / 2
+    for _ in range(140 if ring else 40):
+        if ring:
+            a = rnd.uniform(0, 2 * math.pi)
+            r = half * (ring[0] + rnd.uniform(-ring[1], ring[1]) * 0.6)
+            x, y = cx + r * math.cos(a), cy + r * math.sin(a)
+            rr = half * ring[1] * rnd.uniform(0.4, 0.9)
+        else:
+            a = rnd.uniform(0, 2 * math.pi)
+            r = half * rnd.uniform(0, 0.35)
+            x, y = cx + r * math.cos(a), cy + r * math.sin(a)
+            rr = half * rnd.uniform(0.2, 0.45)
+        dr.ellipse((x - rr, y - rr, x + rr, y + rr), fill=rnd.randint(40, 90))
+    im = im.filter(ImageFilter.GaussianBlur(half * 0.08))
+    # keep it inside the picture
+    mask = Image.new('L', size, 0)
+    ImageDraw.Draw(mask).ellipse((2, 2, w - 3, h - 3), fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(half * 0.06))
+    from PIL import ImageChops
+    alpha = ImageChops.multiply(im.point(lambda v: min(255, int(v * (3.2 if ring else 2)))), mask)
+    out = Image.new('RGBA', size, (255, 255, 255, 0))
+    out.putalpha(alpha)
+    return out
+
+
+def _smoke_blob(size, box):
+    return _smoke(size, box)
+
+
+def _smoke_ring(size, box):
+    """The power wheel's ring of dark smoke (black, through the nodes), see patch_powers."""
+    im = _smoke(size, box, ring=(0.78, 0.2), seed=7)
+    from PIL import Image
+    black = Image.new('RGBA', size, (14, 12, 12, 0))
+    black.putalpha(im.getchannel('A'))
+    return black
+
+
 # name: (how it is drawn, from the size and the original's picture box), or a filter of the original
 BETA_PICTURES = {
     'protohud__I1D0.dds': _ring,       # the minimap's ring
     'protohud__I1C3.dds': _clear,      # the scan lines behind the map
     'protohud__I1D3.dds': _north,      # the N
-    'protohud__I1D7.dds': _clear,      # the awareness meter's arc (none in 2008)
+    'protohud__I1D7.dds': _braid,      # the awareness meter's arc (none in 2008): the health's braid
     'protohud__I1DC.dds': _clear,
     'protohud__I1E3.dds': _clear,
     'protohud__I1E6.dds': _alert,      # the awareness lens: the 2008 alert icon
@@ -294,12 +432,21 @@ BETA_FILTERS = {'protohud__I1C7.dds': _grey_map,
                 'protohud__I204.dds': _red_icon, 'protohud__I206.dds': _red_icon,
                 'protohud__I20A.dds': _red_icon, 'protohud__I20C.dds': _red_icon}
 BETA_PICTURES['protohud__I200.dds'] = _disguise_disc
+# The power wheel (see patch_powers)
+for _n in ('I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21'):
+    BETA_FILTERS['protohud__%s.dds' % _n] = _gold_icon
+for _n in ('I34', 'I36', 'I38', 'I3A', 'I3C', 'I3E', 'I40', 'I42', 'I44', 'I46', 'I48', 'I4A'):
+    BETA_FILTERS['protohud__%s.dds' % _n] = _orange_icon
+BETA_PICTURES['protohud__I31.dds'] = _smoke_blob   # the chosen power's wedge: red smoke
+BETA_PICTURES['protohud__I50.dds'] = _smoke_blob   # under the chosen power: red smoke
+BETA_PICTURES['protohud__I54.dds'] = _smoke_ring   # the chosen power's ring: the wheel's smoke
+BETA_PICTURES['protohud__I59.dds'] = _clear        # the wheel's side arcs (none in 2008)
 
 
 def _barbs(size, box):
-    """The health bar's wire (see patch_health): black barbed wire on clear, a strand along the
-    bar knotted into rough Xs, four to the picture (repeated along the bar; the picture's height
-    is the wire's), each a little different, as in the 2008 bar."""
+    """The wire over the bar's empty part (see patch_health): a thin black strand with chunky
+    barbs, as the 2008 bar, four to the picture (repeated along the bar; the picture's height is
+    the wire's), each a little different."""
     from PIL import Image, ImageDraw
     import math
     import random
@@ -308,27 +455,24 @@ def _barbs(size, box):
     W, H = w * k, h * k
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     dr = ImageDraw.Draw(im)
-    ink = (8, 3, 3, 255)
+    ink = (6, 4, 4, 255)
     rnd = random.Random(2008)
-    # The strand: a wave that meets the picture's edges at the middle, so the repeats join.
-    pts = [(x, H * (0.5 + 0.10 * math.sin(4 * 2 * math.pi * x / W))) for x in range(0, W + 1, 2)]
-    dr.line(pts, fill=ink, width=int(W / 44))
+    # The strand: thin, a slow wave meeting the picture's edges at the middle.
+    def y_at(x):
+        return H * (0.55 + 0.06 * math.sin(4 * 2 * math.pi * x / W))
+    dr.line([(x, y_at(x)) for x in range(0, W + 1, 2)], fill=(20, 16, 16, 200), width=max(1, int(W / 110)))
     knots = 4
     for i in range(knots):
-        cx = W * (i + 0.5 + rnd.uniform(-0.12, 0.12)) / knots
-        u = W / knots  # one knot's width
-        a = rnd.uniform(0.16, 0.24)
-        b = rnd.uniform(0.14, 0.22)
-        dr.line((cx - u * a, H * rnd.uniform(0.04, 0.14), cx + u * b, H * rnd.uniform(0.86, 0.96)),
-                fill=ink, width=int(W / rnd.uniform(36, 48)))
-        dr.line((cx + u * b, H * rnd.uniform(0.06, 0.16), cx - u * a, H * rnd.uniform(0.84, 0.94)),
-                fill=ink, width=int(W / rnd.uniform(50, 64)))
-        # barbs: short spikes off the strand
-        for _ in range(2):
-            x = cx + u * rnd.uniform(-0.45, 0.45)
-            y = H * (0.5 + 0.10 * math.sin(4 * 2 * math.pi * x / W))
-            dx, dy = u * rnd.uniform(0.06, 0.12) * rnd.choice((-1, 1)), H * rnd.uniform(0.2, 0.32) * rnd.choice((-1, 1))
-            dr.line((x - dx, y - dy, x + dx, y + dy), fill=ink, width=int(W / 80))
+        cx = W * (i + 0.5 + rnd.uniform(-0.15, 0.15)) / knots
+        u = W / knots
+        cy = y_at(cx)
+        # A barb: a heavy twist of two to three thick strokes, leaning, sticking above the bar.
+        for j in range(rnd.choice((2, 3, 3))):
+            dx = u * rnd.uniform(0.12, 0.24)
+            up, down = H * rnd.uniform(0.18, 0.40), H * rnd.uniform(0.08, 0.22)
+            lean = rnd.choice((-1, 1))
+            dr.line((cx - dx * lean, cy - up, cx + dx * lean, cy + down), fill=ink, width=int(W / rnd.uniform(30, 44)))
+        dr.line((cx - u * 0.22, cy, cx + u * 0.22, cy + H * rnd.uniform(-0.05, 0.05)), fill=ink, width=int(W / 40))
     return im.resize(size, Image.LANCZOS)
 
 
@@ -472,6 +616,42 @@ def image_ids(data):
     return out
 
 
+def _refill_tag(data, code, body, end, old_bitmap, new_bitmap, kind=None, matrix=None):
+    """A shape tag's new body with its fills of `old_bitmap` filled with `new_bitmap` (and, given,
+    the fill kind 0x40..0x43 and a new matrix), or None if it has none."""
+    p = _rect_end(data, body + 2)
+    if code == 83:
+        p = _rect_end(data, p) + 1
+    count = data[p]
+    q = p + 1
+    if count == 0xff:
+        count = struct.unpack_from('<H', data, q)[0]
+        q += 2
+    fills = bytearray(data[p:q])
+    hit = False
+    for _ in range(count):
+        kind_at = q
+        t = data[q]
+        q += 1
+        if t == 0:
+            n = 4 if code in (32, 83) else 3
+            fills += data[kind_at:q + n]
+            q += n
+        elif t in (0x40, 0x41, 0x42, 0x43):
+            bid = struct.unpack_from('<H', data, q)[0]
+            m_end = _skip_matrix(data, q + 2)
+            if bid == old_bitmap:
+                fills += bytes([kind if kind is not None else t]) + struct.pack('<H', new_bitmap)
+                fills += matrix if matrix is not None else data[q + 2:m_end]
+                hit = True
+            else:
+                fills += data[kind_at:m_end]
+            q = m_end
+        else:
+            return None  # a gradient: this shape stays
+    return bytes(data[body:p] + bytes(fills) + data[q:end]) if hit else None
+
+
 def refill(data, old_bitmap, new_bitmap, kind=None, matrix=None, shape_filter=None):
     """The movie with the top-level shapes filled with bitmap `old_bitmap` filled with
     `new_bitmap` instead (and, given, the fill kind 0x40..0x43 and a new matrix)."""
@@ -480,45 +660,59 @@ def refill(data, old_bitmap, new_bitmap, kind=None, matrix=None, shape_filter=No
     changed = 0
     for code, head, body, end in pm.tags(data, start, len(data)):
         if code in (2, 22, 32, 83) and (shape_filter is None or shape_filter(data, body)):
-            p = _rect_end(data, body + 2)
-            if code == 83:
-                p = _rect_end(data, p) + 1
-            count = data[p]
-            q = p + 1
-            if count == 0xff:
-                count = struct.unpack_from('<H', data, q)[0]
-                q += 2
-            fills = bytearray(data[p:q])
-            hit = False
-            ok = True
-            for _ in range(count):
-                kind_at = q
-                t = data[q]
-                q += 1
-                if t == 0:
-                    n = 4 if code in (32, 83) else 3
-                    fills += data[kind_at:q + n]
-                    q += n
-                elif t in (0x40, 0x41, 0x42, 0x43):
-                    bid = struct.unpack_from('<H', data, q)[0]
-                    m_end = _skip_matrix(data, q + 2)
-                    if bid == old_bitmap:
-                        fills += bytes([kind if kind is not None else t]) + struct.pack('<H', new_bitmap)
-                        fills += matrix if matrix is not None else data[q + 2:m_end]
-                        hit = True
-                    else:
-                        fills += data[kind_at:m_end]
-                    q = m_end
-                else:
-                    ok = False  # a gradient: this shape stays
-                    break
-            if ok and hit:
-                new_body = data[body:p] + bytes(fills) + data[q:end]
+            new_body = _refill_tag(data, code, body, end, old_bitmap, new_bitmap, kind, matrix)
+            if new_body is not None:
                 out += pm.tag(code, new_body)
                 changed += 1
                 continue
         out += data[head:end]
     return pm.with_length(bytes(out)), changed
+
+
+def add_shape_copy(data, shape_id, new_id, before_id, old_bitmap, new_bitmap, kind, matrix):
+    """The movie with a copy of shape `shape_id` as `new_id`, filled with `new_bitmap` instead of
+    `old_bitmap`, defined just before the character `before_id`."""
+    start = pm.movie_start(data)
+    tags = list(pm.tags(data, start, len(data)))
+    copy = None
+    for code, head, body, end in tags:
+        if code in (2, 22, 32, 83) and struct.unpack_from('<H', data, body)[0] == shape_id:
+            new_body = _refill_tag(data, code, body, end, old_bitmap, new_bitmap, kind, matrix)
+            if new_body is None:
+                return data
+            copy = pm.tag(code, struct.pack('<H', new_id) + new_body[2:])
+    if copy is None:
+        return data
+    out = bytearray(data[:start])
+    placed = False
+    for code, head, body, end in tags:
+        if not placed and code in (2, 22, 32, 83, 39) and struct.unpack_from('<H', data, body)[0] == before_id:
+            out += copy
+            placed = True
+        out += data[head:end]
+    return pm.with_length(bytes(out)) if placed else data
+
+
+def _matrix_turned(along, across, tx, ty):
+    """A bitmap fill's MATRIX turned a quarter: the picture's x across the shape's height
+    (`across` twips a pixel), its y along the shape's width (`along` twips a pixel)."""
+    w = _BitWriter()
+    w.u(1, 1)  # scale 0 (absent it would be 1)
+    w.u(1, 5)
+    w.s(0, 1)
+    w.s(0, 1)
+    w.u(1, 1)  # rotate/skew
+    r0, r1 = int(round(across * 65536)), int(round(along * 65536))
+    n = _nbits(r0, r1)
+    w.u(n, 5)
+    w.s(r0, n)
+    w.s(r1, n)
+    n = _nbits(tx, ty) if (tx, ty) != (0, 0) else 0
+    w.u(n, 5)
+    if n:
+        w.s(tx, n)
+        w.s(ty, n)
+    return w.bytes()
 
 
 def edit_places(data, sprite_id, edit, removes=None):
@@ -692,6 +886,10 @@ def _build_place(f):
 
 
 WIRE_DEPTH = 5     # in the fill's sprite, over its two layers
+BAR_SCALE = 2.6    # the bar's height: 10 units, 26 in the 2008 build (the emblem is 64)
+NORM_Y = 34        # normHealth's place in healthHUD (its y)
+BAR_Y = 46         # ... now: the bar's middle (-5) at the emblem's (33)
+UNSTRETCH = (b'critMassIndicator', b'critMassBottomMask')
 
 
 def patch_health(data):
@@ -739,16 +937,52 @@ def patch_health(data):
             f['cx'] = ((256, 256, 256, 0), None)  # the bracket: hidden
             return True
         if f['depth'] == 6 and f.get('cx') and f['cx'][1] and f['cx'][1][:3] == (255, 234, 207):
-            f['cx'] = ((0, 0, 0, 80), (60, 58, 58, 0))  # the empty part: faint see-through grey
+            f['cx'] = ((0, 0, 0, 60), (205, 205, 200, 0))  # the empty part: faint see-through grey
+            return True
+        if f.get('name') in UNSTRETCH and 'matrix' in f and not f['move']:
+            # The critical mass marker and its mask keep their shape and place in the thicker bar.
+            sx, sy, r0, r1, tx, ty = f['matrix']
+            hud_y = ty / 20 + NORM_Y
+            f['matrix'] = (sx, int(round(sy / BAR_SCALE)), r0, r1, tx,
+                           int(round((hud_y - BAR_Y) / BAR_SCALE * 20)))
             return True
         return False
     data = edit_places(data, sprite, edit)
+    # The bar thicker, as in the 2008 one: normHealth stretched about the bar's middle (y -5) to
+    # the emblem's middle.
+    hud = _sprite_placing(data, b'healthHUD')
+    if hud is not None:
+        def thicker(f):
+            if f.get('name') == b'normHealth' and 'matrix' in f and not f['move']:
+                sx, sy, r0, r1, tx, ty = f['matrix']
+                if (sy, ty) != (65536, NORM_Y * 20):
+                    return False
+                f['matrix'] = (sx, int(round(BAR_SCALE * 65536)), r0, r1, tx, int(round(BAR_Y * 20)))
+                return True
+            return False
+        data = edit_places(data, hud, thicker)
+    # The fill's braid: a copy of the wire's shape filled with the awareness meter's arc picture
+    # (protohud__I1D7, 32 x 128, drawn by _braid), turned a quarter so its 128 pixels run along
+    # the bar, two diamonds every 104 units; the arc's own shape takes the next arc picture
+    # (cleared), so the meter stays gone.
+    braid_picture, spare = ids.get('protohud__I1D7.dds'), ids.get('protohud__I1DC.dds')
+    braid = None
+    if fill is not None and braid_picture is not None and spare is not None:
+        braid = max(_char_ids(data)) + 1
+        arcs = _shapes_with(data, braid_picture)
+        data, _ = refill(data, braid_picture, spare)
+        for arc in arcs:
+            data = _define_before(data, spare, arc)
+        data = add_shape_copy(data, shape, braid, fill, wire, braid_picture, 0x40,
+                              _matrix_turned(2080 / 128, 160 / 32, 0, 140))
+        data = _define_before(data, braid_picture, braid)
     # Over the fill: the same wire in the fill's sprite (placed at 305, -10 in normHealth), so
     # the fill's mask cuts it with the fill.
-    if fill is not None:
-        data = add_place(data, fill, {'move': 0, 'depth': WIRE_DEPTH, 'char': shape,
-                                      'matrix': (65536, 117965, 0, 0, 0, -296),
-                                      'cx': ((256, 256, 256, 245), None)})
+    if braid is not None:
+        # Over the fill, in its sprite (placed at 305, -10 in normHealth) so the fill's mask cuts
+        # it with the fill: the shape's y 7..15 on the bar's 0..10.
+        data = add_place(data, fill, {'move': 0, 'depth': WIRE_DEPTH, 'char': braid,
+                                      'matrix': (65536, 81920, 0, 0, 0, -175)})
     # The thin red lines behind the bar's left end (mcScanlines) are not in the 2008 bar.
     if lines is not None:
         def hide(f):
@@ -759,6 +993,50 @@ def patch_health(data):
             return True
         data = edit_places(data, lines, hide)
     return data
+
+
+WHEEL_RING_DEPTH = 2   # in powerring, under its wedges and nodes (1 is the counter ring)
+
+
+def patch_powers(data):
+    """protohud.gfx with the 2008 power wheel: a ring of dark smoke through the powers, the
+    chosen one on red smoke, its name over Alex's head (the pictures: see BETA_PICTURES). The
+    chosen power's ring picture (protohud__I54) becomes the smoke ring, on a copy of its shape
+    placed in the wheel; its own shape takes a cleared picture."""
+    ids = image_ids(data)
+    ring_picture, blank = ids.get('protohud__I54.dds'), ids.get('protohud__I1E3.dds')
+    wheel = _sprite_placing(data, b'powerring')
+    if wheel is None:
+        return data
+
+    def edit(f):
+        name = f.get('name') or b''
+        if name.startswith(b'selectWedge') and f.get('cx') and f['cx'][1]:
+            mul, add = f['cx']
+            f['cx'] = ((mul[0], mul[1], mul[2], 235), (175, 14, 10, add[3]))  # red smoke
+            return True
+        if name == b'PowerNameText' and 'matrix' in f and not f['move']:
+            sx, sy, r0, r1, tx, _ = f['matrix']
+            f['matrix'] = (sx, sy, r0, r1, tx, -95 * 20)  # over Alex's head
+            return True
+        return False
+    data = edit_places(data, wheel, edit)
+    if ring_picture is None or blank is None:
+        return data
+    shapes = _shapes_with(data, ring_picture)
+    if len(shapes) != 1:
+        return data
+    ring = max(_char_ids(data)) + 1
+    data = add_shape_copy(data, shapes[0], ring, wheel, ring_picture, ring_picture, None, None)
+    data, _ = refill(data, ring_picture, blank)
+    data = _define_before(data, blank, shapes[0])
+    data = _define_before(data, ring_picture, ring)
+    # The ring through the nodes (197 units out): the picture's ring is at 0.78 of its half size,
+    # 64 units.
+    scale = int(round(197 / (0.78 * 64) * 65536))
+    return add_place(data, wheel, {'move': 0, 'depth': WHEEL_RING_DEPTH, 'char': ring,
+                                   'matrix': (scale, scale, 0, 0, 0, 0),
+                                   'cx': ((256, 256, 256, 200), None)})
 
 
 def add_place(data, sprite_id, fields):
@@ -814,6 +1092,26 @@ def _define_before(data, image_id, shape_id):
     for i in order:
         out += data[tags[i][1]:tags[i][3]]
     return pm.with_length(bytes(out))
+
+
+def _shapes_with(data, bitmap):
+    """The ids of the top-level shapes filled with picture `bitmap`."""
+    return [struct.unpack_from('<H', data, body)[0] for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data))
+            if code in (2, 22, 32, 83) and _refill_tag(data, code, body, end, bitmap, bitmap) is not None]
+
+
+def _char_ids(data):
+    """The ids of the movie's characters (all the tags that define one)."""
+    out = []
+
+    def walk(pos, end):
+        for code, _, body, tag_end in pm.tags(data, pos, end):
+            if code in (2, 22, 32, 83, 39, 1001, 37, 11, 33, 10, 48, 75, 46, 84, 34, 7, 6, 21, 35, 36, 20):
+                out.append(struct.unpack_from('<H', data, body)[0])
+            if code == 39:
+                walk(body + 4, tag_end)
+    walk(pm.movie_start(data), len(data))
+    return out
 
 
 def _places(data, sprite_id):

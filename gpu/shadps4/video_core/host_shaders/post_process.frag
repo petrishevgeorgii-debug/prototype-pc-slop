@@ -18,6 +18,8 @@ layout (push_constant) uniform settings {
     float contrast;
     float lift;
     float warmth;
+    // 0..1: how much of a strong red-orange cast over the whole picture is taken out.
+    float balance;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -46,8 +48,29 @@ void main() {
     } else {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
         vec3 c = gamma(color_linear.rgb);
+        const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+        // The 2008 build's infected zones: a grey sky and haze, only the goo red. The game tints
+        // the whole picture red-orange there; a grey-world balance, from a 5 x 5 grid of samples
+        // over the picture, takes that cast out (only a strong red-orange one, and less on the
+        // strongly coloured, so the goo and the blood stay red).
+        if (pp.balance > 0.0) {
+            vec3 m = vec3(0.0);
+            for (int i = 0; i < 5; ++i) {
+                for (int j = 0; j < 5; ++j) {
+                    vec3 s = texture(texSampler, vec2(0.1 + 0.2 * float(i), 0.12 + 0.19 * float(j))).rgb;
+                    if (pp.srgb_input) s = degamma(s);
+                    m += gamma(s);
+                }
+            }
+            m /= 25.0;
+            float ml = dot(m, weights);
+            float haze = clamp(((m.r - m.b) / max(ml, 0.05) - 0.18) * 2.5, 0.0, 1.0) * pp.balance;
+            vec3 gain = clamp(vec3(ml) / max(m, vec3(0.04)), vec3(0.5), vec3(2.0));
+            float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+            c = mix(c, c * gain, haze * (1.0 - 0.6 * smoothstep(0.3, 0.7, chroma)));
+        }
         // The look, on the display-encoded picture as a grade would be.
-        float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        float luma = dot(c, weights);
         c = mix(vec3(luma), c, pp.saturation);
         c = (c - 0.5) * pp.contrast + 0.5;
         // A haze on the mid tones only: black stays black (the menus), white stays white.

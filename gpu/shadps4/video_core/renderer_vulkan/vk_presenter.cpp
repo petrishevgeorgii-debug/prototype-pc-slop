@@ -569,6 +569,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.contrast = 1.0f - 0.06f * mix;
             pp_settings.lift = 0.05f * mix;
             pp_settings.warmth = -0.03f * mix;
+            pp_settings.balance = mix;  // the infected zones' red haze out, as in 2008
         }
         pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
     }

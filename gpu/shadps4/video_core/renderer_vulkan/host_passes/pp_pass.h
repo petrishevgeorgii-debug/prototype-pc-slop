@@ -23,6 +23,9 @@ public:
         float contrast = 1.0f;
         float lift = 0.0f;
         float warmth = 0.0f;
+        // 0..1: how much of a strong red-orange cast over the whole picture (the infected
+        // zones' haze) is taken out.
+        float balance = 0.0f;
     };
 
     void Create(vk::Device device, vk::Format surface_format);
