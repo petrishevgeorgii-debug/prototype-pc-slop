@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 14        # of this script's output (part of the cache key)
+VERSION = 15        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -458,6 +458,8 @@ TRAINER_SOURCE = 'protopausecontroller.gfx'
 # start: the first frame of the legal screen. The launcher starts either game itself, so the movie
 # goes straight on to PROTOTYPE's legal text, as choosing PROTOTYPE there does.
 LEGAL = 'protolegalscreen.gfx'
+# The 2008 beta mod's HUD (scripts/proto_beta.py), when the launcher has it on.
+BETA_HUD = 'protohud.gfx'
 
 
 def main_pointer(data):
@@ -544,6 +546,7 @@ MARKERS = {
     'protomainmenu.gfx': (b'mcBtnQuit', b'GotoQuit', b'mcBtnSwitchProfile'),
     'protoquit.gfx': (b'QuitToDesktop', b'DetermineQuitOptions'),
     LEGAL: (b'InitializeLauncher', b'LauncherContinue', b'fe_LaunchP2'),
+    BETA_HUD: (b'SetAwarenessWatched', b'minimapHUD', b'mWatchedStateLabels'),
     CONTROLS: (b'StdTypeWriter', b'protoPlainListButton', b'UpdateTypeWriter'),
     TRAINER_FILE: (b'$PROMOCODE', b'CODE_LENGTH', b'mcEntry'),
     OVERLAY: (b'VideoOptionsOverlay', b'ControllerOptionsOverlay', b'tglResolution'),
@@ -561,7 +564,7 @@ def identify(movie):
     return found[0] if len(found) == 1 else None
 
 
-def patch_all(movies, label, trainer=None):
+def patch_all(movies, label, trainer=None, beta_hud=False):
     """{name: patched movie} from {name: movie}: the Video and Controller rows, the overlay's
     toggles and, with `label` and every movie it needs, the Display screen."""
     out = {}
@@ -596,6 +599,12 @@ def patch_all(movies, label, trainer=None):
             out[CONTROLS] = button_hit_boxes(movies[CONTROLS])
         except (ValueError, struct.error, IndexError):
             pass  # another build: the buttons stay as they are
+    if beta_hud and BETA_HUD in movies:
+        try:
+            import proto_beta
+            out[BETA_HUD] = proto_beta.patch_hud(movies[BETA_HUD])
+        except (ValueError, StopIteration, IndexError, struct.error):
+            pass  # another build of the HUD: it stays as it is
     if LEGAL in movies:
         try:
             out[LEGAL] = skip_bundle_menu(movies[LEGAL])
@@ -1120,7 +1129,7 @@ def made_display(out):
         return False
 
 
-def generate(game, out, log=print, base_roots=(), language=None):
+def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False):
     """Writes the patched menu movies into `out` (cached); returns `out`, or None when they could
     not be made. Loose files (p1/art/hud/*.gfx) become files; archives get a patch each, which
     includes the patch of the same archive in the first of `base_roots` that has one (the
@@ -1130,7 +1139,7 @@ def generate(game, out, log=print, base_roots=(), language=None):
     hud = Path(game) / HUD
     sources = [hud / n for n in (*SCREENS, OVERLAY)]
     display_sources = [hud / n for n in DISPLAY_INPUTS]
-    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL)]
+    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD,) if beta_hud else ()))]
     archives = sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
     loose = all(s.is_file() for s in sources)
     if not loose and not archives:
@@ -1146,7 +1155,7 @@ def generate(game, out, log=print, base_roots=(), language=None):
     label = display_label(language)
     inputs = sorted(set(sources + [d for d in (*display_sources, *quit_sources) if d.is_file()]))
     key = hashlib.sha256(json.dumps({
-        'v': VERSION, 'loose': loose, 'label': label,
+        'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
         'bases': {name: fingerprint(p) for name, p in bases.items()}},
         sort_keys=True).encode()).hexdigest()
@@ -1158,7 +1167,7 @@ def generate(game, out, log=print, base_roots=(), language=None):
     except (OSError, ValueError):
         pass
     target = out / str(HUD).replace('\\', '/').lower()
-    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, 'protopausegame.gfx',
+    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, 'protopausegame.gfx',
              'protogameoption.gfx']
 
     def clean():
@@ -1174,7 +1183,7 @@ def generate(game, out, log=print, base_roots=(), language=None):
                 movies.update({d.name: loose_movie(d) for d in display_sources})
             movies.update({q.name: loose_movie(q) for q in quit_sources if q.is_file() and q.name not in movies})
             target.mkdir(parents=True, exist_ok=True)
-            patched = patch_all(movies, label if display else None, trainer_label(language))
+            patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             for name, data in patched.items():
@@ -1188,7 +1197,7 @@ def generate(game, out, log=print, base_roots=(), language=None):
                 return None
             display = all(n in found for n in DISPLAY_INPUTS)
             patched = patch_all({n: places[0][2] for n, places in found.items()}, label if display else None,
-                                trainer_label(language))
+                                trainer_label(language), beta_hud)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             per_archive = {}
@@ -1213,6 +1222,9 @@ def generate(game, out, log=print, base_roots=(), language=None):
     quits = [n for n in QUIT_INPUTS if n in patched]
     log(f'Menu: quit to the desktop from {" and ".join({"protomainmenu.gfx": "the main menu", "protoquit.gfx": "the pause menu"}[n] for n in quits)}'
         if quits else 'Menu: no quit to the desktop (the main menu and quit screens were not found or not recognised)')
+    if beta_hud:
+        log('Beta 2008: the minimap\'s ring takes the alert\'s colour' if BETA_HUD in patched else
+            'Beta 2008: the HUD stays (protohud.gfx not found or not recognised)')
     log('Menu: PROTOTYPE starts without the bundle\'s game menu' if LEGAL in patched else
         'Menu: the bundle\'s game menu stays (protolegalscreen.gfx not found or not recognised)')
     return out
@@ -1223,8 +1235,9 @@ def main():
     parser.add_argument('game', type=Path, help='the game folder')
     parser.add_argument('out', type=Path, help='the overrides folder')
     parser.add_argument('--language', default=None, help='the game\'s language (THEORDER_LANGUAGE; 8: Russian)')
+    parser.add_argument('--beta-hud', action='store_true', help='the 2008 beta mod\'s HUD (scripts/proto_beta.py)')
     args = parser.parse_args()
-    return 0 if generate(args.game, args.out, language=args.language) else 1
+    return 0 if generate(args.game, args.out, language=args.language, beta_hud=args.beta_hud) else 1
 
 
 if __name__ == '__main__':

@@ -1015,6 +1015,33 @@ Content profile(const std::string &) {
 Content extras(const std::string &cat) {
     Content c;
     if (cat == "mods") {
+        // The port's own mod: the April 2008 build, part by part (scripts/proto_beta.py,
+        // game/p1/console.cpp, post_process.frag). Each applies at the game's next start.
+        c.items.push_back(head(ru() ? "Бета 2008" : "Beta 2008"));
+        auto beta = [&c](const char *key, const char *ru_label, const char *en_label, const char *ru_help, const char *en_help) {
+            Item r;
+            r.kind = Item::CHOICE;
+            r.id = key;
+            r.label = upper(ru() ? ru_label : en_label);
+            r.options = {{Json(false), OFF()}, {Json(true), ON()}};
+            r.current = Json(V(key).truthy());
+            r.help = ru() ? ru_help : en_help;
+            r.set = sv(key);
+            c.items.push_back(r);
+        };
+        beta("beta_hud", "Интерфейс 2008", "2008 HUD",
+             "Кольцо мини-карты меняет цвет по тревоге, как в сборке 2008 года: серое — никто не смотрит, жёлтое — Алекса заметили, красное — маскировка раскрыта.",
+             "The minimap's ring takes the alert's colour, as in the 2008 build: grey while nobody watches, yellow when Alex is watched, red when his cover is blown.");
+        beta("beta_camera", "Камера 2008", "2008 camera",
+             "Камера чуть дальше от Алекса и отъезжает ещё дальше на бегу и в полёте, как в демо 2008 года.",
+             "The camera a little farther from Alex, and farther still at speed, as in the 2008 demo.");
+        beta("beta_consume", "Кинокамера при поглощении", "Cinematic consumes",
+             "Короткий кинематографичный план, когда Алекс поглощает кого угодно, а не только цели Цепи событий. Экспериментально.",
+             "A short cinematic shot whenever Alex consumes anyone, not only Web of Intrigue targets. Experimental.");
+        beta("beta_look", "Картинка 2008", "2008 picture",
+             "Плоский серый город с лёгкой дымкой: меньше насыщенности и контраста, чуть холоднее.",
+             "A flat grey city with a light haze: less saturation and contrast, a little cooler.");
+        c.items.push_back(head(t("shaderMods")));
         const Json &mods = ST["mods"];
         for (size_t i = 0; i < mods["named"].size(); ++i) {
             const Json &m = mods["named"][i];

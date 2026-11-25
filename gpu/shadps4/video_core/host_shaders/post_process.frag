@@ -12,6 +12,11 @@ layout (push_constant) uniform settings {
     float gamma;
     bool hdr;
     bool srgb_input;
+    // The port's look (THEORDER_LOOK, e.g. the 2008 beta mod's): identity at 1, 1, 0, 0.
+    float saturation;
+    float contrast;
+    float lift;
+    float warmth;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -39,6 +44,13 @@ void main() {
         color = color_linear;
     } else {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
-        color = vec4(gamma(color_linear.rgb), color_linear.a);
+        vec3 c = gamma(color_linear.rgb);
+        // The look, on the display-encoded picture as a grade would be.
+        float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(vec3(luma), c, pp.saturation);
+        c = (c - 0.5) * pp.contrast + 0.5;
+        c = c * (1.0 - pp.lift) + pp.lift;
+        c += vec3(pp.warmth, 0.0, -pp.warmth);
+        color = vec4(clamp(c, 0.0, 1.0), color_linear.a);
     }
 }

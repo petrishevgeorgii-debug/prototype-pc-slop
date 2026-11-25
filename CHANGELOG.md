@@ -5,6 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b18)
+- **The Beta 2008 mod, first steps** (Extras › Mods › Beta 2008; each part off until switched on, from the April 2008 build GameSpot showed on "On the Spot"):
+  - **2008 HUD**: the minimap's ring takes the alert's colour, grey while nobody watches, yellow when Alex is watched, red when his cover is blown (`scripts/proto_beta.py`: the player's `protohud.gfx` rewritten at start, loose or in the archives).
+  - **2008 camera**: the camera a little farther from Alex, and farther still at speed (the game's own `cm_SetCameraBaseDist`, from Lua every frame of play: `game/p1/console.cpp`); a vehicle's own distance is left alone.
+  - **Cinematic consumes** (experimental): a short framed shot whenever Alex consumes anyone, with the game's framer camera (`cm_CreateFramerCamSequence`), as the final game does only for Web of Intrigue targets. Problems go to the log as `Beta 2008: ...`.
+  - **2008 picture**: a flat, grey, slightly cool city with a milky haze (a grade in the final post-process pass, `THEORDER_LOOK=beta2008`).
+
 ### Added (b17)
 - **The bestiary with pictures**: every enemy has a picture from the game's own tip cards (`p1/art/hud/TUTnnn.p3d.rz`, or the same textures in `p1/*.rcf`; made from the player's files by `scripts/launcher_art.py`), shown as a surveillance still beside its text, and longer notes: where it is found, what it can do, **how to fight it**, and whether it can be consumed, hijacked or sees through a disguise. The bestiary now has the military base and the APC (the scientist and the UAV are gone: neither is an enemy). Pages of the bestiary with their pictures come up among the main menu's tips.
 - **A more logical launcher**: the main menu in groups (Play and the game; saves and trophies; the archive, the music and the Laboratory; the profile, the settings and Extras; Quit); Settings go graphics, display, sound, then mouse, keys, gamepad, then the launcher's looks, comfort and behaviour; the menu sounds' volume, quiet hours and the sleep timer moved from Comfort to Sound; Extras start with the game folder; the archive has the bestiary before the abilities; the Laboratory starts with the statistics.

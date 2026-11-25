@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdlib>
+#include <cstring>
 #include "common/debug.h"
 #include "common/elf_info.h"
 #include "common/io_file.h"
@@ -169,6 +171,15 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
 
     fsr_pass.Create(device, instance.GetAllocator(), num_images);
     pp_pass.Create(device, swapchain.GetSurfaceFormat().format);
+    // port: a look over the whole picture (post_process.frag). THEORDER_LOOK=beta2008 is the 2008
+    // beta mod's: the April 2008 build's flat, grey, slightly cool city with a milky haze.
+    if (const char* look = std::getenv("THEORDER_LOOK"); look && std::strcmp(look, "beta2008") == 0) {
+        pp_settings.saturation = 0.78f;
+        pp_settings.contrast = 0.88f;
+        pp_settings.lift = 0.035f;
+        pp_settings.warmth = -0.012f;
+        LOG_INFO(Render_Vulkan, "Look: the 2008 beta's (THEORDER_LOOK=beta2008)");
+    }
     PortOverlay::Init(instance, swapchain.GetSurfaceFormat().format, num_images);
 
     const bool binary_cache = EmulatorSettingsImpl::Flag("THEORDER_PIPELINE_BINARIES", true) &&

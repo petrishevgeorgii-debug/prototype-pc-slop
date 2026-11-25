@@ -164,9 +164,133 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
     Guest::Call<void>(kSetTop, manager, top);
 }
 
+// ---------------------------------------------------------------- the 2008 beta mod
+// THEORDER_BETA (run.py, from the launcher's Extras > Mods): 'c' the camera a little farther from
+// Alex and farther still at speed, as in the April 2008 build; 'k' a cinematic camera when Alex
+// consumes anyone (the final game keeps those for Web of Intrigue targets). Both are the game's
+// own camera calls (cm_*), made from Lua every frame of the HUD screen; each guarded, so a
+// build without one of them just goes without.
+const char kBeta[] = R"LUA(
+__port_beta = function(flags)
+  local B = __port_beta_state
+  if not B then B = {}; __port_beta_state = B end
+  local errors = {}
+  local function try(f)
+    local ok, err = pcall(f)
+    if not ok then errors[#errors + 1] = tostring(err) end
+  end
+  -- The time: the game's real-time clock, else Lua's, else frames at 60 a second.
+  B.frames = (B.frames or 0) + 1
+  local t = B.frames / 60
+  if time_GetElapsedRealTime then
+    local ok, v = pcall(time_GetElapsedRealTime)
+    if ok and type(v) == 'number' then t = v end
+  elseif os and os.clock then t = os.clock() end
+  if string.find(flags, 'c', 1, true) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
+    try(function()
+      local now = cm_GetCameraBaseDist(0)
+      if not B.base then B.base = now end
+      -- On foot the distance is the game's own (or ours); in a vehicle the game sets another one,
+      -- which is left alone.
+      if B.set and math.abs(now - B.set) > 0.3 and math.abs(now - B.base) > 0.3 then return end
+      local speed = 0
+      if go_GetPosition then
+        local p = go_GetPosition(PLAYER_1)
+        if p and B.last and B.t and t > B.t then
+          local dx, dy, dz = p.x - B.last.x, p.y - B.last.y, p.z - B.last.z
+          speed = math.sqrt(dx * dx + dy * dy + dz * dz) / (t - B.t)
+        end
+        if p then B.last = { x = p.x, y = p.y, z = p.z } end
+        B.t = t
+      end
+      local target = math.min(speed / 30, 1)
+      B.k = (B.k or 0) + (target - (B.k or 0)) * 0.04
+      local d = B.base * (1.18 + 0.22 * B.k)
+      cm_SetCameraBaseDist(0, d)
+      B.set = d
+    end)
+  elseif B.base and B.set and cm_SetCameraBaseDist then
+    try(function() cm_SetCameraBaseDist(0, B.base) end)  -- switched off: the game's distance again
+    B.set = nil
+  end
+  if string.find(flags, 'k', 1, true) and go_IsPlayerConsuming and cm_CreateFramerCamSequence then
+    try(function()
+      if not B.dramatic and cm_EnableDramaticCamera then cm_EnableDramaticCamera(true); B.dramatic = true end
+      local now = go_IsPlayerConsuming() and true or false
+      if now and not B.consuming and not B.seq then
+        local view = { focusObjects = { PLAYER_1 }, focusJoints = { 'Head' }, framingHeights = { 2.2 }, shotTimes = { 2.4 } }
+        local p = fcam_ViewParamsForType and fcam_ViewParamsForType.alex and fcam_ViewParamsForType.alex.near
+        if p then
+          if p.framingHeights then view.framingHeights = p.framingHeights end
+          if p.focusJoints then view.focusJoints = p.focusJoints end
+          if p.focusOffsets then view.focusOffsets = p.focusOffsets end
+        end
+        B.seq = cm_CreateFramerCamSequence({ name = 'portConsumeCam', fadeOnStart = false, dampeningFactor = 0.2,
+          isRealtime = false, blendOutTime = 0.6, letterBox = true, ignoreHUDElements = {}, viewDefs = { view1 = view } })
+        B.until_ = t + 2.6
+      end
+      if B.seq and t > (B.until_ or 0) then
+        if cm_CancelFramerCamSequence then cm_CancelFramerCamSequence(B.seq) end
+        B.seq = nil
+      end
+      B.consuming = now
+    end)
+  end
+  if #errors > 0 then return table.concat(errors, '; ') end
+  return nil
+end
+)LUA";
+
+void BetaRun(const char* flags) {
+    void* manager = Guest::Call<void*>(kScriptManager);
+    if (!manager) return;
+    const int top = Guest::Call<int>(kGetTop, manager);
+    bool have = Guest::Call<std::uint8_t>(kPushFunction, manager, "__port_beta") != 0;
+    if (!have) {
+        Guest::Call<void>(kSetTop, manager, top);
+        bool defined = false;
+        if (Guest::Call<std::uint8_t>(kPushFunction, manager, "loadstring")) {
+            Guest::Call<void>(kPushString, manager, kBeta);
+            defined = Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaFunction &&
+                      Guest::Call<std::uint8_t>(kCall, manager, 0);
+        }
+        Guest::Call<void>(kSetTop, manager, top);
+        static bool told = false;
+        if (!told) {
+            std::printf("Beta 2008: %s\n", defined ? "the camera script is in the game's Lua" : "the camera script could not be defined");
+            std::fflush(stdout);
+            told = true;
+        }
+        if (!defined) return;
+        have = Guest::Call<std::uint8_t>(kPushFunction, manager, "__port_beta") != 0;
+        if (!have) { Guest::Call<void>(kSetTop, manager, top); return; }
+    }
+    Guest::Call<void>(kPushString, manager, flags);
+    if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
+        void* lua = *reinterpret_cast<void**>(static_cast<std::uint8_t*>(manager) + 0x18);
+        const char* text = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
+        static std::string last;
+        if (text && last != text) {  // each new error once in the log
+            last = text;
+            std::printf("Beta 2008: %s\n", text);
+            std::fflush(stdout);
+        }
+    }
+    Guest::Call<void>(kSetTop, manager, top);
+}
+
 } // namespace
 
 namespace Native {
+
+void BetaFrame(const char* screen) {
+    static const std::string flags = [] {
+        const char* v = std::getenv("THEORDER_BETA");
+        return std::string(v ? v : "");
+    }();
+    if (flags.empty() || !screen || std::strcmp(screen, "IGHUD") != 0 || !Ready()) return;  // in play only
+    BetaRun(flags.c_str());
+}
 
 void ConsoleFrame() {
     const TheOrderGameMenu* menu = Native::Menu();

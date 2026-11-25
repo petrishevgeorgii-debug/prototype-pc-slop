@@ -177,6 +177,7 @@ void Screens(void* movie, const TheOrderGameMenu* menu) {
     }
     Native::TrainerFrame(movie, screen);
     Native::ConsoleFrame();
+    Native::BetaFrame(screen);
     Native::HudFrame(screen);
     Native::SaveMenuFrame(movie);
     const bool up = *screen && std::strcmp(screen, "IGHUD") && std::strcmp(screen, "NONE");

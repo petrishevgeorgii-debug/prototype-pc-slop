@@ -18,6 +18,11 @@ public:
         float gamma = 1.0f;
         u32 hdr = 0;
         u32 srgb_input = 0;
+        // The port's look (post_process.frag); the defaults change nothing.
+        float saturation = 1.0f;
+        float contrast = 1.0f;
+        float lift = 0.0f;
+        float warmth = 0.0f;
     };
 
     void Create(vk::Device device, vk::Format surface_format);

@@ -539,7 +539,8 @@ class Backend:
                            'prompts', 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar',
                            'menu_vibration', 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language',
                            'minimize_on_play', 'live_wallpaper', 'menu_music', 'menu_track', 'music_volume', 'ui_sounds',
-                           'player_name', 'splash', 'playlist', 'launcher_fullscreen'):
+                           'player_name', 'splash', 'playlist', 'launcher_fullscreen',
+                           'beta_hud', 'beta_camera', 'beta_consume', 'beta_look'):
                 raise ValueError(f'unknown setting {key}')
             if key == 'player_name':
                 value = ' '.join(str(value).split())[:16]
