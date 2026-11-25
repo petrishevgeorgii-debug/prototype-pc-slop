@@ -124,6 +124,7 @@ private:
     HostPasses::FsrPass fsr_pass;
     HostPasses::FsrPass::Settings fsr_settings{};
     HostPasses::PostProcessingPass::Settings pp_settings{};
+    bool look_beta2008 = false; ///< port: THEORDER_LOOK=beta2008 (the 2008 beta mod's grade)
     HostPasses::PostProcessingPass pp_pass;
     AmdGpu::Liverpool* liverpool;
     Scheduler draw_scheduler;

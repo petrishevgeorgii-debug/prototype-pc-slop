@@ -174,11 +174,8 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     // port: a look over the whole picture (post_process.frag). THEORDER_LOOK=beta2008 is the 2008
     // beta mod's: the April 2008 build's flat, grey, slightly cool city with a milky haze.
     if (const char* look = std::getenv("THEORDER_LOOK"); look && std::strcmp(look, "beta2008") == 0) {
-        pp_settings.saturation = 0.78f;
-        pp_settings.contrast = 0.88f;
-        pp_settings.lift = 0.035f;
-        pp_settings.warmth = -0.012f;
-        LOG_INFO(Render_Vulkan, "Look: the 2008 beta's (THEORDER_LOOK=beta2008)");
+        look_beta2008 = true;
+        LOG_INFO(Render_Vulkan, "Look: the 2008 beta's (THEORDER_LOOK=beta2008), in play only");
     }
     PortOverlay::Init(instance, swapchain.GetSurfaceFormat().format, num_images);
 
@@ -563,6 +560,16 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         // the post process pass still sRGB encoded and has to be decoded there instead.
         pp_settings.srgb_input =
             attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
+        // port: the 2008 look in play only; the game's menus (and the pause menu) keep their own
+        // colours. It fades in and out over a few frames.
+        if (look_beta2008) {
+            static float mix = 0.0f;
+            mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
+            pp_settings.saturation = 1.0f - 0.24f * mix;
+            pp_settings.contrast = 1.0f - 0.06f * mix;
+            pp_settings.lift = 0.05f * mix;
+            pp_settings.warmth = -0.03f * mix;
+        }
         pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
     }
     if (frame_dump) {

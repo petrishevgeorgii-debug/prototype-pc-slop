@@ -13,6 +13,7 @@ layout (push_constant) uniform settings {
     bool hdr;
     bool srgb_input;
     // The port's look (THEORDER_LOOK, e.g. the 2008 beta mod's): identity at 1, 1, 0, 0.
+    // lift is a haze on the mid tones; warmth tints by brightness.
     float saturation;
     float contrast;
     float lift;
@@ -49,8 +50,9 @@ void main() {
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(luma), c, pp.saturation);
         c = (c - 0.5) * pp.contrast + 0.5;
-        c = c * (1.0 - pp.lift) + pp.lift;
-        c += vec3(pp.warmth, 0.0, -pp.warmth);
+        // A haze on the mid tones only: black stays black (the menus), white stays white.
+        c += pp.lift * 4.0 * c * (1.0 - c);
+        c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
         color = vec4(clamp(c, 0.0, 1.0), color_linear.a);
     }
 }

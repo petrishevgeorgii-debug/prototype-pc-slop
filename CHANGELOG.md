@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed (b20)
+- **The 2008 picture leaves the menus alone**: the grade made the game's own menus grey. It now applies in play only (it fades out when a menu or the pause menu opens), and its haze lifts the mid tones while black stays black.
+
 ### Fixed (b19)
 - **The Beta 2008 switches stay on**: Extras › Mods › Beta 2008 jumped back to Off after a click (the launcher's answer left the four settings out).
 
