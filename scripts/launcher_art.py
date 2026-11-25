@@ -9,7 +9,9 @@
   * PROTOTYPE 2's story pictures: p2/art/hud/story_*_01.p3d.rz;
   * the mission and district names in the game's language (its text bible);
   * the front end's own pictures for the launcher's game-style menus (p1/art/hud/fe_frontend.p3d.rz):
-    the [PROTOTYPE] logo, the left rail with its scale, the data marks, the red glows, the controller.
+    the [PROTOTYPE] logo, the left rail with its scale, the data marks, the red glows, the controller;
+  * the bestiary's pictures: the game's tip cards (p1/art/hud/TUTnnn.p3d.rz) that show each enemy
+    (BEAST_PICTURES), into <out>/beasts/<id>.bmp.
 
 Everything is written once to <out> (each picture as JPEG for the web window and BMP for the
 native one, the window icon as icon.bmp, and names.json) and reused while the game files stay
@@ -25,13 +27,22 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_prompts  # noqa: E402  (RZ, P3D chunks, GNF)
 
-VERSION = 4
+VERSION = 5
 P1_HUD = Path('p1') / 'art' / 'hud'
 P2_HUD = Path('p2') / 'art' / 'hud'
 # The front end's pictures the launcher's menus use: its name -> the texture.
 MENU = {'logo': 'protomainmenu__I22.dds', 'logo_blur': 'protomainmenu__I25.dds', 'rail': 'protoselectdifficulty__IF.dds',
         'rail_glow': 'protomainmenu__I2B.dds', 'data': 'protomainmenu__I28.dds', 'glow1': 'protostart__I7.dds',
         'glow2': 'protostart__IA.dds', 'glow3': 'protostart__ID.dds', 'pad': 'fecontrollerimage__I1.dds'}
+# The bestiary's pictures (scripts/launcher_lore.py, BESTIARY): the game's tip card that shows each.
+BEAST_PICTURES = {
+    'infected': 'TUT061__I3.dds', 'evolved': 'TUT094__I1.dds', 'hunter': 'TUT074__I1.dds',
+    'leader': 'TUT075__I1.dds', 'hive': 'TUT064__I1.dds', 'tower': 'TUT066__I1.dds',
+    'marine': 'TUT119__I1.dds', 'blackwatch': 'TUT092__I1.dds', 'commander': 'TUT062__I1.dds',
+    'supersoldier': 'TUT102__I1.dds', 'strike': 'TUT134__I1.dds', 'sniffer': 'TUT052__I5.dds',
+    'base': 'TUT085__I1.dds', 'tank': 'TUT041__I1.dds', 'apc': 'TUT130__I1.dds',
+    'thermobaric': 'TUT044__I1.dds', 'helicopter': 'TUT019__I1.dds',
+}
 FORMATS = {35: (b'DXT1', 8), 36: (b'DXT3', 16), 37: (b'DXT5', 16)}  # GNF data format: DDS, block bytes
 
 
@@ -101,6 +112,35 @@ def mission_frames(gfx):
     return {label: pictures[pid] for label, pid in frames.items() if pid in pictures and label != 'none'}
 
 
+def beast_pictures(game, out, log=print):
+    """The bestiary's pictures (BEAST_PICTURES) as <out>/<id>.bmp (and .jpg), 384 x 384; the ids made.
+    Loose tip cards (p1/art/hud/TUTnnn.p3d.rz) or, in dumps that keep p1 in archives, the same
+    textures found in p1/*.rcf."""
+    wanted = set(BEAST_PICTURES.values())
+    textures = {}
+    for package in sorted({t.split('__')[0] for t in wanted}):
+        path = Path(game) / P1_HUD / f'{package}.p3d.rz'
+        if path.is_file():
+            try:
+                textures.update((k, v) for k, v in _texture_chunks(proto_prompts.read_rz(path)) if k in wanted)
+            except (OSError, ValueError, struct.error, IndexError) as error:
+                log(f'launcher art: {path.name}: {error}')
+    if len(textures) < len(wanted) and _archives(game):
+        textures.update(_archive_textures(game, wanted - set(textures), log))
+    made = []
+    for ident, texture in BEAST_PICTURES.items():
+        if texture not in textures:
+            continue
+        try:
+            image = decode(textures[texture])
+        except ValueError as error:
+            log(f'launcher art: {texture}: {error}')
+            continue
+        _jpeg(_fit(image, (384, 384)), Path(out) / f'{ident}.jpg')
+        made.append(ident)
+    return made
+
+
 def _jpeg(image, path, quality=82):
     """The picture as JPEG (the web window) and BMP (the native one: SDL reads BMP itself)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -167,7 +207,8 @@ def _key(game):
     files = [Path(game) / 'sce_sys' / 'pic0.png', Path(game) / 'sce_sys' / 'icon0.png',
              Path(game) / P1_HUD / 'fe_permanent.p3d.rz', Path(game) / P1_HUD / 'fe_frontend.p3d.rz',
              Path(game) / P1_HUD / 'protolistsaveimages.gfx', Path(game) / P1_HUD / 'textbible_english.p3d.rz',
-             *sorted((Path(game) / P2_HUD).glob('story_*_01.p3d.rz')), *_archives(game)]
+             *sorted((Path(game) / P2_HUD).glob('story_*_01.p3d.rz')), *_archives(game),
+             *sorted({Path(game) / P1_HUD / (t.split('__')[0] + '.p3d.rz') for t in BEAST_PICTURES.values()})]
     stats = [(str(p.name), p.stat().st_size, int(p.stat().st_mtime)) for p in files if p.is_file()]
     return hashlib.sha256(json.dumps({'v': VERSION, 'game': str(game), 'files': stats}).encode()).hexdigest()
 
@@ -184,7 +225,7 @@ def generate(game, out, log=print):
     except (OSError, ValueError):
         pass
     from PIL import Image, ImageStat
-    result = {'key': key, 'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': [], 'menu': []}
+    result = {'key': key, 'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': [], 'menu': [], 'beasts': []}
     game = Path(game)
     pic = game / 'sce_sys' / 'pic0.png'
     if pic.is_file():
@@ -239,6 +280,10 @@ def generate(game, out, log=print):
                     result['menu'].append(name)
         except (OSError, ValueError, struct.error, IndexError) as error:
             log(f'launcher art: the menu pictures: {error}')
+    try:
+        result['beasts'] = beast_pictures(game, out / 'beasts', log)
+    except (OSError, ValueError, struct.error, IndexError) as error:
+        log(f'launcher art: the bestiary\'s pictures: {error}')
     for path in sorted((game / P2_HUD).glob('story_*_01.p3d.rz')):
         try:
             for _, gnf in _texture_chunks(proto_prompts.read_rz(path))[:1]:

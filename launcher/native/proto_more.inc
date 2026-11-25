@@ -492,12 +492,6 @@ void more_settings(Content &c, const std::string &cat) {
                                   {{Json("cream"), L("Кремовый", "Cream")}, {Json("white"), L("Белый", "White")}, {Json("yellow"), L("Жёлтый", "Yellow")}, {Json("red"), L("Красный", "Red")}}));
         c.items.push_back(pchoice("subPos", L("Положение", "Position"), L("Где субтитры: под роликом или поверх него.", "Where the subtitles are: under the film or over it."), Json("under"),
                                   {{Json("under"), L("Под роликом", "Under")}, {Json("over"), L("Поверх", "Over")}}));
-        c.items.push_back(head(L("Звук", "Sound")));
-        c.items.push_back(pcells("uiVolume", L("Громкость звуков меню", "Menu sound volume"), L("Звуки интерфейса отдельно от музыки.", "The interface's sounds apart from the music."), 90, 0, 100, 10));
-        c.items.push_back(ptog("muteUnfocused", L("Тишина в фоне", "Quiet in background"), L("Музыка замолкает, когда окно лаунчера не в фокусе.", "The music goes quiet when the launcher is not in front.")));
-        c.items.push_back(ptog("quietHours", L("Тихие часы", "Quiet hours"), L("С 23:00 до 8:00 музыка не играет.", "No music from 23:00 to 8:00.")));
-        c.items.push_back(pchoice("sleep", L("Таймер сна", "Sleep timer"), L("Музыка выключится через это время.", "The music stops after this long."), Json(0),
-                                  {{Json(0), OFF()}, {Json(15), L("15 мин", "15 min")}, {Json(30), L("30 мин", "30 min")}, {Json(60), L("1 час", "1 hour")}}));
         c.items.push_back(head(L("Здоровье", "Health")));
         c.items.push_back(pchoice("breakAfter", L("Напомнить о перерыве", "Break reminder"), L("После игры дольше этого лаунчер напомнит размяться.", "After playing longer than this, the launcher reminds you to stretch."),
                                   Json(120), {{Json(0), OFF()}, {Json(60), L("1 час", "1 hour")}, {Json(120), L("2 часа", "2 hours")}, {Json(180), L("3 часа", "3 hours")}}));
@@ -505,6 +499,13 @@ void more_settings(Content &c, const std::string &cat) {
                                   {{Json(0), OFF()}, {Json(60), L("1 час", "1 hour")}, {Json(120), L("2 часа", "2 hours")}, {Json(240), L("4 часа", "4 hours")}}));
         c.items.push_back(pchoice("weeklyGoal", L("Цель на неделю", "Weekly goal"), L("Сколько часов хочется сыграть за неделю: прогресс в Лаборатории.", "How many hours to play this week: the progress is in the Lab."), Json(0),
                                   {{Json(0), OFF()}, {Json(3), L("3 часа", "3 hours")}, {Json(5), L("5 часов", "5 hours")}, {Json(10), L("10 часов", "10 hours")}}));
+    } else if (cat == "sound") {
+        c.items.push_back(head(L("Звуки и тишина", "Sounds and quiet")));
+        c.items.push_back(pcells("uiVolume", L("Громкость звуков меню", "Menu sound volume"), L("Звуки интерфейса отдельно от музыки.", "The interface's sounds apart from the music."), 60, 0, 100, 10));
+        c.items.push_back(ptog("muteUnfocused", L("Тишина в фоне", "Quiet in background"), L("Музыка замолкает, когда окно лаунчера не в фокусе.", "The music goes quiet when the launcher is not in front.")));
+        c.items.push_back(ptog("quietHours", L("Тихие часы", "Quiet hours"), L("С 23:00 до 8:00 музыка не играет.", "No music from 23:00 to 8:00.")));
+        c.items.push_back(pchoice("sleep", L("Таймер сна", "Sleep timer"), L("Музыка выключится через это время.", "The music stops after this long."), Json(0),
+                                  {{Json(0), OFF()}, {Json(15), L("15 мин", "15 min")}, {Json(30), L("30 мин", "30 min")}, {Json(60), L("1 час", "1 hour")}}));
     } else if (cat == "launcher") {
         c.items.push_back(head(L("Окно и поведение", "Window and behaviour")));
         c.items.push_back(ptog("onTop", L("Поверх других окон", "Always on top"), L("Окно лаунчера всегда поверх остальных.", "The launcher's window stays above the others.")));
@@ -928,7 +929,7 @@ int more_int(const char *k, int def) { return pint(k, def); }
 std::string more_str(const char *k, const char *def) { return pstr(k, def); }
 void more_count(const char *k) { bump(k); }
 void more_osd(const std::string &text, float level) { osd(text, level); }
-float more_ui_volume() { return pint("uiVolume", 90) / 90.f; }
+float more_ui_volume() { return pint("uiVolume", 60) / 100.f; }  // 60 % at first: the sounds stay soft
 float more_music_gain() {
     if (on("muteUnfocused") && !(SDL_GetWindowFlags(app_window()) & SDL_WINDOW_INPUT_FOCUS)) return 0;
     if (on("quietHours")) {

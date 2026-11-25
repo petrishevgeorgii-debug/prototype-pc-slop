@@ -161,6 +161,18 @@ class LoreTest(unittest.TestCase):
         self.assertEqual(lore['hints'], ['First tip', 'Second tip'])
         self.assertEqual(lore['woi'][0]['memory'], [])
 
+    def test_every_enemy_has_its_words_and_a_picture(self):
+        import launcher_art
+        lore = launcher_lore.generate(self.game, self.out, log=lambda *_: None)
+        ids = [b['id'] for b in lore['bestiary']]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(set(ids), set(launcher_art.BEAST_PICTURES))
+        for b in lore['bestiary']:
+            for key in ('name', 'nameEn', 'note', 'noteEn', 'tactic', 'tacticEn', 'where', 'whereEn'):
+                self.assertTrue(b[key], f'{b["id"]}: {key}')
+            self.assertEqual(len(b['traits']), len(b['traitsEn']))
+            self.assertTrue(1 <= b['danger'] <= 5)
+
 
 def sound_bank(name, extra=b''):
     n = name.encode() + b'\0'

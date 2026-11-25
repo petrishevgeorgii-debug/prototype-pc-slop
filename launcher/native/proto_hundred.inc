@@ -186,7 +186,7 @@ void hundred_settings(Content &c, const std::string &cat) {
         c.items.push_back(ptog("clock12", L("12-часовой формат", "12-hour clock"), L("AM/PM вместо 24 часов.", "AM/PM instead of 24 hours.")));
         c.items.push_back(ptog("clockDate", L("Дата", "Date"), L("Дата рядом с часами.", "The date by the clock.")));
         c.items.push_back(ptog("showLevel", L("Уровень у имени", "Level by the name"), L("Уровень лаунчера рядом с именем в верхней строке.", "The launcher level by the name in the top band."), true));
-    } else if (cat == "comfort") {
+    } else if (cat == "sound") {
         c.items.push_back(head(L("Звуки лаунчера", "The launcher's sounds")));
         c.items.push_back(ptog("startSound", L("Звук при запуске", "A sound at start"), L("Звук меню игры, когда лаунчер открывается.", "A menu sound when the launcher opens."), true));
         c.items.push_back(ptog("exitSound", L("Звук при выходе", "A sound on quitting"), L("Звук при закрытии лаунчера.", "A sound when the launcher closes."), true));

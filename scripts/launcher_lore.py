@@ -31,63 +31,165 @@ import proto_archive  # noqa: E402
 import proto_prompts  # noqa: E402
 import proto_presence  # noqa: E402
 
-VERSION = 5
+VERSION = 6
 WOI = Path('p1') / 'movies' / 'woi'
 
-# The bestiary: (id, name, danger 1-5, where, notes), the port's own words in Russian and English.
+# The bestiary: (id, name, danger 1-5, where, notes, how to fight it, traits), the port's own words
+# in Russian and English. Traits: 'consume' (Alex can consume it), 'hijack' (he can take it over),
+# 'disguise' (it sees through a disguise), 'boss'. Its picture is a tip card of the game's
+# (scripts/launcher_art.py, BEAST_PICTURES), made from the player's files.
 BESTIARY = [
     ('infected', ('Заражённые', 'Infected'), 1, 'zones',
-     ('Горожане, которых переделал вирус Blacklight. Поодиночке слабы, но нападают толпами и не боятся ничего.',
-      'Citizens the Blacklight virus has remade. Weak alone, but they come in crowds and fear nothing.')),
+     ('Горожане, которых переделал вирус Blacklight. Поодиночке слабы, но нападают толпами, лезут по стенам '
+      'и не боятся ничего. Чем больше в районе ульев, тем гуще их толпы.',
+      'Citizens the Blacklight virus has remade. Weak alone, but they come in crowds, climb walls and fear '
+      'nothing. The more hives a district has, the thicker the crowds.'),
+     ('Широкие удары когтями и хлыстом раскидывают толпу. Поглощайте заражённых, чтобы лечиться прямо в бою, '
+      'но не стойте на месте: толпа быстро окружает.',
+      'Wide swings of the claws and the whipfist scatter a crowd. Consume the infected to heal mid-fight, '
+      'but keep moving: a crowd surrounds you fast.'),
+     ('consume',)),
     ('evolved', ('Эволюционировавшие заражённые', 'Evolved Infected'), 2, 'zones',
-     ('Заражённые, пережившие следующую стадию мутации: быстрее, крепче и бьют сильнее.',
-      'Infected who survived the next stage of the mutation: faster, tougher, harder hitting.')),
+     ('Заражённые, пережившие следующую стадию мутации: быстрее, крепче и бьют сильнее. Держатся рядом с '
+      'ульями и защищают их.',
+      'Infected who survived the next stage of the mutation: faster, tougher, harder hitting. They keep close '
+      'to the hives and guard them.'),
+     ('Клинок и когти режут их быстрее кулаков. Атакуйте в прыжке и сразу уходите, пока их не стало больше.',
+      'The blade and the claws cut them down faster than fists. Strike from a jump and get out before more come.'),
+     ('consume',)),
     ('hunter', ('Охотник', 'Hunter'), 4, 'red',
-     ('Огромные бойцы вируса, созданные охотиться на Алекса. Держатся стаями, а их удар сбивает с ног.',
-      'Huge fighters the virus breeds to hunt Alex. They run in packs, and a blow knocks you down.')),
+     ('Огромные бойцы вируса, созданные охотиться на Алекса. Держатся стаями, прыгают с крыш, а их удар '
+      'сбивает с ног. Ульи и водонапорные башни выводят новых.',
+      'Huge fighters the virus breeds to hunt Alex. They run in packs, leap from rooftops, and a blow knocks '
+      'you down. Hives and water towers breed new ones.'),
+     ('Не дайте стае окружить себя: уклоняйтесь от прыжков и отвечайте молотом или клинком. Оглушённого '
+      'Охотника можно схватить и поглотить. Военные охотно помогут, если привести стаю к ним.',
+      'Do not let the pack surround you: dodge the leaps and answer with the hammerfist or the blade. A stunned '
+      'Hunter can be grabbed and consumed. The military gladly helps if you lead the pack to them.'),
+     ('consume',)),
     ('leader', ('Лидер Охотников', 'Hunter Leader'), 5, 'red',
-     ('Вожак стаи Охотников. Пока он жив, стая держится вместе; поглотив его, можно узнать новое.',
-      'The pack\'s leader. While it lives the pack holds together; consuming it teaches something new.')),
+     ('Вожак стаи, крупнее и живучее остальных. Пока он жив, стая держится вместе и нападает слаженно.',
+      'The pack\'s leader, bigger and harder to kill than the rest. While it lives, the pack holds together '
+      'and attacks as one.'),
+     ('Выманите его к военным: танки и вертолёты возьмут часть работы на себя. Добивайте девастатором, '
+      'а поглощённый лидер учит Алекса новому.',
+      'Lure it to the military: tanks and helicopters take part of the job. Finish it with a devastator; '
+      'a consumed leader teaches Alex something new.'),
+     ('consume',)),
     ('hive', ('Улей', 'Hive'), 3, 'red',
-     ('Гнёзда заражённых в зданиях: из них выходят новые чудовища, пока улей не разрушен изнутри.',
-      'Nests in the buildings: new monsters keep coming out until the hive is destroyed from inside.')),
+     ('Здания, захваченные вирусом изнутри. Из них идут новые заражённые и Охотники, пока улей стоит; '
+      'вокруг каждого район краснеет на карте.',
+      'Buildings the virus has taken from inside. New infected and Hunters keep coming out while the hive '
+      'stands; the district around it turns red on the map.'),
+     ('Ракеты угнанного вертолёта или гранатомёт: прицельтесь в улей и не прекращайте огонь. Разрушенный '
+      'улей на время успокаивает весь район.',
+      'Rockets from a stolen helicopter or a launcher: target the hive and keep firing. A destroyed hive '
+      'quiets the whole district for a while.'),
+     ()),
     ('tower', ('Заражённая водонапорная башня', 'Infected Water Tower'), 3, 'red',
-     ('Водонапорные башни, в которых вызревают Охотники. Если успеть разбить их до вылупления — стаей меньше.',
-      'Water towers where Hunters grow. Smash one before it hatches and there is one pack fewer.')),
+     ('Водонапорные башни на крышах, в которых вызревают Охотники. Красная биомасса на баке видна издалека.',
+      'Rooftop water towers where Hunters grow. The red biomass on the tank shows from far away.'),
+     ('Разбейте бак до того, как он вылупится: так на одну стаю меньше. Хватит нескольких сильных ударов '
+      'или выстрела из гранатомёта.',
+      'Smash the tank before it hatches and there is one pack fewer. A few heavy blows or one rocket do it.'),
+     ()),
     ('marine', ('Морская пехота', 'Marines'), 1, 'everywhere',
-     ('Морская пехота на карантине Манхэттена. Многочисленны, хорошо вооружены и быстро зовут подкрепление.',
-      'The Marines holding the Manhattan quarantine. Many, well armed, quick to call for backup.')),
+     ('Морская пехота на карантине Манхэттена. Многочисленны, хорошо вооружены и быстро зовут подкрепление; '
+      'стреляют и по заражённым.',
+      'The Marines holding the Manhattan quarantine. Many, well armed, quick to call for backup; they shoot '
+      'the infected too.'),
+     ('Не бегайте по стенам у них на виду. Поглотите морпеха за углом, и его форма проведёт вас мимо постов. '
+      'Их оружие можно подобрать.',
+      'Do not run up walls in their sight. Consume a Marine round a corner, and his uniform walks you past '
+      'the posts. Their weapons can be picked up.'),
+     ('consume',)),
     ('blackwatch', ('Пехотинец «Чёрной стражи»', 'Blackwatch Trooper'), 2, 'everywhere',
-     ('Бойцы «Чёрной стражи»: подразделение, которое скрывает правду о вирусе. Опознают Алекса быстрее морпехов.',
-      'Blackwatch troopers, the unit that hides the truth about the virus. They spot Alex faster than Marines.')),
+     ('Бойцы «Чёрной стражи», подразделения, которое скрывает правду о вирусе. В противогазах, лучше '
+      'вооружены и замечают Алекса быстрее морпехов.',
+      'Troopers of Blackwatch, the unit that hides the truth about the virus. Gas-masked, better armed, '
+      'and they spot Alex faster than the Marines.'),
+     ('Бейте быстро и поглощайте до того, как кто-то вызовет ударную группу. Их облик открывает дорогу '
+      'на базы.',
+      'Hit fast and consume them before anyone calls a strike team. Their look opens the way into the bases.'),
+     ('consume',)),
     ('commander', ('Командир', 'Commander'), 2, 'bases',
-     ('Офицеры, которые командуют базами и вызывают удары. Поглотив командира, можно пройти на базу.',
-      'Officers who run the bases and call in strikes. Consume one and the base lets you in.')),
-    ('scientist', ('Учёный «Чёрной стражи»', 'Blackwatch Scientist'), 1, 'bases',
-     ('Учёные «Чёрной стражи», работающие с вирусом. Знают больше, чем говорят.',
-      'Blackwatch scientists who work on the virus. They know more than they say.')),
+     ('Офицеры в беретах, которые командуют базами, отмечают цели и вызывают артиллерию.',
+      'Officers in berets who run the bases, mark targets and call in the artillery.'),
+     ('Поглотите командира незаметно: его облик пускает на базу, а сам он даёт Алексу вызов артиллерийского '
+      'удара по чужой цели.',
+      'Consume a commander unseen: his face gets you into the base, and he gives Alex an artillery strike '
+      'to call on targets of his own.'),
+     ('consume',)),
     ('supersoldier', ('Суперсолдат', 'Supersoldier'), 5, 'late',
-     ('Солдаты «Чёрной стражи», получившие часть способностей вируса. Почти такие же сильные, как Алекс.',
-      'Blackwatch soldiers given some of the virus\'s powers. Nearly as strong as Alex himself.')),
+     ('Солдаты «Чёрной стражи», получившие часть силы вируса. Крепкие, быстрые и почти такие же опасные '
+      'в ближнем бою, как сам Алекс.',
+      'Blackwatch soldiers given some of the virus\'s strength. Tough, fast and in close combat nearly as '
+      'dangerous as Alex himself.'),
+     ('Держите щит или броню наготове и не меняйтесь ударами в лоб. Тяжёлые атаки и девастаторы решают '
+      'дело быстрее.',
+      'Keep the shield or the armour ready and do not trade blows head-on. Heavy attacks and devastators '
+      'settle it faster.'),
+     ('consume', 'disguise')),
     ('strike', ('Ударная группа', 'Strike Team'), 3, 'everywhere',
-     ('Отряд, который присылают, когда Алекса раскрыли. Приходит с вертолётами и знает, кого ищет.',
-      'The team sent once Alex is spotted. It comes with helicopters and knows whom it is looking for.')),
+     ('Отряд, который присылают, когда Алекса раскрыли. Приходит с вертолётами, знает, кого ищет, и '
+      'прочёсывает квартал, пока не найдёт.',
+      'The team sent once Alex is spotted. It comes with helicopters, knows whom it is after and combs '
+      'the block until it finds him.'),
+     ('Уйдите из зоны поиска и смените облик там, где вас не видят. Или разбейте отряд до того, как подлетят '
+      'вертолёты.',
+      'Leave the search zone and change your face where nobody sees. Or break the team before the '
+      'helicopters arrive.'),
+     ('consume', 'disguise')),
     ('sniffer', ('Вирусный датчик', 'Viral Detector'), 2, 'bases',
-     ('Вирусные датчики у баз: замечают Алекса даже под чужой личиной.',
-      'Viral detectors at the bases: they see Alex even under a borrowed face.')),
-    ('tank', ('Танк и БТР', 'Tank and APC'), 3, 'everywhere',
-     ('Танки и бронетранспортёры. Опасны издали, но их можно угнать и обратить против хозяев.',
-      'Tanks and APCs. Deadly at range, but they can be hijacked and turned on their owners.')),
+     ('Датчики у баз и постов: зелёный свет — спокойно, жёлтый — что-то чуют, красный — тревога. Видят '
+      'Алекса даже под чужой личиной.',
+      'Detectors at the bases and posts: green is calm, yellow means they smell something, red is the alarm. '
+      'They see Alex even under a borrowed face.'),
+     ('Обходите их стороной или отключите: без датчиков на базу можно пройти в чужом облике.',
+      'Go around them or take them out: without the detectors a borrowed face gets you into the base.'),
+     ('disguise',)),
+    ('base', ('Военная база', 'Military Base'), 4, 'bases',
+     ('Укреплённые лагеря карантина с солдатами, техникой и датчиками. Внутри — командиры и всё, что они '
+      'знают.',
+      'Fortified quarantine camps with soldiers, armour and detectors. Inside are the commanders and all '
+      'they know.'),
+     ('Войти можно в облике командира, а при тревоге все выходы закрываются, пока охрана жива. Снаружи базу '
+      'ломают танком, вертолётом или артиллерией.',
+      'You get in wearing a commander\'s face; when the alarm sounds, every exit locks while the guards live. '
+      'From outside, a tank, a helicopter or the artillery brings it down.'),
+     ()),
+    ('tank', ('Танк', 'Tank'), 3, 'everywhere',
+     ('Основная бронетехника карантина. Опасна издали и выдерживает много ударов.',
+      'The quarantine\'s main armour. Deadly at range, and it takes a lot of punishment.'),
+     ('Запрыгните на него и вырвите люк, чтобы угнать. Гранатомёт и артиллерийский удар справляются с ним '
+      'на расстоянии.',
+      'Jump on it and tear the hatch off to take it. A rocket launcher or an artillery strike handles it '
+      'from a distance.'),
+     ('hijack',)),
+    ('apc', ('Бронетранспортёр', 'APC'), 2, 'everywhere',
+     ('БТР с пулемётом, который подвозит пехоту и держит улицы под огнём.',
+      'An armoured carrier with a machine gun that brings in troops and keeps the streets under fire.'),
+     ('Повредите его, и экипаж выскочит наружу. Против брони лучше всего реактивный гранатомёт.',
+      'Damage it and the crew bails out. Against armour a rocket launcher works best.'),
+     ('hijack',)),
     ('thermobaric', ('Термобарический танк', 'Thermobaric Tank'), 4, 'late',
-     ('Термобарический танк: выжигает целые кварталы. Лучше угнать его, чем стоять у него на пути.',
-      'The thermobaric tank burns down whole blocks. Better to hijack it than to stand in its way.')),
+     ('Танк, который выжигает целые кварталы. Появляется во второй половине игры.',
+      'The tank that burns down whole blocks. It appears in the second half of the game.'),
+     ('Не стойте у него на пути: подберитесь сбоку и угоните его, тогда его огонь будет вашим.',
+      'Stay out of its way: come at it from the side and hijack it, and its fire is yours.'),
+     ('hijack',)),
     ('helicopter', ('Вертолёт', 'Helicopter'), 3, 'everywhere',
-     ('Ударные и транспортные вертолёты. Достают с воздуха, но угнанный вертолёт — лучшее оружие в городе.',
-      'Gunships and transports. They reach you from the air, but a stolen one is the best weapon in town.')),
-    ('uav', ('Беспилотник', 'UAV'), 1, 'everywhere',
-     ('Беспилотники-наблюдатели: поднимают тревогу, если увидят Алекса за делом.',
-      'Watching drones: they raise the alarm if they catch Alex at work.')),
+     ('Ударные и транспортные вертолёты. Достают с воздуха и привозят ударные группы.',
+      'Gunships and transports. They reach you from the air and bring in the strike teams.'),
+     ('Запрыгните на него с крыши или в планировании и захватите кабину: угнанный вертолёт — лучшее оружие '
+      'в городе.',
+      'Jump onto it from a roof or a glide and take the cockpit: a stolen one is the best weapon in town.'),
+     ('hijack',)),
 ]
+TRAITS = {  # trait: (Russian, English)
+    'consume': ('Можно поглотить', 'Can be consumed'), 'hijack': ('Можно угнать', 'Can be hijacked'),
+    'disguise': ('Видит сквозь маскировку', 'Sees through disguises'),
+}
 PLACES = {  # where: (Russian, English)
     'zones': ('Заражённые районы', 'Infected zones'), 'red': ('Красная зона', 'Red zone'),
     'everywhere': ('Весь Манхэттен', 'All of Manhattan'), 'bases': ('Военные базы', 'Military bases'),
@@ -304,9 +406,11 @@ def generate(game, out, log=print):
         log(f'launcher lore: {what}: {error}')
 
     # The bestiary is the port's own: always there.
-    for ident, name, danger, where, notes in BESTIARY:
+    for ident, name, danger, where, notes, tactic, traits in BESTIARY:
         result['bestiary'].append({'id': ident, 'name': name[0], 'nameEn': name[1], 'danger': danger,
-                                   'where': PLACES[where][0], 'whereEn': PLACES[where][1], 'note': notes[0], 'noteEn': notes[1]})
+                                   'where': PLACES[where][0], 'whereEn': PLACES[where][1], 'note': notes[0], 'noteEn': notes[1],
+                                   'tactic': tactic[0], 'tacticEn': tactic[1],
+                                   'traits': [TRAITS[t][0] for t in traits], 'traitsEn': [TRAITS[t][1] for t in traits]})
     try:
         table, result['source'] = text_table(game, log)
     except Exception as error:  # noqa: BLE001 - one part failing leaves the others

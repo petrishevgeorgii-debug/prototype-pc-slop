@@ -266,6 +266,7 @@ bool audio_open() {
 struct Sfx { SDL_AudioStream *s = nullptr; Uint8 *buf = nullptr; Uint32 len = 0; bool tried = false; float at = -1; };
 std::map<std::string, Sfx> g_sfx;
 // The game's own menu sounds (boot_strap.p3d): ui_fe_ht_* in the options, ui_fe_main_* in the main menu.
+float g_sfx_soft = 1;  // the frequent sounds (moving between rows) a little softer than a choice
 void sfx(const char *name) {
     std::string dir = ST["sounds"].str();
     if (dir.empty() || (!V("ui_sounds").is_null() && !V("ui_sounds").truthy())) return;
@@ -281,13 +282,15 @@ void sfx(const char *name) {
     if (!f.s || g_time - f.at < 0.03f) return;
     f.at = g_time;
     SDL_ClearAudioStream(f.s);
-    SDL_SetAudioStreamGain(f.s, 0.9f * more_ui_volume());
+    // Quieter than the game plays them: the launcher's music stays in front.
+    SDL_SetAudioStreamGain(f.s, 0.7f * more_ui_volume() * g_sfx_soft);
+    g_sfx_soft = 1;
     SDL_SetAudioStreamFrequencyRatio(f.s, 1.f);
     SDL_PutAudioStreamData(f.s, f.buf, (int)f.len);
 }
-void s_move() { sfx("ui_fe_ht_tab"); }       // moving: the options' tab sound, as asked
-void s_row() { sfx("ui_fe_ht_nav"); }
-void s_value() { sfx("ui_fe_ht_slider"); }
+void s_move() { g_sfx_soft = 0.65f; sfx("ui_fe_ht_tab"); }  // moving: the options' tab sound, as asked
+void s_row() { g_sfx_soft = 0.65f; sfx("ui_fe_ht_nav"); }
+void s_value() { g_sfx_soft = 0.8f; sfx("ui_fe_ht_slider"); }
 void s_ok() { sfx("ui_fe_ht_select"); }
 void s_back() { sfx("ui_fe_ht_back"); }
 
@@ -623,6 +626,7 @@ Content settings(const std::string &cat) {
         c.items.push_back(number("volume", V("music_volume").is_null() ? Json(60) : V("music_volume"), 0, 100, 10, sv("music_volume"), true));
         c.items.push_back(choice("playlist", Json(playlist()), {{Json("once"), t("g.plOnce")}, {Json("loop"), t("g.plLoop")}, {Json("next"), t("g.plNext")}, {Json("shuffle"), t("g.plShuffle")}}, sv("playlist")));
         c.items.push_back(toggle("uiSounds", V("ui_sounds"), sv("ui_sounds"), true));
+        more_settings(c, "sound");  // the menu sounds' volume, quiet hours, the sleep timer
     } else {  // launcher
         Json lang = V("ui_language").str().empty() ? Json("auto") : V("ui_language");
         c.items.push_back(choice("language", lang, {{Json("auto"), t("langAuto")}, {Json("en"), "English"}, {Json("ru"), "Русский"}}, sv("ui_language")));
@@ -878,8 +882,14 @@ Content archive(const std::string &cat) {
             r.label = upper(ru() ? b["name"].str() : b["nameEn"].str());
             r.danger = b["danger"].integer();
             r.detail_title = r.label;
-            r.detail.push_back(upper(ru() ? b["where"].str() : b["whereEn"].str()));
+            std::string where = upper(ru() ? b["where"].str() : b["whereEn"].str());
+            const Json &traits = b[ru() ? "traits" : "traitsEn"];
+            for (size_t k = 0; k < traits.size(); ++k) where += "  ·  " + upper(traits[k].str());
+            r.detail.push_back(where);
             r.detail.push_back(ru() ? b["note"].str() : b["noteEn"].str());
+            std::string tactic = ru() ? b["tactic"].str() : b["tacticEn"].str();
+            if (!tactic.empty()) r.detail.push_back(upper(ru() ? "Как бороться" : "How to fight it") + ": " + tactic);
+            r.picture = art_picture("beasts", b["id"].str());
             c.items.push_back(r);
         }
     }
@@ -1120,11 +1130,12 @@ std::vector<Screen> screens() {
     std::vector<Screen> s;
     auto cat = [](const char *id) { return std::make_pair(std::string(id), upper(t((std::string("g.c_") + id).c_str()))); };
     auto own = [](const char *id, const char *r, const char *e) { return std::make_pair(std::string(id), upper(ru() ? r : e)); };
-    s.push_back({"settings", upper(t("g.settings")), {cat("graphics"), cat("display"), cat("mouse"), cat("keys"), cat("pad"), cat("sound"), cat("launcher"),
-                                                      own("look", "Оформление", "Looks"), own("comfort", "Удобство", "Comfort")}});
+    // The game's own (picture, screen, sound), then the controls, then the launcher's.
+    s.push_back({"settings", upper(t("g.settings")), {cat("graphics"), cat("display"), cat("sound"), cat("mouse"), cat("keys"), cat("pad"),
+                                                      own("look", "Оформление", "Looks"), own("comfort", "Удобство", "Comfort"), cat("launcher")}});
     s.push_back({"saves", upper(t("g.saves")), {cat("cells"), cat("backups")}});
     s.push_back({"trophies", upper(t("g.trophies")), {cat("all"), cat("got"), cat("locked")}});
-    s.push_back({"archive", upper(t("g.archive")), {cat("chronicle"), cat("woi"), cat("powers"), cat("bestiary"), own("marks", "Закладки", "Bookmarks"), own("recent", "Недавнее", "Recent")}});
+    s.push_back({"archive", upper(t("g.archive")), {cat("chronicle"), cat("woi"), cat("bestiary"), cat("powers"), own("marks", "Закладки", "Bookmarks"), own("recent", "Недавнее", "Recent")}});
     Screen m{"music", upper(t("g.music")), {}};
     for (const char *g : {"menu", "ambient", "combat", "suspense", "story"}) {
         bool has = false;
@@ -1135,9 +1146,9 @@ std::vector<Screen> screens() {
         for (auto c : {own("fav", "Любимые", "Starred"), own("top", "Частые", "Most played"), own("history", "История", "History"), own("week", "Трек недели", "Of the week")}) m.cats.push_back(c);
     s.push_back(m);
     s.push_back({"profile", upper(t("g.profile")), {cat("profile")}});
-    s.push_back({"extras", upper(t("g.extras")), {cat("mods"), cat("updates"), cat("folder")}});
-    s.push_back({"lab", upper(ru() ? "Лаборатория" : "Laboratory"), {own("tools", "Инструменты", "Tools"), own("stats", "Статистика", "Statistics"), own("feats", "Достижения", "Achievements"),
-                                                                     own("arcade", "Аркада", "Arcade"), own("fun", "Развлечения", "Fun"), own("journal", "Дневник", "Journal"), own("about", "О порте", "About")}});
+    s.push_back({"extras", upper(t("g.extras")), {cat("folder"), cat("updates"), cat("mods")}});
+    s.push_back({"lab", upper(ru() ? "Лаборатория" : "Laboratory"), {own("stats", "Статистика", "Statistics"), own("feats", "Достижения", "Achievements"), own("journal", "Дневник", "Journal"),
+                                                                     own("arcade", "Аркада", "Arcade"), own("fun", "Развлечения", "Fun"), own("tools", "Инструменты", "Tools"), own("about", "О порте", "About")}});
     return s;
 }
 Screen screen_of(const std::string &id) {
@@ -1623,6 +1634,7 @@ void draw_entry(const Item &it, float y, float rh, bool sel) {
 // them, the wheel moves the selection. Returns the clicked row or -1.
 int list(const std::string &k, std::vector<Item> &items, Content::Style style, float top, float bottom, float rh, int &sel) {
     int n = (int)items.size();
+    if (rh > 0 && bottom - top > rh) bottom = top + floorf((bottom - top) / rh + 0.05f) * rh;  // whole rows: none cut in half
     float total = n * rh, view = bottom - top;
     float &target = g_scroll[k];
     std::string sk = k + "#s";
@@ -1678,6 +1690,21 @@ void detail_box(const Item &it, float top, float bottom) {
     brackets(r, U * 0.02f, RED_LINE);
     float pad = U * 0.022f, h = U * 0.028f, body = U * 0.025f;
     float x = r.Min.x + pad, w = r.GetWidth() - pad * 2;
+    // A picture of the entry (the bestiary's), square on the right, as a surveillance still.
+    if (Picture *pic = it.picture.empty() ? nullptr : picture(it.picture)) {
+        float side = ImMin(r.GetHeight() - pad * 2, w * 0.42f);
+        ImRect pr(ImVec2(r.Max.x - pad - side, r.Min.y + pad), ImVec2(r.Max.x - pad, r.Min.y + pad + side));
+        draw_picture(pic, pr, 0.f, 1.f, 1.f, 1.f + 0.015f * sinf(g_time * 0.4f));
+        DL->AddRectFilled(pr.Min, pr.Max, col(RED, 0.07f));
+        for (float sy = pr.Min.y; sy < pr.Max.y; sy += U * 0.006f) DL->AddLine(ImVec2(pr.Min.x, sy), ImVec2(pr.Max.x, sy), col(rgba(0, 0, 0), 0.18f));
+        float sweep = pr.Min.y + fmodf(g_time * 0.25f, 1.f) * pr.GetHeight();
+        DL->AddRectFilledMultiColor(ImVec2(pr.Min.x, sweep - U * 0.02f), ImVec2(pr.Max.x, sweep), col(RED, 0), col(RED, 0), col(RED, 0.18f), col(RED, 0.18f));
+        DL->AddRect(pr.Min, pr.Max, col(RED_LINE));
+        brackets(ImRect(ImVec2(pr.Min.x - U * 0.006f, pr.Min.y - U * 0.006f), ImVec2(pr.Max.x + U * 0.006f, pr.Max.y + U * 0.006f)), U * 0.014f, RED);
+        if (fmodf(g_time, 1.2f) < 0.7f) DL->AddCircleFilled(ImVec2(pr.Min.x + U * 0.014f, pr.Min.y + U * 0.014f), U * 0.0045f, col(RED));
+        gtext(U * 0.014f, pr.Min.x + U * 0.024f, pr.Min.y + U * 0.006f, CREAM, "REC");
+        w -= side + pad;
+    }
     float th = gpara(h, x, r.Min.y + pad, w, ORANGE, it.detail_title.empty() ? it.label : it.detail_title, 1.2f, false);
     gpara(h, x, r.Min.y + pad, w, ORANGE, it.detail_title.empty() ? it.label : it.detail_title, 1.2f);
     float y0 = r.Min.y + pad + th + h * 0.5f, view = r.Max.y - pad * 0.6f - y0;
@@ -1702,7 +1729,7 @@ void detail_box(const Item &it, float top, float bottom) {
     DL->PopClipRect();
     if (total > view) {
         float bar = view * view / total, by = y0 + (view - bar) * (s / (total - view));
-        gline(r.Max.x - pad * 0.4f, by, r.Max.x - pad * 0.4f, by + bar, RED, 2);
+        gline(x + w + pad * 0.6f, by, x + w + pad * 0.6f, by + bar, RED, 2);
     }
 }
 
@@ -1790,20 +1817,34 @@ float preview(const Content &c) {
     float nw = gtext(h, x, r.Min.y + Y(0.02f), g_editing ? CREAM : ORANGE, name, !g_editing, w);
     if (g_editing && fmodf(g_time, 0.9f) < 0.5f) DL->AddRectFilled(ImVec2(x + nw + h * 0.1f, r.Min.y + Y(0.02f) + h * 0.15f), ImVec2(x + nw + h * 0.16f, r.Min.y + Y(0.02f) + h * 1.1f), col(CREAM));
     float ly = r.Min.y + Y(0.02f) + h * 1.6f, lh = U * 0.022f;
+    // A line too long for the column gets a smaller letter rather than an ellipsis (down to 70 %).
+    auto fit = [&](float size, const std::string &text, float width) { float tw_ = tw(size, text); return tw_ > width ? ImMax(size * 0.7f, size * width / tw_) : size; };
     float prog;
     int rk = rank(&prog);
-    gtext(lh, x, ly, RED, upper(t("g.dossier")) + " " + dossier() + "  ·  " + upper(t((std::string("g.rank") + std::to_string(rk)).c_str())), false, w);
+    {
+        std::string line = upper(t("g.dossier")) + " " + dossier() + "  ·  " + upper(t((std::string("g.rank") + std::to_string(rk)).c_str()));
+        gtext(fit(lh, line, w), x, ly, RED, line, false, w);
+    }
     {
         float cw = U * 0.0105f, gap = U * 0.0092f, cy = ly + lh * 5.2f;
         int v = (int)(prog * 11);
         for (int i = 0; i < 11; ++i) DL->AddRectFilled(ImVec2(x + i * (cw + gap), cy), ImVec2(x + i * (cw + gap) + cw, cy + lh * 0.8f), col(i < v ? CELL : CELL_OFF), cw * 0.3f);
-        if (rk < 5) gtext(lh * 0.85f, x + 11 * (cw + gap) + lh * 0.4f, cy - lh * 0.12f, QUIET, upper(t("g.toRank", {{"rank", t((std::string("g.rank") + std::to_string(rk + 1)).c_str())}})), false, w - 11 * (cw + gap));
+        if (rk < 5) {
+            std::string to = upper(t("g.toRank", {{"rank", t((std::string("g.rank") + std::to_string(rk + 1)).c_str())}}));
+            gtext(fit(lh * 0.8f, to, w), x, cy + lh * 1.2f, QUIET, to, false, w);  // under the cells: the room it needs
+        }
     }
     int plat = p["platinum"].integer(), got = 0, all = 0;
     for (const char *g : {"p1", "p2"}) got += ST["trophies"][g]["unlocked"].integer(), all += ST["trophies"][g]["total"].integer();
-    gtext(lh, x, ly + lh * 1.7f, ORANGE, upper(t("g.trophies")) + "  " + std::to_string(got) + " / " + std::to_string(all) + (plat ? "  ·  " + upper(t("g.platinum")) + " × " + std::to_string(plat) : ""), false, w);
+    {
+        std::string line = upper(t("g.trophies")) + "  " + std::to_string(got) + " / " + std::to_string(all) + (plat ? "  ·  " + upper(t("g.platinum")) + " × " + std::to_string(plat) : "");
+        gtext(fit(lh, line, w), x, ly + lh * 1.7f, ORANGE, line, false, w);
+    }
     long long secs = (long long)(ST["profile"]["played"]["p1"].num(ST["playTime"]["p1"].num()) + ST["profile"]["played"]["p2"].num(ST["playTime"]["p2"].num()));
-    gtext(lh, x, ly + lh * 3.4f, ORANGE, upper(t("playTime")) + "  " + (secs > 0 ? upper(fmt_time(secs)) : upper(t("never"))), false, w);
+    {
+        std::string line = upper(t("playTime")) + "  " + (secs > 0 ? upper(fmt_time(secs)) : upper(t("never")));
+        gtext(fit(lh, line, w), x, ly + lh * 3.4f, ORANGE, line, false, w);
+    }
     if (g_editing) gpara(lh * 0.9f, x, r.Max.y - lh * 2.6f, w, HELP, t("g.typing"));
     return r.Max.y + Y(0.035f);
 }
@@ -1829,8 +1870,16 @@ std::vector<MainItem> main_items() {
         if (best) play.help += " " + t("g.h_continue", {{"mission", upper(title)}, {"when", days_ago(best)}});
     }
     m.push_back(play);
-    for (const char *id : {"saves", "settings", "trophies", "archive", "music", "profile", "extras"})
-        m.push_back({id, t((std::string("g.") + id).c_str()), t((std::string("g.h_") + id).c_str())});
+    // In groups: the game (what Play starts, its saves and trophies), what the game holds (the
+    // archive, the music, the laboratory), the player and the launcher, then Quit.
+    m.push_back({"game", t("g.gameIs", {{"game", game_name()}}), t("g.h_game")});
+    m.back().enabled = !running;
+    auto add = [&m](const char *id) { m.push_back({id, t((std::string("g.") + id).c_str()), t((std::string("g.h_") + id).c_str())}); };
+    add("saves");
+    add("trophies");
+    size_t trophies = m.size() - 1;
+    add("archive");
+    add("music");
     {  // the trophies: a goal for today (a locked one, the same all day)
         const Json &tr = trophy_set()["trophies"];
         std::vector<size_t> locked;
@@ -1840,13 +1889,14 @@ std::vector<MainItem> main_items() {
             const Json &g = tr[locked[(size_t)(time(nullptr) / 86400) % locked.size()]];
             std::string name = ru() && !g["nameRu"].str().empty() ? g["nameRu"].str() : g["name"].str();
             std::string what = ru() && !g["detailRu"].str().empty() ? g["detailRu"].str() : g["detail"].str();
-            m[3].help += " " + t("g.goal", {{"name", upper(name)}, {"what", what}});
+            m[trophies].help += " " + t("g.goal", {{"name", upper(name)}, {"what", what}});
         }
     }
-    m.push_back({"lab", ru() ? "Лаборатория" : "Laboratory", ru() ? "Статистика, достижения лаунчера, аркада, дневник, палитра команд (Ctrl+K) и консоль (~)."
-                                                                 : "Statistics, the launcher's achievements, an arcade, a journal, the command palette (Ctrl+K) and the console (~)."});
-    m.push_back({"game", t("g.gameIs", {{"game", game_name()}}), t("g.h_game")});
-    m.back().enabled = !running;
+    m.push_back({"lab", ru() ? "Лаборатория" : "Laboratory", ru() ? "Статистика, достижения лаунчера, дневник, аркада, палитра команд (Ctrl+K) и консоль (~)."
+                                                                 : "Statistics, the launcher's achievements, a journal, an arcade, the command palette (Ctrl+K) and the console (~)."});
+    add("profile");
+    add("settings");
+    add("extras");
     m.push_back({"quit", t("g.quit"), t("g.h_quit")});
     return m;
 }
@@ -1861,7 +1911,7 @@ void open_main(const MainItem &it) {
     if (it.id == "play") {
         if (ST["launch"]["running"].truthy()) play();
         else if (ST["gameDir"].str().empty()) choose_folder("set_folder");
-        else if (!ST["ready"].truthy()) { g_cat["extras"] = 2; enter("extras"); }
+        else if (!ST["ready"].truthy()) { g_cat["extras"] = 0; enter("extras"); }  // the game folder
         else { g_glitch_t0 = g_time; play(); }
     } else if (it.id == "game") switch_game(1);
     else if (it.id == "quit") {
@@ -1889,14 +1939,23 @@ void tips() {
     int slot = (int)(g_time / 12.f) + g_tip_shift + (int)(time(nullptr) / 3600);
     float phase = fmodf(g_time, 12.f), fade = ImClamp(ImMin(phase / 0.5f, (12.f - phase) / 0.5f), 0.f, 1.f);
     ImRect r(ImVec2(X(0.52f), Y(0.735f)), ImVec2(X(0.875f), Y(0.872f)));
-    std::string head_, body;
+    std::string head_, body, pic;
     std::string more_intercept(int slot);
+    const Json &beasts = LORE["bestiary"];
     std::string ic = more_on("radio", true) && slot % 4 == 3 ? more_intercept(slot) : "";
     if (!ic.empty()) {
         head_ = upper(ru() ? "Перехват Blackwatch" : "Blackwatch intercept");
         body = ic;
+    } else if (beasts.size() && slot % 5 == 4) {  // a page of the bestiary: the enemy and how to fight it
+        const Json &b = beasts[(size_t)((slot * 3) % beasts.size())];
+        head_ = upper(t("g.c_bestiary")) + " · " + upper(ru() ? b["name"].str() : b["nameEn"].str());
+        body = ru() ? b["tactic"].str() : b["tacticEn"].str();
+        if (body.empty()) body = ru() ? b["note"].str() : b["noteEn"].str();
+        pic = art_picture("beasts", b["id"].str());
     } else if (nw && (slot % 3 == 2 || !nh)) {
-        const Json &n = woi[(size_t)((slot * 7) % nw)];
+        size_t at = (size_t)((slot * 7) % nw);
+        for (int k = 0; k < nw && !woi[at]["memory"].size(); ++k) at = (at + 1) % (size_t)nw;  // one with a memory to tell
+        const Json &n = woi[at];
         char num[16];
         snprintf(num, sizeof num, "%03d", n["id"].integer());
         head_ = upper(t("g.c_woi")) + " · #" + num + " " + upper(n["name"].str());
@@ -1910,10 +1969,18 @@ void tips() {
     g_alpha *= fade;
     DL->AddRectFilled(r.Min, r.Max, col(rgba(8, 0, 1), 0.72f));
     brackets(r, U * 0.012f, RED_LINE, 1.5f);
-    float pad = U * 0.016f, h = U * 0.019f;
-    gtext(h, r.Min.x + pad, r.Min.y + pad * 0.7f, RED, head_, false, r.GetWidth() - pad * 2);
+    float pad = U * 0.016f, h = U * 0.019f, left = r.Min.x + pad;
+    if (Picture *p = pic.empty() ? nullptr : picture(pic)) {  // the enemy's picture on the left
+        float side = r.GetHeight() - pad * 1.2f;
+        ImRect pr(ImVec2(r.Min.x + pad * 0.6f, r.Min.y + pad * 0.6f), ImVec2(r.Min.x + pad * 0.6f + side, r.Min.y + pad * 0.6f + side));
+        draw_picture(p, pr, 0.f, 1.f, 1.f);
+        DL->AddRect(pr.Min, pr.Max, col(RED_LINE));
+        left = pr.Max.x + pad * 0.8f;
+    }
+    float width = r.Max.x - pad - left;
+    gtext(h, left, r.Min.y + pad * 0.7f, RED, head_, false, width);
     DL->PushClipRect(r.Min, r.Max, true);
-    gpara(U * 0.021f, r.Min.x + pad, r.Min.y + pad * 0.7f + h * 1.5f, r.GetWidth() - pad * 2, BODY_TEXT, body, 1.35f);
+    gpara(U * (pic.empty() ? 0.021f : 0.0195f), left, r.Min.y + pad * 0.7f + h * 1.5f, width, BODY_TEXT, body, 1.3f);
     DL->PopClipRect();
     g_alpha = old;
     if (clicked(r)) { ++g_tip_shift; s_row(); }
@@ -1980,16 +2047,17 @@ void main_menu() {
     if (direct >= 0) { g_main = direct; open = true; }
     if (k_back()) { s_back(); if (!more_quit_now()) open_main(items.back()); }  // Esc: quit? (twice: at once)
     title(upper(t("g.mainMenu")));
-    float h = U * 0.03f, step = n > 10 ? Y(0.0372f) : Y(0.0403f), y0 = Y(0.317f);
+    float h = U * 0.03f, step = n > 10 ? Y(0.035f) : Y(0.0403f), y0 = Y(0.31f), gap = Y(0.012f), shift = 0;
     for (int i = 0; i < n; ++i) {
         const MainItem &it = items[(size_t)i];
+        if (i && (it.id == "saves" || it.id == "archive" || it.id == "profile" || it.id == "quit")) shift += gap;  // between the groups
         float appear = ImClamp((g_time - g_screen_t0 - 0.04f * i) / 0.2f, 0.f, 1.f);
         float old = g_alpha;
         g_alpha *= appear;
         bool sel = i == g_main;
         std::string label = upper(it.label);
         if (sel) label = "[" + label + "]";
-        ImVec2 p(X(0.098f), y0 + step * i);
+        ImVec2 p(X(0.098f), y0 + step * i + shift);
         ImRect r(ImVec2(p.x - h * 0.3f, p.y), ImVec2(p.x + ImMax(tw(h, label), X(0.16f)), p.y + step));
         if (sel && more_on("hoverGlitch", false) && !more_on("reduceMotion", false) && fmodf(g_time, 0.9f) < 0.09f) p.x += (rand() % 7 - 3) * h * 0.06f;
         if (mouse_in(r) && mouse_moved() && !sel) { g_main = i; s_move(); }
@@ -2007,7 +2075,13 @@ void main_menu() {
     if (open) open_main(items[(size_t)g_main]);
     // What the item is, under the list, in the game's help colour.
     const std::string &help = items[(size_t)g_main].help;
-    if (!help.empty()) gpara(U * 0.022f, X(0.098f), Y(0.745f), X(0.31f), HELP, help, 1.35f);
+    if (!help.empty()) {
+        // A dark backing: the skyline's lit windows behind it must not eat the letters.
+        float hh = gpara(U * 0.022f, X(0.098f), Y(0.745f), X(0.31f), HELP, help, 1.35f, false), m = U * 0.012f;
+        ImRect back(ImVec2(X(0.098f) - m, Y(0.745f) - m * 0.6f), ImVec2(X(0.098f) + X(0.31f) + m, Y(0.745f) + hh + m * 0.4f));
+        DL->AddRectFilled(back.Min, back.Max, col(rgba(6, 0, 1), 0.72f * g_alpha), m * 0.5f);
+        gpara(U * 0.022f, X(0.098f), Y(0.745f), X(0.31f), HELP, help, 1.35f);
+    }
     tips();
     hints({{0, upper(t("g.confirm")), "ENTER", [&] { open_main(items[(size_t)g_main]); }}, {1, upper(t("g.quit")), "ESC", [&] { open_main(items.back()); }},
            {}, {2, upper(t("g.keysHelp")), "F1", [] { proto_help(); }}});
@@ -2189,8 +2263,10 @@ void section() {
         }
         if (n) click = list(k, c.items, c.style, Y(0.152f), Y(0.872f), Y(0.135f), sel);
     } else if (c.style == Content::DETAIL) {
-        if (n) click = list(k, c.items, c.style, Y(0.112f), Y(0.50f), rowh(), sel);
-        if (sel >= 0 && sel < n) detail_box(c.items[(size_t)sel], Y(0.525f), Y(0.872f));
+        // Entries with pictures (the bestiary) get a taller box under a shorter list.
+        bool pictures = std::any_of(c.items.begin(), c.items.end(), [](const Item &i) { return !i.picture.empty(); });
+        if (n) click = list(k, c.items, c.style, Y(0.112f), pictures ? Y(0.40f) : Y(0.50f), rowh(), sel);
+        if (sel >= 0 && sel < n) detail_box(c.items[(size_t)sel], pictures ? Y(0.425f) : Y(0.525f), Y(0.872f));
     } else {
         float top = preview(c);
         if (n) click = list(k, c.items, c.style, top, Y(0.775f), rowh(), sel);

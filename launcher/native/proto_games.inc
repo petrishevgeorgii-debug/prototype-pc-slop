@@ -1153,7 +1153,6 @@ Content lab_(const std::string &cat) {
         }
     } else {  // about
         c.style = Content::DETAIL;
-        hundred_lab(c, "about");
         Item a;
         a.kind = Item::INFO;
         a.id = "about";
@@ -1181,6 +1180,7 @@ Content lab_(const std::string &cat) {
                        L("F1 — клавиши, F5 — играть, F11 — полный экран, F12 — снимок, M — звук, - и = — громкость", "F1 — keys, F5 — play, F11 — full screen, F12 — picture, M — sound, - and = — volume")})
             k.detail.push_back(s);
         c.items.push_back(k);
+        hundred_lab(c, "about");  // after the port's own: the levels, the daily tasks
     }
     return c;
 }
