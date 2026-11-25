@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b30)
+- **The chosen button is red in every menu (Интерфейс 2008)**: the game's standard menu control (the `stdcontrol` class, compiled into each menu movie) shows the chosen button's text with a glow of its text colour, and only once a colour was set. `proto_beta.patch_highlight` makes that glow the mod's mark colour from the start, which the menus' film pass shows as red, in every movie that has the class (main menu, options, save and load, difficulty, quit, extras, credits, the pause screens...). All the HUD folder's menu movies are read for it; those with the class are written to the overrides.
+
 ### Added (b29)
 - **The game's menus as black and white film (Интерфейс 2008)**: while any of the game's menus is up (main menu, pause and its screens, map, Web of Intrigue, options, loading), the picture's last pass (post_process.frag, `THEORDER_BETA_HUD=1`) makes it black and white with grain and scan lines: the red terminal art and text read white and grey, the game behind the pause grey. What the port draws in magenta comes out red.
 - **The pause list's chosen button** lies on a red bar bound in barbed wire, the health bar's (`proto_beta.patch_pause`, protoingamepause.gfx and its picture in fe_pause): the button's glow shows the bar and no longer fades; the gradient behind the list is hidden and the black column behind it is see-through.

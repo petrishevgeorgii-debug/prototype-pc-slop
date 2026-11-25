@@ -1198,6 +1198,47 @@ def patch_pause(data):
     return edit_places(data, overlay, column)
 
 
+MARK = 0xFF00FF    # magenta: the menus' film pass (post_process.frag) shows it as the mod's red
+
+
+def patch_highlight(data):
+    """A menu movie with the standard control's chosen button in the mod's red. The control
+    (the stdcontrol class, compiled into every movie that uses it) shows the chosen button's text
+    with a glow of its text colour, set by SetHighlightColour only once a colour was set; here
+    the glow is always the mark's colour (red after the film pass). Unchanged without the class."""
+    start = pm.movie_start(data)
+    out = bytearray(data[:start])
+    changed = False
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code == 59 and b'SetHighlightColour' in data[body:end]:
+            base = body + 2
+            chunk = bytearray(data[base:end])
+            acts = pm.actions(data, base, end, [])
+            glow = None
+            for i, (pos, op, at, length, value) in enumerate(acts):
+                if op != 0x96 or not isinstance(value, list):
+                    continue
+                if value == [1, 'mTextColourSet', False] and data[at + length - 2] == 5:
+                    chunk[at + length - 1 - base] = 1     # a colour counts as set from the start
+                    changed = True
+                elif value == ['shadowColor', 1, 'mTextColour'] and i + 1 < len(acts) and acts[i + 1][1] == 0x4e:
+                    glow = (pos, acts[i + 1][0] + 1, at, length)
+            if glow is not None:
+                pos, stop, at, length = glow
+                raw = data[at:at + length]
+                first = raw[:3] if raw[0] == 9 else raw[:2]   # 'shadowColor' in the constant pool
+                if raw[0] in (8, 9):
+                    payload = first + b'\x07' + struct.pack('<I', MARK)
+                    rel = [(p - base, op, b - base, n, v) for p, op, b, n, v in acts]
+                    chunk = bytearray(pm.splice(bytes(chunk), rel, pos - base, stop - base,
+                                                b'\x96' + struct.pack('<H', len(payload)) + payload))
+                    changed = True
+            out += pm.tag(59, data[body:base] + bytes(chunk))
+            continue
+        out += data[head:end]
+    return pm.with_length(bytes(out)) if changed else data
+
+
 WHEEL_RING_DEPTH = 2   # in powerring, under its wedges and nodes (1 is the counter ring)
 
 

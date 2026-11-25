@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 22        # of this script's output (part of the cache key)
+VERSION = 23        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -612,6 +612,16 @@ def patch_all(movies, label, trainer=None, beta_hud=False):
             out[BETA_PAUSE] = proto_beta.patch_pause(movies[BETA_PAUSE])
         except (ValueError, StopIteration, IndexError, struct.error):
             pass  # another build of the pause menu: it stays as it is
+    if beta_hud:  # every menu's chosen button in the mod's red (the standard control's glow)
+        import proto_beta
+        for name, movie in movies.items():
+            try:
+                current = out.get(name) or movie
+                marked = proto_beta.patch_highlight(current)
+                if marked != current:
+                    out[name] = marked
+            except (ValueError, StopIteration, IndexError, struct.error):
+                pass  # another build of the control: it stays as it is
     if LEGAL in movies:
         try:
             out[LEGAL] = skip_bundle_menu(movies[LEGAL])
@@ -1171,6 +1181,10 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             hud_package = None
         else:
             inputs.append(hud_package)
+    # ... and every other menu movie (those with the standard control get its chosen button's red).
+    menu_movies = sorted(f for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives'))) \
+        if beta_hud and loose else []
+    inputs.extend(menu_movies)
     # ... and the pause menu's into its package (fe_pause).
     pause_package = hud / 'fe_pause.p3d.rz' if beta_hud and loose and (hud / 'fe_pause.p3d.rz').is_file() else None
     if pause_package:
@@ -1188,7 +1202,8 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     except (OSError, ValueError):
         pass
     target = out / str(HUD).replace('\\', '/').lower()
-    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'protopausegame.gfx',
+    names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives'))),
+             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     def clean():
@@ -1203,6 +1218,14 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             if display:
                 movies.update({d.name: loose_movie(d) for d in display_sources})
             movies.update({q.name: loose_movie(q) for q in quit_sources if q.is_file() and q.name not in movies})
+            for extra in menu_movies:
+                if extra.name not in movies:
+                    try:
+                        movie = loose_movie(extra)
+                    except ValueError:
+                        continue
+                    if b'SetHighlightColour' in movie:
+                        movies[extra.name] = movie
             target.mkdir(parents=True, exist_ok=True)
             patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud)
             cursor = patched.pop('.cursor', None)
