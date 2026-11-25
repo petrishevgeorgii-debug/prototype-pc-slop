@@ -505,17 +505,33 @@ def _iris(colour):
     return draw
 
 
+MAP_STREET = (190, 190, 186)     # the 2008 map's streets: flat light grey, no outline
+MAP_BLOCK = (34, 33, 33)         # its blocks: dark charcoal ...
+MAP_BLOCK_ALPHA = 205            # ... a little see-through: the ground shows in the minimap
+
+
 def _grey_map(original):
-    """The city map: the 2008 one's grey ground under white streets (the game's is near black)."""
+    """The city map (the minimap's and the pause map's picture) as in 2008: flat light grey
+    streets (as wide as the game's with their outlines) with a rough, inked edge on dark charcoal blocks that let the ground through a little;
+    the game's has narrower mid grey streets with light outlines on black."""
     def f(image):
-        px = image.load()
-        w, h = image.size
-        for y in range(h):
-            for x in range(w):
-                r, g, b, a = px[x, y]
-                if a and r + g + b < 3 * 60:  # the dark ground and blocks
-                    px[x, y] = (r + 78, g + 80, b + 80, a)
-        return image
+        from PIL import Image, ImageChops, ImageFilter
+        w, h = original.size
+        alpha = original.getchannel('A')
+        land = alpha.point(lambda a: 255 if a >= 192 else 0)
+        light = original.convert('RGB').convert('L')
+        street = ImageChops.multiply(light.point(lambda v: 255 if v >= 100 else 0), land)
+        street = ImageChops.multiply(_ink(street, 0.9, 0.7, 2008), land)   # (with its outline: wider)
+        park = ImageChops.multiply(light.point(lambda v: min(255, v * 4)), land)   # dark paths stay faint
+        grain = _noise((w, h), 2010, 0.8).point(lambda v: 128 + (v - 128) // 12)
+        block = Image.merge('RGB', [ImageChops.add(Image.new('L', (w, h), c), park.point(lambda v: v // 10), 1, 0)
+                                    for c in MAP_BLOCK])
+        road = Image.merge('RGB', [ImageChops.add(Image.new('L', (w, h), c), grain, 1, -128) for c in MAP_STREET])
+        rgb = Image.composite(road, block, street)
+        a = Image.composite(alpha, Image.composite(Image.new('L', (w, h), MAP_BLOCK_ALPHA), alpha, land), street)
+        out = Image.composite(rgb, original.convert('RGB'), land)
+        out.putalpha(a)
+        return out
     return f
 
 

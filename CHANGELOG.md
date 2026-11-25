@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b44)
+- **The city map drawn as in 2008 (Интерфейс 2008)**: the picture the minimap and the pause map share (`protohud__I1C7`) has flat light grey streets with a rough inked edge, no outlines, on dark charcoal blocks a little see-through, as the April 2008 minimap shows; b22's filter only lifted the black blocks to grey (`proto_beta._grey_map`).
+
 ### Added (b43)
 - **The minimap laid out as in 2008 (Интерфейс 2008)**: measured on the April 2008 frames, the minimap is a quarter bigger and further left (ring at 139, 591 of the HUD's 1280 x 720, 166 across), the current disguise's disc sits beside its ring on the right at its middle height and a little bigger, the second (faded) disc is hidden, and so is the awareness eye under the minimap: the 2008 HUD has neither (`proto_beta.patch_minimap`).
 

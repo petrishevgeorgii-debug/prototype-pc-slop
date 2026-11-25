@@ -112,6 +112,18 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS))
         self.assertTrue(set(pb.MINIMAP_PICTURES) <= set(pb.PERMANENT_PICTURES))
 
+    def test_the_city_map_has_light_flat_streets_on_dark_see_through_blocks(self):
+        city = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
+        city.paste((0, 0, 0, 255), (8, 8, 56, 56))            # a block ...
+        city.paste((200, 200, 200, 255), (8, 28, 56, 36))     # ... cut by a street's outline
+        city.paste((130, 130, 130, 255), (8, 30, 56, 34))     # and its fill
+        out = pb._grey_map(city)(city.copy())
+        self.assertGreater(min(out.getpixel((32, 32))[:3]), 170)                # the street, flat light grey
+        self.assertLess(abs(out.getpixel((32, 29))[0] - out.getpixel((32, 32))[0]), 15)   # no outline (grain only)
+        r, g, b, a = out.getpixel((20, 16))
+        self.assertEqual((max(r, g, b) < 60, a), (True, pb.MAP_BLOCK_ALPHA))    # a dark block, see-through
+        self.assertEqual(out.getpixel((2, 2))[3], 0)                             # the water stays clear
+
     def test_the_pause_pictures_without_the_front_end(self):
         pictures = pb.pause_pictures(None)
         self.assertIn(pb.PAUSE_BAR, pictures)
