@@ -630,11 +630,10 @@ PAUSE_TEXT = {'unhighlight': 0xD2D2D2, 'disabled': 0x767676}   # the list's othe
 TITLE_WIDTH = 164    # the title over the pause list, in the picture's pixels (the list is 150 wide)
 
 # The front end's pictures (fe_frontend): the columns of terminal art beside the menus (a kinked
-# line, numbers, blocks) become a strand of the health bar's barbed wire; the blocks that flicker
-# beside it go.
+# line, numbers, blocks) become a strand of barbed wire (_wire_strand).
 FRONT_PACKAGE = 'fe_frontend.p3d.rz'
 FRONT_LOGO = 'protomainmenu__I22.dds'       # the game's own [PROTOTYPE]
-WIRE_INK = (232, 232, 226)
+WIRE_INK = (200, 200, 194)
 
 
 def package_picture(data, name):
@@ -689,33 +688,51 @@ def pause_pictures(front=None):
     return pictures
 
 
-def _wire_mask(length):
-    """The health bar's barbed wire alone (white where its ink is), `length` x its band's height,
-    repeating."""
-    from PIL import Image, ImageChops
-    row, rows = ATLAS_WIRE
-    band = _health_atlas((512, 256), None).crop((0, row, 512, row + rows))
-    ink = ImageChops.multiply(band.getchannel('A'), band.convert('RGB').convert('L').point(lambda v: 255 if v < 90 else 0))
-    out = Image.new('L', (length, rows), 0)
-    for x in range(0, length, 512):
-        out.paste(ink, (x, 0))
-    return out
+def _wire_strand(thick, length, seed=2008):
+    """A strand of barbed wire down a `thick` x `length` mask (white where the wire is): two
+    thin wires twisted about each other and, every so often, a barb: a knot of turns with four
+    sharp points. Drawn four times the size and scaled down, so its lines stay fine."""
+    import math
+    import random
+    from PIL import Image, ImageDraw
+    k = 4
+    unit = k * thick / 28.0          # the drawing's measures are for a strand 28 across
+    big = Image.new('L', (thick * k, length * k), 0)
+    draw = ImageDraw.Draw(big)
+    cx = thick * k / 2.0
+    for side in (1, -1):
+        points = [(cx + side * 1.9 * unit * math.sin(2 * math.pi * y / (17 * unit)), y)
+                  for y in range(0, length * k + 1, 2)]
+        draw.line(points, fill=255, width=max(2, round(1.25 * unit)))
+    rng = random.Random(seed)
+    y = 14 * unit
+    while y < length * k - 8 * unit:
+        for i in range(3):           # the knot: turns of wire across the strand
+            at = y + (i - 1) * 3.2 * unit
+            draw.line([(cx - 4.2 * unit, at + 1.4 * unit), (cx + 4.2 * unit, at - 1.4 * unit)],
+                      fill=255, width=max(2, round(1.6 * unit)))
+        lean = rng.uniform(-1.5, 1.5) * unit
+        for dx, dy in ((-1, -1), (1, 1), (-1, 1), (1, -1)):   # the points, each tapering out
+            tip = (cx + dx * rng.uniform(10.5, 13) * unit, y + dy * rng.uniform(5, 8) * unit + lean)
+            root = (cx + dx * 2.0 * unit, y + dy * 1.0 * unit)
+            across = 1.3 * unit
+            draw.polygon([(root[0], root[1] - across), (root[0], root[1] + across), tip], fill=255)
+        y += rng.uniform(38, 50) * unit
+    return big.resize((thick, length), Image.LANCZOS)
 
 
 def _wire_column(original):
     """A front-end column of terminal art as a strand of barbed wire beside its line (the
     leftmost column inked for a quarter of the picture's height), the rest clear."""
     def draw(image):
-        from PIL import Image, ImageFilter
+        from PIL import Image
         w, h = image.size
         alpha = original.getchannel('A').point(lambda a: 255 if a > 60 else 0)
         ink = [sum(1 for y in range(0, h, 2) if alpha.getpixel((x, y))) for x in range(w)]
         lines = [x for x in range(w) if ink[x] * 8 >= h] or [max(range(w), key=ink.__getitem__)]
         thick = max(16, w // 9)     # the barbs' reach across the strand
         line = lines[0] - thick // 2 - 2    # left of the line's leftmost run: clear of the menu's text
-        rows = ATLAS_WIRE[1]
-        strand = _wire_mask(round(h * rows / thick)).resize((h, thick), Image.LANCZOS).transpose(Image.ROTATE_90)
-        strand = strand.filter(ImageFilter.MaxFilter(3))    # the strand itself: not thinner than a pixel
+        strand = _wire_strand(thick, h)
         wire = Image.new('RGBA', (thick, h), WIRE_INK + (255,))
         wire.putalpha(strand)
         out = Image.new('RGBA', (w, h), (0, 0, 0, 0))

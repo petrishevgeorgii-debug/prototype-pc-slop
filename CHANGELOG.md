@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b34)
+- **The front end's barbed wire is drawn for the menus** (Интерфейс 2008): b33 scaled down the health bar's wire, whose barbs are blots of ink at that size (it read as a garland). `proto_beta._wire_strand` draws two thin twisted wires with a knot and four sharp points every so often, in grey.
+
 ### Added (b33)
 - **The menus' own look, first step (Интерфейс 2008)**: until now only their colours changed.
   - **Pause list**: the GENTEK plate over it is the game's own [PROTOTYPE] in white (the main menu's picture, read from the player's fe_frontend and drawn into fe_pause's plate, `proto_beta.pause_pictures`); the boxes behind the buttons and the faint copy of the bar under them are hidden, the buttons' text is white (grey while the list is not in use) instead of dark gold and black, and the marks down the screen's sides are gone (`_pause_list`).
