@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The 2008 mod's menu pictures (scripts/proto_beta.py): the strand of barbed wire that takes the
+place of the front end's columns of terminal art, and the title over the pause list. The
+pictures here are made up."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'launcher'))
+try:
+    from PIL import Image
+    import proto_beta as pb  # noqa: E402
+except ImportError:  # no Pillow here: the pictures are not drawn
+    Image = None
+
+
+def inked(image):
+    return image.getchannel('A').point(lambda a: 255 if a > 60 else 0).getbbox()
+
+
+@unittest.skipIf(Image is None, 'Pillow is not installed')
+class MenuPictureTests(unittest.TestCase):
+    def test_the_wire_runs_beside_the_column_s_line(self):
+        # a line down x = 72..74 with a kink to 82, numbers left of it
+        art = Image.new('RGBA', (256, 512), (0, 0, 0, 0))
+        art.paste((200, 0, 0, 255), (72, 0, 75, 300))
+        art.paste((200, 0, 0, 255), (82, 300, 84, 512))
+        art.paste((200, 0, 0, 255), (40, 100, 60, 110))
+        wire = pb._wire_column(art)(art.copy())
+        self.assertEqual(wire.size, art.size)
+        left, top, right, bottom = inked(wire)
+        self.assertLessEqual(right, 72)          # clear of the line, so of the menu's text
+        self.assertGreaterEqual(left, 30)
+        self.assertLess(top, 40)
+        self.assertGreater(bottom, 470)          # down the whole picture
+        self.assertEqual(wire.getpixel((200, 256))[3], 0)
+
+    def test_the_title_is_the_logo_in_white_where_the_plate_was(self):
+        logo = Image.new('RGBA', (512, 128), (0, 0, 0, 0))
+        logo.paste((230, 120, 90, 255), (8, 20, 500, 110))
+        title = pb._title(logo)((256, 64), (49, 11, 207, 52))
+        left, top, right, bottom = inked(title)
+        self.assertEqual(right - left, pb.TITLE_WIDTH)
+        self.assertAlmostEqual((left + right) / 2, 128, delta=1.5)
+        self.assertAlmostEqual((top + bottom) / 2, 31.5, delta=1.5)
+        r, g, b, a = title.getpixel((128, 32))
+        self.assertEqual((r, g, b), (r, r, r))
+        self.assertEqual(a, 255)
+
+    def test_the_pause_pictures_without_the_front_end(self):
+        pictures = pb.pause_pictures(None)
+        self.assertIn(pb.PAUSE_BAR, pictures)
+        self.assertIn(pb.PAUSE_TICKS, pictures)
+        self.assertNotIn(pb.PAUSE_PLATE, pictures)
+
+
+if __name__ == '__main__':
+    unittest.main()

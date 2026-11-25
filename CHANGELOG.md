@@ -5,6 +5,11 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b33)
+- **The menus' own look, first step (Интерфейс 2008)**: until now only their colours changed.
+  - **Pause list**: the GENTEK plate over it is the game's own [PROTOTYPE] in white (the main menu's picture, read from the player's fe_frontend and drawn into fe_pause's plate, `proto_beta.pause_pictures`); the boxes behind the buttons and the faint copy of the bar under them are hidden, the buttons' text is white (grey while the list is not in use) instead of dark gold and black, and the marks down the screen's sides are gone (`_pause_list`).
+  - **Front end** (main menu, options, load, difficulty): the column of terminal art beside the menu (a kinked line, numbers, hatching, blocks) is a strand of the health bar's barbed wire, left of the text, and the blocks that flicker beside it are gone (`FRONT_FILTERS`, `FRONT_PICTURES`, written to an fe_frontend override; the prompts' copy of the package is used when there is one, as for the HUD's and now the pause's).
+
 ### Changed (b32)
 - **The chosen control's text is red in every menu, as the main menu's (Интерфейс 2008)**: b31 turned a chosen row's bar red and left its text white; the rows now read as the main menu's chosen button. `proto_beta.patch_selection` gives the mark colour to the texts only a chosen state shows (also when the state has a bar), to the colours a chosen state's frame gives a text (`textColor = ...`, the options' rows) and to the tint on a text's blurred copy; the bar or haze under the row keeps its colour, grey under the film. Controls without text take the mark on their flat red or white tint (scroll arrows, the Web of Intrigue's chosen node). The pause list's buttons keep their white text on the wire bar.
 - The save list (`storage.gfx`) and the loading and start screens are read too: the chosen save's text is red.

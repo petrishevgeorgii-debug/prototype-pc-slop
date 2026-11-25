@@ -623,16 +623,123 @@ def _menu_bar(size, box):
 PAUSE = 'protoingamepause.gfx'
 PAUSE_BAR = 'protoingamepause__I41.dds'
 PAUSE_PICTURES = {PAUSE_BAR: _menu_bar}
+PAUSE_PLATE = 'protoingamepause__I44.dds'   # over the pause list: the GENTEK plate
+PAUSE_TICKS = 'protoingamepause__I5D.dds'   # the marks down the screen's sides
+PAUSE_BACKS = ('protoingamepause__I47.dds', 'protoingamepause__I4A.dds')   # the boxes behind the list's buttons
+PAUSE_TEXT = {'unhighlight': 0xD2D2D2, 'disabled': 0x767676}   # the list's other buttons: readable, in white
+TITLE_WIDTH = 164    # the title over the pause list, in the picture's pixels (the list is 150 wide)
+
+# The front end's pictures (fe_frontend): the columns of terminal art beside the menus (a kinked
+# line, numbers, blocks) become a strand of the health bar's barbed wire; the blocks that flicker
+# beside it go.
+FRONT_PACKAGE = 'fe_frontend.p3d.rz'
+FRONT_LOGO = 'protomainmenu__I22.dds'       # the game's own [PROTOTYPE]
+WIRE_INK = (232, 232, 226)
 
 
-def patch_pictures(data, pictures=None):
+def package_picture(data, name):
+    """A package's picture (upright, with its alpha), or None."""
+    import launcher_art
+    import proto_prompts
+    found = []
+
+    def walk(start, end, current):
+        for cid, pos, header, total in proto_prompts.chunks(data, start, end):
+            if cid == 0x19000:
+                current = proto_prompts.pstring(data, pos + 12)[0]
+            if cid == 0x19002 and current == name:
+                found.append(data[pos + 16:pos + total])
+            elif header < total and cid in (0x19000, 0x19001):
+                walk(pos + header, pos + total, current)
+    walk(12, len(data), None)
+    try:
+        return launcher_art.decode(found[0], alpha=True) if found and found[0][:4] == b'GNF ' else None
+    except (ValueError, IndexError, struct.error):
+        return None
+
+
+def _title(logo):
+    """The pause list's head: the player's own [PROTOTYPE] (the main menu's picture), in white,
+    where the GENTEK plate was."""
+    def draw(size, box):
+        from PIL import Image, ImageOps
+        out = Image.new('RGBA', size, (0, 0, 0, 0))
+        art = logo.crop(logo.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox() or (0, 0) + logo.size)
+        w = min(TITLE_WIDTH, size[0] - 8)
+        h = max(1, round(art.height * w / art.width))
+        if h > size[1] - 4:
+            h = size[1] - 4
+            w = max(1, round(art.width * h / art.height))
+        art = art.resize((w, h), Image.LANCZOS)
+        grey = ImageOps.grayscale(art.convert('RGB')).point(lambda v: min(255, int(v * 1.15)))
+        art = Image.merge('RGBA', (grey, grey, grey, art.getchannel('A')))
+        out.paste(art, ((box[0] + box[2] - w) // 2, (box[1] + box[3] - h) // 2))
+        return out
+    return draw
+
+
+def pause_pictures(front=None):
+    """The pause package's pictures: the bar, no marks down the sides and, with the front end's
+    package (`front`, its bytes), the title."""
+    pictures = dict(PAUSE_PICTURES)
+    pictures[PAUSE_TICKS] = _clear
+    logo = package_picture(front, FRONT_LOGO) if front else None
+    if logo is not None:
+        pictures[PAUSE_PLATE] = _title(logo)
+    return pictures
+
+
+def _wire_mask(length):
+    """The health bar's barbed wire alone (white where its ink is), `length` x its band's height,
+    repeating."""
+    from PIL import Image, ImageChops
+    row, rows = ATLAS_WIRE
+    band = _health_atlas((512, 256), None).crop((0, row, 512, row + rows))
+    ink = ImageChops.multiply(band.getchannel('A'), band.convert('RGB').convert('L').point(lambda v: 255 if v < 90 else 0))
+    out = Image.new('L', (length, rows), 0)
+    for x in range(0, length, 512):
+        out.paste(ink, (x, 0))
+    return out
+
+
+def _wire_column(original):
+    """A front-end column of terminal art as a strand of barbed wire beside its line (the
+    leftmost column inked for a quarter of the picture's height), the rest clear."""
+    def draw(image):
+        from PIL import Image, ImageFilter
+        w, h = image.size
+        alpha = original.getchannel('A').point(lambda a: 255 if a > 60 else 0)
+        ink = [sum(1 for y in range(0, h, 2) if alpha.getpixel((x, y))) for x in range(w)]
+        lines = [x for x in range(w) if ink[x] * 8 >= h] or [max(range(w), key=ink.__getitem__)]
+        thick = max(16, w // 9)     # the barbs' reach across the strand
+        line = lines[0] - thick // 2 - 2    # left of the line's leftmost run: clear of the menu's text
+        rows = ATLAS_WIRE[1]
+        strand = _wire_mask(round(h * rows / thick)).resize((h, thick), Image.LANCZOS).transpose(Image.ROTATE_90)
+        strand = strand.filter(ImageFilter.MaxFilter(3))    # the strand itself: not thinner than a pixel
+        wire = Image.new('RGBA', (thick, h), WIRE_INK + (255,))
+        wire.putalpha(strand)
+        out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        out.paste(wire, (min(max(line - thick // 2, 0), w - thick), 0))
+        return out
+    return draw
+
+
+FRONT_PICTURES = {'protomainmenu__I28.dds': _clear}
+FRONT_FILTERS = {'protoselectdifficulty__IF.dds': _wire_column,
+                 'protocontrolleroptiongamepad__I7.dds': _wire_column,
+                 'protomainmenu__I2B.dds': _wire_column}
+
+
+def patch_pictures(data, pictures=None, filters=None):
     """fe_ingame (bytes) with the 2008 HUD's pictures, or another package with `pictures` (name:
-    how it is drawn); returns (data, replaced)."""
+    how it is drawn) and `filters` (name: how it is made from the game's); returns (data,
+    replaced)."""
     import launcher_art
     import proto_prompts
     from PIL import Image
-    filters = BETA_FILTERS if pictures is None else {}
-    pictures = BETA_PICTURES if pictures is None else pictures
+    if pictures is None and filters is None:
+        pictures, filters = BETA_PICTURES, BETA_FILTERS
+    pictures, filters = pictures or {}, filters or {}
     wanted = set(pictures) | set(filters)
     found = []
 
@@ -1162,6 +1269,71 @@ def exports(data):
 
 
 def patch_pause(data):
+    """protoingamepause.gfx with the 2008 pause list (_pause_bar) and, once the bar is in, the
+    list around it (_pause_list)."""
+    barred = _pause_bar(data)
+    return _pause_list(barred) if barred != data else data
+
+
+def _owners(data, char):
+    """The sprites that place a character."""
+    out = []
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39:
+            for c2, _, b2, e2 in pm.tags(data, body + 4, end):
+                if c2 in (26, 70) and _parse_place(data, b2, c2, e2).get('char') == char:
+                    out.append(struct.unpack_from('<H', data, body)[0])
+                    break
+    return out
+
+
+def _pause_list(data):
+    """The pause list as bare text: the boxes behind its buttons are hidden, as is the faint copy
+    of the bar under the buttons that are not chosen, and their text is white (dim when the list
+    is not in use) instead of dark gold and black."""
+    ids = image_ids(data)
+    for name in PAUSE_BACKS:
+        for shape in (_shapes_with(data, ids[name]) if name in ids else ()):
+            data = hide_char(data, shape)
+    bar = ids.get(PAUSE_BAR)
+    pulse = _sprite_placing(data, WIRE_BAR)
+    for shape in (_shapes_with(data, bar) if bar is not None else ()):
+        for holder in _owners(data, shape):          # the sprite that is the bar's picture
+            for owner in _owners(data, holder):
+                if owner == pulse:
+                    continue
+
+                def faint(f, holder=holder):         # a flat, faint copy of it
+                    if f.get('char') != holder or f.get('cx', (None, None))[1] is None:
+                        return False
+                    mul, add = f['cx']
+                    f['cx'] = ((mul[0], mul[1], mul[2], 0) if mul else (0, 0, 0, 0), add)
+                    return True
+                data = edit_places(data, owner, faint)
+    button = exports(data).get('PauseButton')
+    colours = {}
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == button:
+            state = None
+            for c2, _, b2, e2 in pm.tags(data, body + 4, end):
+                if c2 == 43:
+                    state = data[b2:data.index(b'\0', b2)].decode('latin-1').lower()
+                elif c2 in (26, 70) and state in PAUSE_TEXT:
+                    f = _parse_place(data, b2, c2, e2)
+                    if f.get('name') == b'txtLabel' and 'char' in f:
+                        colours[f['char']] = PAUSE_TEXT[state]
+    if not colours:
+        return data
+    start = pm.movie_start(data)
+    out = bytearray(data[:start])
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        char = struct.unpack_from('<H', data, body)[0] if code == 37 else None
+        new = _edit_colour(data, body, end, colours[char]) if char in colours else None
+        out += pm.tag(37, new) if new is not None else data[head:end]
+    return pm.with_length(bytes(out))
+
+
+def _pause_bar(data):
     """protoingamepause.gfx with the 2008 pause list: the chosen button lies on a red bar bound
     in barbed wire (the button's glow, a soft blob that faded to a quarter, takes the bar's picture
     and stays whole); the gradient behind the list is hidden (its picture is the bar's now) and

@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 25        # of this script's output (part of the cache key)
+VERSION = 26        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1190,10 +1190,16 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     menu_movies = sorted(f for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))) \
         if beta_hud and loose else []
     inputs.extend(menu_movies)
-    # ... and the pause menu's into its package (fe_pause).
-    pause_package = hud / 'fe_pause.p3d.rz' if beta_hud and loose and (hud / 'fe_pause.p3d.rz').is_file() else None
-    if pause_package:
-        inputs.append(pause_package)
+    # ... and the pause menu's into its package (fe_pause), the front end's into its own
+    # (fe_frontend); the prompts' copy of either when they made one, as for the HUD's.
+    def package(name):
+        if not (beta_hud and loose):
+            return None
+        found = next((Path(r) / str(HUD).replace('\\', '/').lower() / name for r in base_roots
+                      if (Path(r) / str(HUD).replace('\\', '/').lower() / name).is_file()), hud / name)
+        return found if found.is_file() else None
+    pause_package, front_package = package('fe_pause.p3d.rz'), package('fe_frontend.p3d.rz')
+    inputs.extend(p for p in (pause_package, front_package) if p)
     key = hashlib.sha256(json.dumps({
         'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
@@ -1208,7 +1214,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
         pass
     target = out / str(HUD).replace('\\', '/').lower()
     names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))),
-             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'protopausegame.gfx',
+             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     def clean():
@@ -1247,12 +1253,22 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             if pause_package and pause_bar:
                 import proto_beta
                 import proto_prompts
-                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(pause_package), proto_beta.PAUSE_PICTURES)
+                front = proto_prompts.read_rz(front_package) if front_package else None
+                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(pause_package),
+                                                              proto_beta.pause_pictures(front))
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_pause.p3d.rz', package)
                     log('Beta 2008: the pause menu\'s list, its chosen button on a bar of barbed wire')
                 else:  # without the bar's picture the list stays the game's
                     (target / BETA_PAUSE.lower()).unlink(missing_ok=True)
+            if front_package:
+                import proto_beta
+                import proto_prompts
+                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(front_package),
+                                                              proto_beta.FRONT_PICTURES, proto_beta.FRONT_FILTERS)
+                if pictures:
+                    proto_prompts.write_rz(target / 'fe_frontend.p3d.rz', package)
+                    log('Beta 2008: barbed wire down the front end\'s menus')
         else:
             found = archive_movies(archives)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]
