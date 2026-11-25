@@ -68,5 +68,21 @@ class MinimapTests(unittest.TestCase):
         self.assertEqual(pb.patch_minimap(data), data)
 
 
+class QuickSelectTests(unittest.TestCase):
+    def test_the_slot_keeps_the_icon_gold_and_the_flash_red(self):
+        head = b'GFX\x08' + b'\0\0\0\0' + b'\x08\0' + struct.pack('<HH', 0x1e00, 1)
+        icon = pm.tag(26, pb._build_place({'move': 0, 'depth': 4, 'char': 10, 'name': b'iconWrapper',
+                                           'cx': ((0, 0, 0, 256), (255, 255, 255, 0))}))
+        glow = pm.tag(26, pb._build_place({'move': 0, 'depth': 1, 'char': 10,
+                                           'cx': ((0, 0, 0, 192), (255, 255, 235, 0))}))
+        slot = pm.tag(39, struct.pack('<HH', 20, 1) + icon + glow + SHOW + END)
+        hud = pm.tag(39, struct.pack('<HH', 21, 1) + place(1, 20, b'slot0', 0, 0) + SHOW + END)
+        data = pm.with_length(head + sprite(10) + slot + hud + SHOW + END)
+        out = pb.patch_quick_select(data)
+        rows = {f['depth']: f['cx'] for f in pb._places(out, 20)}
+        self.assertEqual(rows[4], ((256, 256, 256, 256), None))
+        self.assertEqual(rows[1], ((0, 0, 0, 192), (255, 255, 235, 0)))   # (its picture is not the flash's here)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -119,7 +119,35 @@ def patch_hud(data):
     data = edit_deep(data, locate, 'SetAwarenessWatched')
     data = patch_health(data)
     data = patch_powers(data)
+    data = patch_quick_select(data)
     return patch_minimap(data)
+
+
+def patch_quick_select(data):
+    """protohud.gfx with the quick select's slots (keys 1-4) in the power wheel's style: the
+    power's icon keeps its gold (the wheel's, BETA_FILTERS) as it flashes and fades, where the
+    game washed it cream and white, and the flash under it is the wheel's red smoke throughout
+    (it went white, then red). Its pictures (smoke, no outline): BETA_PICTURES."""
+    slot = _sprite_placing(data, b'slot0')     # the slot's sprite (all four are the same)
+    icon = next((f['depth'] for f in _places(data, slot) if f.get('name') == b'iconWrapper'), None) \
+        if slot is not None else None
+    if icon is None:
+        return data
+
+    flash = next((f['depth'] for f in _places(data, slot) if f.get('char') in _shapes_with(data, image_ids(data).get('protohud__I25.dds', -1))), None)
+
+    def gold(f):
+        if 'cx' not in f:
+            return False
+        mul, add = f['cx']
+        if f['depth'] == icon:
+            f['cx'] = ((256, 256, 256, mul[3] if mul else 256), None)
+            return True
+        if f['depth'] == flash and add is not None:   # the flash: the wheel's red smoke, no white
+            f['cx'] = (mul, (175, 14, 10, add[3]))
+            return True
+        return False
+    return edit_places(data, slot, gold)
 
 
 # The minimap as in the April 2008 build (measured on its frames, in the HUD's 1280 x 720): a
@@ -697,6 +725,10 @@ BETA_PICTURES['protohud__I31.dds'] = _smoke_blob   # the chosen power's wedge: r
 BETA_PICTURES['protohud__I50.dds'] = _smoke_blob   # under the chosen power: red smoke
 BETA_PICTURES['protohud__I54.dds'] = _smoke_ring   # the chosen power's ring: the wheel's smoke
 BETA_PICTURES['protohud__I59.dds'] = _clear        # the wheel's side arcs (none in 2008)
+# The quick select (keys 1-4: the powers' slots over the wheel's place): the slot's flash, a red
+# wedge, is red smoke as under the wheel's chosen power; its cream outline goes (patch_quick_select)
+BETA_PICTURES['protohud__I25.dds'] = _smoke_blob
+BETA_PICTURES['protohud__I27.dds'] = _clear
 
 
 BETA_PICTURES['protohud__I10B.dds'] = _clear       # the bracket by the health bar

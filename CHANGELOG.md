@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed (b45)
+- **The quick select (keys 1-4) in the power wheel's style (Интерфейс 2008)**: its slots flashed the release's red wedge with a cream outline and washed the power's icon white. Now the flash is the wheel's red smoke (`protohud__I25`, red throughout, no white), the outline is gone (`I27`) and the icon keeps the wheel's gold as it fades (`proto_beta.patch_quick_select`).
+
 ### Changed (b44)
 - **The city map drawn as in 2008 (Интерфейс 2008)**: the picture the minimap and the pause map share (`protohud__I1C7`) has flat light grey streets with a rough inked edge, no outlines, on dark charcoal blocks a little see-through, as the April 2008 minimap shows; b22's filter only lifted the black blocks to grey (`proto_beta._grey_map`).
 
