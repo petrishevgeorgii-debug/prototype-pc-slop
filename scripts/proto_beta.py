@@ -1203,8 +1203,23 @@ def _wire_column(original, logo=None):
     return draw
 
 
-# (the main menu shows a second, stretched copy of the column over the first: that one goes)
-FRONT_PICTURES = {'protomainmenu__I28.dds': _clear, 'protomainmenu__I2B.dds': _clear}
+def _wire_run(size, box):
+    """The main menu's barbed wire (MAIN_WIRE): a strand down the picture, its barbs as far apart
+    as they will be once the picture is laid across the screen, MAIN_WIRE_THICK px thick."""
+    from PIL import Image
+    w, h = size
+    x0, y0, x1, y1 = MAIN_WIRE
+    import math
+    along = math.hypot(x1 - x0, y1 - y0)
+    thick = 96
+    strand = _wire_strand(thick, int(round(thick * along / MAIN_WIRE_THICK)))
+    wire = Image.new('RGBA', strand.size, WIRE_INK + (255,))
+    wire.putalpha(strand)
+    return wire.resize((w, h), Image.LANCZOS)
+
+
+# (the main menu's second, stretched copy of the column: its I28 is the menu's wire now)
+FRONT_PICTURES = {'protomainmenu__I28.dds': _wire_run, 'protomainmenu__I2B.dds': _clear}
 FRONT_COLUMNS = ('protoselectdifficulty__IF.dds', 'protocontrolleroptiongamepad__I7.dds')
 FRONT_FILTERS = {**{name: _wire_column for name in FRONT_COLUMNS}, **FRONT_CORNERS}
 LOGO_WIDTH = 176     # the logo over a front-end screen's title, in a 256-wide column's pixels
@@ -1785,11 +1800,179 @@ def exports(data):
     return out
 
 
+# The 2008 mod's main menu: the list torn in two across a strand of barbed wire that runs up
+# the screen at MAIN_TILT. Over it, New Game and Continue, big; under it, along it, the rest,
+# small. The game's [PROTOTYPE] at the top left with the profile under it; the column of wire
+# and logo the other front-end screens keep is not shown. Every place keeps its intro: its
+# keyframes move with its resting place.
+MAIN_TILT = -4.0                    # degrees (negative: rising to the right)
+MAIN_LEFT = 70                      # the list's left edge, px
+MAIN_WIRE_Y = 470                   # the wire's height at the screen's middle
+MAIN_WIRE = (-40, None, 1320, None)  # its ends' x (their y follow the tilt)
+MAIN_WIRE_THICK = 24
+MAIN_BIG, MAIN_SMALL = 1.6, 0.92    # the buttons' scales over and under the wire
+MAIN_OVER = (('mcBtnNew', -112), ('mcBtnContinue', -64))        # their tops from the wire
+MAIN_UNDER = (('mcBtnOptions', 0), ('mcBtnExtra', 330), ('mcBtnQuit', 660),
+              ('mcBtnSwitchProfile', 660), ('mcBtnDev', 960))   # their left from MAIN_LEFT
+MAIN_UNDER_GAP = 18
+MAIN_LOGO = (210, 78, 0.56)         # the logo's middle and scale
+MAIN_PROFILE = (72, 128)            # the profile's name
+MAIN_TEXT = (-152.85, -23.25)       # a protoButton's text box from its place, at scale 1
+MAIN_LOGO_DEPTH, MAIN_GLOW_DEPTH, MAIN_WIRE_DEPTH, MAIN_COLUMN_DEPTH, MAIN_PROFILE_DEPTH = 17, 19, 21, 23, 35
+
+
+def _wire_y(x):
+    import math
+    return MAIN_WIRE_Y + (x - 640) * math.tan(math.radians(MAIN_TILT))
+
+
+MAIN_WIRE = (MAIN_WIRE[0], _wire_y(MAIN_WIRE[0]), MAIN_WIRE[2], _wire_y(MAIN_WIRE[2]))
+
+
+def _turned(scale, turn, at):
+    """An affine map (a, b, c, d, tx, ty) in px, x' = a x + c y + tx, y' = b x + d y + ty:
+    scaled, turned `turn` degrees (clockwise on the screen), moved to `at`."""
+    import math
+    t = math.radians(turn)
+    co, si = math.cos(t), math.sin(t)
+    return (scale * co, scale * si, -scale * si, scale * co, at[0], at[1])
+
+
+def _compose(A, B):
+    return (A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1],
+            A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
+            A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5])
+
+
+def _inverse(A):
+    det = A[0] * A[3] - A[1] * A[2]
+    a, b, c, d = A[3] / det, -A[1] / det, -A[2] / det, A[0] / det
+    return (a, b, c, d, -(a * A[4] + c * A[5]), -(b * A[4] + d * A[5]))
+
+
+def _from_swf(m):
+    sx, sy, r0, r1, tx, ty = m
+    return (sx / 65536, r0 / 65536, r1 / 65536, sy / 65536, tx / 20, ty / 20)
+
+
+def _to_swf(A):
+    return (int(round(A[0] * 65536)), int(round(A[3] * 65536)), int(round(A[1] * 65536)),
+            int(round(A[2] * 65536)), int(round(A[4] * 20)), int(round(A[5] * 20)))
+
+
+def _text_at(left, top, scale, turn):
+    """A protoButton's place with its text box's top left at (left, top) px."""
+    A = _turned(scale, turn, (0, 0))
+    dx, dy = MAIN_TEXT
+    return _turned(scale, turn, (left - (A[0] * dx + A[2] * dy), top - (A[1] * dx + A[3] * dy)))
+
+
+def _laid_across(x0, y0, x1, y1, thick, size=(128, 512)):
+    """A picture standing `size` (its middle at its place) laid from (x0, y0) to (x1, y1),
+    `thick` px across."""
+    import math
+    length = math.hypot(x1 - x0, y1 - y0)
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    a, s = thick / size[0], length / size[1]
+    return (-uy * a, ux * a, ux * s, uy * s, (x0 + x1) / 2, (y0 + y1) / 2)
+
+
+def relayout_root(data, targets, opaque_last=(), clear=()):
+    """The movie with its main timeline's places moved: targets {depth or instance name: affine
+    map of the resting (last) place}; each keyframe keeps its offset from the rest. opaque_last:
+    depths whose last colour keyframe becomes opaque (an intro that ended clear); clear: depths
+    clear throughout."""
+    start = pm.movie_start(data)
+    rest, names, last_cx = {}, {}, {}
+    count = 0
+    for code, _, body, end in pm.tags(data, start, len(data)):
+        if code in (26, 70):
+            f = _parse_place(data, body, code, end)
+            if 'name' in f:
+                names[f['name'].decode('latin-1')] = f['depth']
+            if 'matrix' in f:
+                rest[f['depth']] = _from_swf(f['matrix'])
+            if 'cx' in f:
+                last_cx[f['depth']] = count
+            count += 1
+    moves = {}
+    for key, target in targets.items():
+        depth = key if isinstance(key, int) else names.get(key)
+        if depth is not None and depth in rest:
+            moves[depth] = _compose(target, _inverse(rest[depth]))
+    seen = [0]
+
+    def edit(f):
+        i = seen[0]
+        seen[0] += 1
+        d = f['depth']
+        changed = False
+        if d in moves and 'matrix' in f:
+            f['matrix'] = _to_swf(_compose(moves[d], _from_swf(f['matrix'])))
+            changed = True
+        if d in opaque_last and last_cx.get(d) == i:
+            f['cx'] = ((256, 256, 256, 256), None)
+            changed = True
+        if d in clear:
+            f['cx'] = ((256, 256, 256, 0), None)
+            changed = True
+        return None if changed else False
+    return edit_root_places(data, edit)
+
+
+def patch_main_menu(data):
+    """protomainmenu.gfx in the 2008 mod's layout (MAIN_*)."""
+    targets = {}
+    for name, top in MAIN_OVER:
+        targets[name] = _text_at(MAIN_LEFT, _wire_y(MAIN_LEFT) + top, MAIN_BIG, MAIN_TILT)
+    for name, left in MAIN_UNDER:
+        x = MAIN_LEFT + left
+        targets[name] = _text_at(x, _wire_y(x) + MAIN_UNDER_GAP, MAIN_SMALL, MAIN_TILT)
+    rest = {}
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (26, 70):
+            f = _parse_place(data, body, code, end)
+            if 'matrix' in f:
+                rest[f['depth']] = _from_swf(f['matrix'])
+    if MAIN_LOGO_DEPTH not in rest:
+        raise ValueError('no logo in the main menu')
+    logo = _turned(MAIN_LOGO[2], 0, MAIN_LOGO[:2])
+    targets[MAIN_LOGO_DEPTH] = logo
+    if MAIN_GLOW_DEPTH in rest:   # the logo's glow follows it
+        targets[MAIN_GLOW_DEPTH] = _compose(_compose(logo, _inverse(rest[MAIN_LOGO_DEPTH])), rest[MAIN_GLOW_DEPTH])
+    targets[MAIN_WIRE_DEPTH] = _laid_across(*MAIN_WIRE, MAIN_WIRE_THICK)
+    targets[MAIN_PROFILE_DEPTH] = _turned(1, 0, MAIN_PROFILE)
+    return relayout_root(data, targets, opaque_last=(MAIN_LOGO_DEPTH, MAIN_WIRE_DEPTH),
+                         clear=(MAIN_COLUMN_DEPTH,))
+
+
+# The pause list's buttons as tags on the wire: each turned PAUSE_TILT about the start of its text.
+PAUSE_TILT = MAIN_TILT
+PAUSE_TEXT_X = -68.0                # a pause button's text from its place, px
+
+
+def _pause_tilt(data):
+    sprite = exports(data).get('PauseOverlay')
+    if sprite is None:
+        raise ValueError('no PauseOverlay')
+
+    def edit(f):
+        name = f.get('name', b'')
+        if 'matrix' not in f or not (name.startswith(b'mcBtn') or name.startswith(b'mcBk')):
+            return False
+        M = _from_swf(f['matrix'])
+        pivot = (M[4] + PAUSE_TEXT_X, M[5])     # (a box behind a button: about the same point)
+        turn = _compose(_turned(1, PAUSE_TILT, pivot), _turned(1, 0, (-pivot[0], -pivot[1])))
+        f['matrix'] = _to_swf(_compose(turn, M))
+        return None
+    return edit_places(data, sprite, edit)
+
+
 def patch_pause(data):
     """protoingamepause.gfx with the 2008 pause list (_pause_bar) and, once the bar is in, the
     list around it (_pause_list)."""
     barred = _pause_bar(data)
-    return _pause_list(barred) if barred != data else data
+    return _pause_tilt(_pause_list(barred)) if barred != data else data
 
 
 def _owners(data, char):

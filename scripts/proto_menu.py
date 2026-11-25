@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 41        # of this script's output (part of the cache key)
+VERSION = 42        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -461,6 +461,7 @@ LEGAL = 'protolegalscreen.gfx'
 # The 2008 beta mod's HUD (scripts/proto_beta.py), when the launcher has it on.
 BETA_HUD = 'protohud.gfx'
 BETA_PAUSE = 'protoingamepause.gfx'   # the pause menu's list (proto_beta.patch_pause)
+BETA_MAIN = 'protomainmenu.gfx'       # the main menu's layout (proto_beta.patch_main_menu)
 
 
 def main_pointer(data):
@@ -614,6 +615,12 @@ def patch_all(movies, label, trainer=None, beta_hud=False):
                 out['.pause'] = b'1'
         except (ValueError, StopIteration, IndexError, struct.error):
             pass  # another build of the pause menu: it stays as it is
+    if beta_hud and BETA_MAIN in movies:
+        try:
+            import proto_beta
+            out[BETA_MAIN] = proto_beta.patch_main_menu(out.get(BETA_MAIN) or movies[BETA_MAIN])
+        except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+            pass  # another build of the main menu: it keeps its layout
     if beta_hud:  # every menu's chosen control in the mod's red (the HUD is not a menu: no film there)
         import proto_beta
         for name, movie in movies.items():

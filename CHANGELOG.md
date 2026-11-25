@@ -5,6 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b50)
+- **The main menu rebuilt (Интерфейс 2008)**: a strand of barbed wire runs up across the whole screen at a slant; over it New Game and Continue in big letters, under it and along it Options, Extras and Quit in small ones, every button turned to the wire's slant. The game's [PROTOTYPE] sits at the top left with the profile under it; the column of wire and logo is gone from this screen (the other front-end screens keep it). The intro plays as before, each piece flickering or sliding in at its new place (`proto_beta.patch_main_menu`, `MAIN_*`; the wire is the menu's own `protomainmenu__I28`, `_wire_run`).
+- **The pause list's buttons as tags (Интерфейс 2008)**: each button of the list down the left of every pause screen is turned to the main menu's slant about the start of its text (`proto_beta._pause_tilt`).
+
 ### Removed (b49)
 - **Blood on the screen after a consume**: b47's splash is gone entirely: the pass's `blood` and `blood_seed`, gpu/shim/port_beta.cpp, the menu bridge's `beta_blood`, the Lua flag `b` and the launcher's flag. The picture and the game side are as in b46.
 
