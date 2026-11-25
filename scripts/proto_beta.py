@@ -1815,8 +1815,8 @@ MAIN_OVER = (('mcBtnNew', -112), ('mcBtnContinue', -64))        # their tops fro
 MAIN_UNDER = (('mcBtnOptions', 0), ('mcBtnExtra', 330), ('mcBtnQuit', 660),
               ('mcBtnSwitchProfile', 660), ('mcBtnDev', 960))   # their left from MAIN_LEFT
 MAIN_UNDER_GAP = 18
-MAIN_LOGO = (210, 78, 0.56)         # the logo's middle and scale
-MAIN_PROFILE = (72, 128)            # the profile's name
+MAIN_LOGO = (210, 106, 0.56)        # the logo's middle and scale (under the screen's frame)
+MAIN_PROFILE = (72, 204)            # the profile's name (under the screen's name)
 MAIN_TEXT = (-152.85, -23.25)       # a protoButton's text box from its place, at scale 1
 MAIN_LOGO_DEPTH, MAIN_GLOW_DEPTH, MAIN_WIRE_DEPTH, MAIN_COLUMN_DEPTH, MAIN_PROFILE_DEPTH = 17, 19, 21, 23, 35
 
@@ -1944,6 +1944,68 @@ def patch_main_menu(data):
     targets[MAIN_PROFILE_DEPTH] = _turned(1, 0, MAIN_PROFILE)
     return relayout_root(data, targets, opaque_last=(MAIN_LOGO_DEPTH, MAIN_WIRE_DEPTH),
                          clear=(MAIN_COLUMN_DEPTH,))
+
+
+# The front end's other lists (Options' tabs, the difficulties, Extras, saves, credits) in the
+# main menu's slant: every protoButton turned MAIN_TILT about the start of its text.
+BUTTON_EXPORT = 'protoButton'
+BUTTON_PIVOT = (MAIN_TEXT[0], MAIN_TEXT[1] + 16)     # its text's left, half way down, at scale 1
+
+
+def _imports_of(data, export):
+    out = []
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (57, 71):
+            e0 = data.index(b'\0', body)
+            p = e0 + 1 + (2 if code == 71 else 0)
+            for _ in range(struct.unpack_from('<H', data, p)[0]):
+                char = struct.unpack_from('<H', data, p + 2)[0]
+                e1 = data.index(b'\0', p + 4)
+                if data[p + 4:e1].decode('latin-1') == export:
+                    out.append(char)
+                p = e1 + 1
+    return out
+
+
+def tilt_buttons(data, export=BUTTON_EXPORT, turn=None):
+    """The movie with every place of an imported `export` (a protoButton) turned `turn` degrees
+    about the start of its text, through all its keyframes."""
+    turn = MAIN_TILT if turn is None else turn
+    chars = set(_imports_of(data, export))
+    if not chars:
+        return data
+
+    def editor():
+        held = {}      # depth: the turn about its pivot, while it holds a button
+
+        def edit(f):
+            d = f['depth']
+            if 'char' in f and not f['move']:
+                held.pop(d, None)
+            if 'char' in f:
+                if f['char'] not in chars:
+                    held.pop(d, None)
+                    return False
+                if d not in held:
+                    M = _from_swf(f['matrix']) if 'matrix' in f else (1, 0, 0, 1, 0, 0)
+                    px = M[0] * BUTTON_PIVOT[0] + M[2] * BUTTON_PIVOT[1] + M[4]
+                    py = M[1] * BUTTON_PIVOT[0] + M[3] * BUTTON_PIVOT[1] + M[5]
+                    held[d] = _compose(_turned(1, turn, (px, py)), _turned(1, 0, (-px, -py)))
+            if d not in held:
+                return False
+            M = _from_swf(f['matrix']) if 'matrix' in f else ((1, 0, 0, 1, 0, 0) if 'char' in f else None)
+            if M is None:
+                return False
+            f['matrix'] = _to_swf(_compose(held[d], M))
+            return None
+        return edit
+    out = edit_root_places(data, editor())
+    owners = set()
+    for char in chars:
+        owners.update(_owners(out, char))
+    for sprite in sorted(owners):
+        out = edit_places(out, sprite, editor())
+    return out
 
 
 # The pause list's buttons as tags on the wire: each turned PAUSE_TILT about the start of its text.

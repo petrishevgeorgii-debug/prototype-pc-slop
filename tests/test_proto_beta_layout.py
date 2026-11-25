@@ -159,5 +159,35 @@ class PauseTiltTests(unittest.TestCase):
             pb._pause_tilt(movie(shape(1)))
 
 
+class ButtonTiltTests(unittest.TestCase):
+    def test_every_imported_button_turns_about_its_text(self):
+        imp = pm.tag(57, b'protocontrols.swf\0' + struct.pack('<HH', 1, 5) + b'protoButton\0')
+        inner = pm.tag(39, struct.pack('<HH', 6, 2) + place(1, 5, (1000, 2000), name=b'mcOptionBtn0')
+                       + place(2, 1, (1000, 3000)) + SHOW
+                       + place(1, at=(1200, 2000), move=True) + SHOW + END)
+        out = pb.tilt_buttons(movie(shape(1), imp, inner, place(1, 6, (0, 0))))
+        rows = []
+        for code, _, body, end in pm.tags(out, pm.movie_start(out), len(out)):
+            if code == 39:
+                rows = [pb._parse_place(out, b2, c2, e2) for c2, _, b2, e2 in pm.tags(out, body + 4, end)
+                        if c2 in (26, 70)]
+        first, other, moved = rows
+        self.assertEqual(other['matrix'], (65536, 65536, 0, 0, 1000, 3000))
+        for m in (first['matrix'], moved['matrix']):
+            a, b = pb._from_swf(m)[:2]
+            self.assertAlmostEqual(math.degrees(math.atan2(b, a)), pb.MAIN_TILT, places=2)
+        # the pivot (its text's start) stays where it was at the first keyframe
+        a, b, c, d, tx, ty = pb._from_swf(first['matrix'])
+        px, py = pb.BUTTON_PIVOT
+        self.assertAlmostEqual(a * px + c * py + tx, 50 + px, delta=0.05)
+        self.assertAlmostEqual(b * px + d * py + ty, 100 + py, delta=0.05)
+        # the second keyframe keeps its 10 px slide, turned
+        self.assertAlmostEqual(pb._from_swf(moved['matrix'])[4] - tx, 10 * math.cos(math.radians(pb.MAIN_TILT)), delta=0.05)
+
+    def test_a_movie_without_buttons_stays(self):
+        data = movie(shape(1), place(1, 1, (0, 0)))
+        self.assertIs(pb.tilt_buttons(data), data)
+
+
 if __name__ == '__main__':
     unittest.main()
