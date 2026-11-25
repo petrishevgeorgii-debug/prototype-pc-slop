@@ -231,6 +231,53 @@ def _grey_map(original):
     return f
 
 
+def _red_icon(original):
+    """A disguise's icon (soldier, Alex, tank, helicopter) in the 2008 style: the black figure turns
+    a light red, its pale outline a dark red, for the red disc behind it (_disguise_disc)."""
+    def f(image):
+        px = image.load()
+        w, h = image.size
+        for y in range(h):
+            for x in range(w):
+                r, g, b, a = px[x, y]
+                if not a:
+                    continue
+                light = (r + g + b) / (3 * 255)  # 0: the figure, 1: its outline
+                px[x, y] = (int(250 - 150 * light), int(150 - 150 * light), int(150 - 150 * light), a)
+        return image
+    return f
+
+
+def _disguise_disc(size, box):
+    """The disguise's disc (the ring behind the icons by the minimap): a red disc with a rough dark
+    rim, as the 2008 one."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import math
+    import random
+    w, h = size
+    k = 2
+    im = Image.new('RGBA', (w * k, h * k), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(im)
+    cx, cy = (box[0] + box[2]) / 2 * k, (box[1] + box[3]) / 2 * k
+    outer = (box[2] - box[0]) / 2 * k * 0.97
+    dr.ellipse((cx - outer, cy - outer, cx + outer, cy + outer), fill=(120, 6, 8, 255))
+    inner = outer * 0.86
+    dr.ellipse((cx - inner, cy - inner, cx + inner, cy + inner), fill=(205, 28, 30, 255))
+    rnd = random.Random(2008)
+    for _ in range(46):  # scratches along the rim
+        a = rnd.uniform(0, 2 * math.pi)
+        r0 = rnd.uniform(inner * 0.92, outer)
+        length = rnd.uniform(0.06, 0.18) * outer
+        turn = a + math.pi / 2 + rnd.uniform(-0.6, 0.6)
+        x0, y0 = cx + r0 * math.cos(a), cy + r0 * math.sin(a)
+        dr.line((x0, y0, x0 + length * math.cos(turn), y0 + length * math.sin(turn)),
+                fill=(70, 0, 2, 255), width=max(1, int(outer * rnd.uniform(0.02, 0.04))))
+    mask = Image.new('L', im.size, 0)
+    ImageDraw.Draw(mask).ellipse((cx - outer, cy - outer, cx + outer, cy + outer), fill=255)
+    im.putalpha(Image.composite(im.getchannel('A'), Image.new('L', im.size, 0), mask))
+    return im.filter(ImageFilter.SMOOTH).resize(size, Image.LANCZOS)
+
+
 # name: (how it is drawn, from the size and the original's picture box), or a filter of the original
 BETA_PICTURES = {
     'protohud__I1D0.dds': _ring,       # the minimap's ring
@@ -242,7 +289,11 @@ BETA_PICTURES = {
     'protohud__I1E6.dds': _alert,      # the awareness lens: the 2008 alert icon
     'protohud__IF0.dds': _bullseye,    # the health bar's emblem
 }
-BETA_FILTERS = {'protohud__I1C7.dds': _grey_map}
+BETA_FILTERS = {'protohud__I1C7.dds': _grey_map,
+                # the disguises' icons by the minimap (I208, shared with other pictures, stays)
+                'protohud__I204.dds': _red_icon, 'protohud__I206.dds': _red_icon,
+                'protohud__I20A.dds': _red_icon, 'protohud__I20C.dds': _red_icon}
+BETA_PICTURES['protohud__I200.dds'] = _disguise_disc
 
 
 def _barbs(size, box):
@@ -342,8 +393,9 @@ def patch_pictures(data):
 # are a white picture tinted by their colour transforms. The strip under the bar (shape 266,
 # picture protohud__I109, which the power meter shares) is turned into the wire: it takes the
 # bracket's picture (protohud__I10B, the bracket's own, redrawn by _barbs) repeated along the
-# bar, and its placement goes over the fill, a little taller than the bar. The bracket is hidden,
-# and the bar's empty part, a faint cream, turns a see-through grey. Found by picture and
+# bar, a little taller than it, under the fill where the bar is empty and, a copy, in the fill's
+# own sprite over it. The bracket and the red lines behind the bar are hidden, and the bar's
+# empty part, a faint cream, turns a see-through grey. Found by picture and
 # placement, not by number where that can be helped.
 
 class _BitWriter:
@@ -639,7 +691,7 @@ def _build_place(f):
     return bytes(out)
 
 
-WIRE_DEPTH = 60    # over the bar and its masks (the highest in normHealth is 58)
+WIRE_DEPTH = 5     # in the fill's sprite, over its two layers
 
 
 def patch_health(data):
@@ -666,11 +718,20 @@ def patch_health(data):
         return data
     data = _define_before(data, wire, shape)
 
+    places = _places(data, sprite)
+    # The fill: the sprite under the normal health's mask (normHPMask), cut to the health.
+    masks = [f for f in places if f.get('name') == b'normHPMask' and 'clip' in f]
+    fills = {f['char'] for f in places if masks and masks[0]['depth'] < f['depth'] <= masks[0]['clip']
+             and 'char' in f and not f['move'] and f.get('cx') == ((256, 256, 256, 230), None)}
+    fill = fills.pop() if len(fills) == 1 else None
+    lines = _sprite_placing(data, b'mcScanlines')
+
     def edit(f):
         if f.get('char') == shape and f['depth'] == 8 and not f['move']:
-            # Over the bar, 14.4 units tall about its middle (the bar is y -10..0).
+            # Behind the fill, where the bar is empty; in the bar's own mask (BGMask), which cuts
+            # it to the health the player can have. 14.4 units tall about the bar's middle (the
+            # bar is y -10..0).
             sx, _, r0, r1, tx, _ = f['matrix']
-            f['depth'] = WIRE_DEPTH
             f['matrix'] = (sx, 117965, r0, r1, tx, -496)
             f['cx'] = ((256, 256, 256, 245), None)
             return True
@@ -681,7 +742,58 @@ def patch_health(data):
             f['cx'] = ((0, 0, 0, 80), (60, 58, 58, 0))  # the empty part: faint see-through grey
             return True
         return False
-    return edit_places(data, sprite, edit, {8: WIRE_DEPTH})
+    data = edit_places(data, sprite, edit)
+    # Over the fill: the same wire in the fill's sprite (placed at 305, -10 in normHealth), so
+    # the fill's mask cuts it with the fill.
+    if fill is not None:
+        data = add_place(data, fill, {'move': 0, 'depth': WIRE_DEPTH, 'char': shape,
+                                      'matrix': (65536, 117965, 0, 0, 0, -296),
+                                      'cx': ((256, 256, 256, 245), None)})
+    # The thin red lines behind the bar's left end (mcScanlines) are not in the 2008 bar.
+    if lines is not None:
+        def hide(f):
+            if f['move'] or 'char' not in f:
+                return False
+            mul, add = f.get('cx') or ((256, 256, 256, 256), None)
+            f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
+            return True
+        data = edit_places(data, lines, hide)
+    return data
+
+
+def add_place(data, sprite_id, fields):
+    """The movie with a PlaceObject2 (fields as _parse_place gives) added to the first frame of
+    one sprite."""
+
+    def walk(pos, end):
+        out, changed = bytearray(), False
+        for code, head, body, tag_end in pm.tags(data, pos, end):
+            if code == 39 and not changed:
+                sid = struct.unpack_from('<H', data, body)[0]
+                if sid == sprite_id:
+                    inner = bytearray()
+                    added = False
+                    for c2, h2, b2, e2 in pm.tags(data, body + 4, tag_end):
+                        if c2 == 1 and not added:
+                            inner += pm.tag(26, _build_place(fields))
+                            added = True
+                        inner += data[h2:e2]
+                    if added:
+                        out += pm.tag(39, data[body:body + 4] + bytes(inner))
+                        changed = True
+                        continue
+                else:
+                    inner, inner_changed = walk(body + 4, tag_end)
+                    if inner_changed:
+                        out += pm.tag(39, data[body:body + 4] + inner)
+                        changed = True
+                        continue
+            out += data[head:tag_end]
+        return bytes(out), changed
+
+    start = pm.movie_start(data)
+    rest, changed = walk(start, len(data))
+    return pm.with_length(data[:start] + rest) if changed else data
 
 
 def _define_before(data, image_id, shape_id):

@@ -5,6 +5,11 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed and added (b23)
+- **The health bar's wire stays in the bar**: in b22 it ran past the bar's end (it was above the bar's mask, which cuts the bar to the health Alex can have). Now the wire under the fill is in that mask again and a copy of it is in the fill's own sprite, cut with the fill. The thin red lines behind the bar's left end are hidden, as in the 2008 bar.
+- **The disguise icons by the minimap** (Alex, soldier, tank, helicopter): a red disc with a rough dark rim and the figure in light red, as in the April 2008 demo.
+- **The consume shot uses the game's framer camera**, set up the way the game's own scripts do it (b18's crash came from `viewDefs` keyed by name instead of a list of views, and `ignoreHUDElements` given as a table): beside and in front of Alex at his chest, about 2.4 seconds, then the chase camera again. The chase camera's own move in (b22) stays underneath.
+
 ### Added (b22)
 - **The 2008 health bar**: red, wound with black barbed wire knotted into rough Xs, the wire running on over the bar's empty part, which is now a faint see-through grey instead of cream; the bracket by the bar is gone. Done in `protohud.gfx` itself (`proto_beta.patch_health`): the strip under the bar repeats the bracket's picture, redrawn as the wire, and is placed over the bar.
 - **The consume camera is back (Бета 2008 › Кинокамера при поглощении)**: on a consume the camera swings in close, from the side and lower, for a couple of seconds and eases back, as at 2:01 in the April 2008 demo. It moves only the chase camera's own settings (distance, offset, minimum height); the framer camera that crashed in b18 is no longer called at all.

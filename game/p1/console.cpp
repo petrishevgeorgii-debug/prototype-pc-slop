@@ -249,6 +249,37 @@ __port_beta = function(flags)
     end)
     B.set = nil
   end
+  -- The consume shot proper: the game's framer camera, set up as the game's own scripts do
+  -- (viewDefs is a list of views, each with its name; ignoreHUDElements a HUD_ELEMENT mask; the
+  -- shot held until cancelled). b18's table had viewDefs keyed by name, which crashed the game.
+  -- The camera sits beside and in front of Alex, at his chest, and looks at him and whoever he
+  -- is consuming in front of him.
+  if cine and go_IsPlayerConsuming and cm_CreateFramerCamSequence and Vector and PLAYER_1 then
+    try(function()
+      local ok, v = pcall(go_IsPlayerConsuming)
+      local now = ok and v and true or false
+      if now and not B.was and not B.seq then
+        local hud = 0
+        if HUD_ELEMENT and HUD_ELEMENT.POPUP then hud = HUD_ELEMENT.POPUP end
+        B.seq = cm_CreateFramerCamSequence({
+          name = 'portConsumeCam', freezePlayer = false, fadeOnStart = false, dampeningFactor = 0.2,
+          isRealtime = true, blendOutTime = 0.7, letterBox = false, ignoreHUDElements = hud,
+          viewDefs = { {
+            name = 'view1',
+            posLocators = { PLAYER_1 }, posOffsets = { Vector(1.7, 0.35, 2.1) }, posOffsetsInWorldSpace = false,
+            focusObjects = { PLAYER_1 }, framingHeights = { 2.1 }, shotTimes = { 1000000.0 },
+          } },
+        })
+        B.seq_until = t + 2.4
+      end
+      B.was = now
+      if B.seq and t > (B.seq_until or 0) then
+        local seq = B.seq
+        B.seq = nil
+        if cm_CancelFramerCamSequence then cm_CancelFramerCamSequence(seq) end
+      end
+    end)
+  end
   if #errors > 0 then return table.concat(errors, '; ') end
   return nil
 end
