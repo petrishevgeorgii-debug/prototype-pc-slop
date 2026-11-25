@@ -585,6 +585,10 @@ def main():
             if is_prototype and not is_prototype2 and get_env(env, 'LOOK', '') == 'beta2008' and \
                     'Beta 2008 - No Zone Colour' not in names:
                 names.append('Beta 2008 - No Zone Colour')
+            # ... and its consume shot (THEORDER_BETA has k): the dramatic camera's script function.
+            if is_prototype and not is_prototype2 and 'k' in get_env(env, 'BETA', '') and \
+                    'Beta 2008 - Dramatic Camera Length' not in names:
+                names.append('Beta 2008 - Dramatic Camera Length')
             names = graphics_options.restrict_to_available(names, patches.available_patches(patch_xml, profile[2]))
             env['THEORDER_PATCHES'] = ';'.join(names)
             env['THEORDER_PATCHES_ONLY'] = '1'

@@ -5,6 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed (b27)
+- **The crash on a consume with the consume shot on (b26)**: the dramatic camera was started from the interface's part of the frame, with cameras added by the port's native code, and one of the game's animation jobs then read a broken pointer (`last_run.log`: read fault at 0x263470 in a core::AsyncTask). The shot is now started the way a script of the game would: from a timer of its script manager (`sm_StartTimer`), with the game's own `cm_AddDramaticCamera` and `cm_StartDramaticCamera`, cameras plain (not mirrored) at their own speed, ended after three seconds. One instruction of `cm_AddDramaticCamera` is patched so a camera gets its whole animation instead of an end frame of 0 (patch "Beta 2008 - Dramatic Camera Length", on with the consume shot; without it the chase camera moves in instead). The native camera code is gone.
+- **A see-through red band with wire over the disguise icons (b26)**: the scan lines behind the minimap still showed their picture, now the health bar's, through a second set of fill styles in their shape; the scan lines are hidden outright.
+
 ### Changed (b26)
 - **The health bar drawn as ink, from the April 2008 frames**: the fill is red flesh bound with black barbed wire that crosses itself and sticks out past the bar, the empty bar see-through grey blocks with knots of wire, the emblem a heavy black ring with ticks, a white ring and a black middle, touching the bar's start. Both bands live in one 512 x 256 picture (the scan lines behind the map, gone in this HUD) and repeat along the bar; the game's flat fill and backing, the bracket and the critical mass strip are hidden.
 - **The awareness lens is an eye**: an ink disc with an eye, its iris grey, amber when Alex is looked at and red on an alert; the camera shutter and its grille are gone.

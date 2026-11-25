@@ -16,7 +16,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#include <utility>
 
 #include "game/guest.h"
 #include "game/native_registry.h"
@@ -192,12 +191,21 @@ __port_beta = function(flags)
   -- The consume shot (as at 2:01 in the 2008 demo): when Alex starts to consume someone, the
   -- game's own dramatic camera plays one of its close shots around him (the native side adds
   -- the cameras, __port_beta_shot starts it). If it does not start, the chase camera moves in.
-  local request = false
   local consuming = false
   if cine and go_IsPlayerConsuming then
     local ok, v = pcall(go_IsPlayerConsuming)
     consuming = ok and v and true or false
-    if consuming and not B.consuming then request = true end
+    if consuming and not B.consuming then
+      -- The shot is started from one of the game's own timers, where its scripts run: starting
+      -- a camera from here (the interface's thread of the frame) crashed the animation jobs (b26).
+      if string.find(flags, 'd', 1, true) and sm_StartTimer then
+        local ok2 = pcall(sm_StartTimer, 0.01, '__port_beta_shot()')
+        if not ok2 then B.fallback = true; B.hold = t + 2.6 end
+      else
+        B.fallback = true
+        B.hold = t + 2.6
+      end
+    end
     B.consuming = consuming
   end
   B.now = t
@@ -254,97 +262,75 @@ __port_beta = function(flags)
     B.set = nil
   end
   if #errors > 0 then return table.concat(errors, '; ') end
-  if request then return '\3' end
+  if B.shot then
+    local said = B.shot
+    B.shot = nil
+    return 'the consume shot: ' .. said
+  end
   return nil
 end
 
--- Starts the consume shot: `added` cameras wait in the game's dramatic camera (console.cpp). The
--- camera follows Alex, blends in over a quarter of a second and out over half of one.
-__port_beta_shot = function(added)
+-- The consume shot, run by a timer of the game's script manager: the game's own camera animations
+-- about a character (art/alex/alex.p3d, loaded with Alex; its fight trees play them on the stealth
+-- consumes): close, low, moving around him, as the consume cameras of the 2008 build. The dramatic
+-- camera picks one it can see Alex from, follows him, blends in over a quarter of a second, and is
+-- ended after three seconds, a consume's length.
+__port_beta_shot = function()
   local B = __port_beta_state
-  if not B then return nil end
-  local started = false
-  if (tonumber(added) or 0) > 0 and cm_StartDramaticCamera and Vector and PLAYER_1 then
-    if cm_EnableDramaticCamera and not B.dramatic then pcall(cm_EnableDramaticCamera, true); B.dramatic = true end
-    local ok, r = pcall(cm_StartDramaticCamera, PLAYER_1, Vector(0, 0, 0), true, 0, 0.25, 0.5)
-    started = ok and r and true or false
-    if not ok then return tostring(r) end
+  if not B then return end
+  local ok, err = pcall(function()
+    local started = false
+    if cm_AddDramaticCamera and cm_StartDramaticCamera and Vector and PLAYER_1 and
+        not (cm_IsDramaticCameraActive and cm_IsDramaticCameraActive()) then
+      if cm_EnableDramaticCamera and not B.dramatic then cm_EnableDramaticCamera(true); B.dramatic = true end
+      local shots = {
+        'alex_stealth_consumes_bearhug_002_gv_cam1',      -- low, around him from behind to the front
+        'alex_stealth_consumes_full_nelson_002_gv_cam1',  -- from above in front, down behind him
+        'alex_stealth_consumes_break_neck_gv_cam1',       -- over the shoulder
+        'alex_stealth_consumes_rip_jugular_002_gv_cam1',  -- close at the head
+      }
+      local added = 0
+      for i = 1, #shots do
+        if cm_AddDramaticCamera(shots[i], true, false, 1) then added = added + 1 end
+      end
+      started = cm_StartDramaticCamera(PLAYER_1, Vector(0, 0, 0), true, 0, 0.25, 0.5) and true or false
+      B.shot = started and 'the dramatic camera' or ('the chase camera (the dramatic camera did not start, ' .. added .. ' added)')
+    else
+      B.shot = 'the chase camera'
+    end
+    B.fallback = not started
+    if started then
+      if sm_StartTimer then sm_StartTimer(3.0, '__port_beta_shot_end()') end
+    else
+      B.hold = (B.now or 0) + 2.6
+    end
+  end)
+  if not ok then
+    B.fallback = true
+    B.shot = tostring(err)
   end
-  B.fallback = not started
-  if not started then B.hold = (B.now or 0) + 2.6 end
-  return started and 'the consume shot: the dramatic camera' or 'the consume shot: the chase camera (the dramatic camera did not start)'
+end
+
+__port_beta_shot_end = function()
+  pcall(function()
+    if cm_EndDramaticCamera and cm_IsDramaticCameraActive and cm_IsDramaticCameraActive() then cm_EndDramaticCamera(0.5) end
+  end)
 end
 )LUA";
 
-// The consume shot's cameras: the game's own camera animations about a character (art/alex/alex.p3d,
-// always loaded with Alex), the ones its fight trees play on the stealth consumes and the grapple
-// beatdown: close, low, moving around him, as the consume cameras of the 2008 build. Each is sped
-// up to about three seconds, a consume's length.
-struct Shot {
-    const char* name;
-    float speed;
-};
-const Shot kShots[] = {
-    {"alex_stealth_consumes_bearhug_002_gv_cam1", 1.30f},      // low, around him from behind to the front
-    {"alex_stealth_consumes_full_nelson_002_gv_cam1", 1.15f},  // from above in front, down behind him
-    {"alex_stealth_consumes_break_neck_gv_cam1", 1.25f},       // over the shoulder
-    {"alex_stealth_consumes_rip_jugular_002_gv_cam1", 1.05f},  // close at the head
-    {"alex_grap_beatdown_cam1", 2.10f},                        // a low turn around him
-};
-
-// engine::camera::DramaticCamera (proto::CameraManager + 0x60) and the animations' inventory, as
-// cm_AddDramaticCamera (0x70d190) uses them. That script function gives every camera an end frame
-// of 0, a shot of no length; DramaticCamera's own Add takes -1 for the whole animation.
-constexpr std::uint64_t kCameraManager = 0x135c5f0, kInventory = 0x1233688, kAnimationCaster = 0x10acf10 + 0x10,
-                        kHashName = 0x935620, kDramaticAdd = 0x943ba0;
-
-bool ShotReady() {
-    static const int ready = [] {
-        const bool ok =
-            Matches(kHashName, {0x55, 0x48, 0x89, 0xe5, 0x53, 0x50, 0x48, 0x89, 0xf3, 0x48, 0x89, 0xf8, 0x48, 0x85, 0xc0}) &&
-            Matches(kDramaticAdd, {0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48,
-                                   0x83, 0xec, 0x28, 0x41, 0x89, 0xce}) &&
-            // cm_AddDramaticCamera: lea the inventory, lea the animation caster
-            Matches(0x70d1d1, {0x48, 0x8d, 0x05, 0xb0, 0x64, 0xb2, 0x00, 0x48, 0x8b, 0x38, 0x48, 0x8d, 0x05, 0x2e, 0xfd,
-                               0x99, 0x00, 0x48, 0x83, 0xc0, 0x10}) &&
-            // DramaticCameraAction: lea the camera manager
-            Matches(0x8f78ce, {0x48, 0x8d, 0x05, 0x1b, 0x4d, 0xa6, 0x00, 0x48, 0x8b, 0x38});
+// cm_AddDramaticCamera (0x70d190) gives its camera an end frame of 0, a shot of no length; the
+// patch "Beta 2008 - Dramatic Camera Length" (patches/Prototype-Orbis.xml, on with the consume
+// shot) makes it the whole animation. Only then does the script use the dramatic camera.
+bool ShotPatched() {
+    static const int patched = [] {
+        const bool ok = Matches(0x70d213, {0xc5, 0xf1, 0x76, 0xc9});
         if (!ok) {
-            std::printf("Beta 2008: the consume shot uses the chase camera (the game's code is not where it was)\n");
+            std::printf("Beta 2008: the consume shot uses the chase camera (the dramatic camera's patch is not applied)\n");
             std::fflush(stdout);
         }
         return ok ? 1 : 0;
     }();
-    return ready != 0;
-}
-
-/// Adds up to four of the shots (the dramatic camera's room), in a new order each time, plain and
-/// mirrored; the camera then picks one it can see Alex from. Returns how many it took.
-int AddShots() {
-    if (!ShotReady()) return 0;
-    void* manager = Guest::At<void*>(kCameraManager);
-    void* inventory = Guest::At<void*>(kInventory);
-    void* camera = manager ? Guest::Field<void*>(manager, 0x60) : nullptr;
-    if (!inventory || !camera) return 0;
-    constexpr int count = static_cast<int>(sizeof(kShots) / sizeof(kShots[0]));
-    int order[count];
-    for (int i = 0; i < count; ++i) order[i] = i;
-    for (int i = count - 1; i > 0; --i) std::swap(order[i], order[std::rand() % (i + 1)]);
-    int added = 0;
-    for (int i = 0; i < count && added < 4; ++i) {
-        const Shot& shot = kShots[order[i]];
-        std::uint64_t key = Guest::Call<std::uint64_t>(kHashName, shot.name, 0);
-        struct {
-            void* vtable;
-        } caster{Guest::Image() + kAnimationCaster};
-        using Find = void* (GUEST_ABI*)(void*, void*, std::uint64_t*, int);
-        const Find find = reinterpret_cast<Find>((*reinterpret_cast<void***>(inventory))[6]);
-        void* animation = find(inventory, &caster, &key, 1);
-        if (!animation) continue;
-        // (camera, animation, plain, mirrored, first frame, last frame: all, speed, weight)
-        if (Guest::Call<std::uint8_t>(kDramaticAdd, camera, animation, 1, 1, 0.0f, -1.0f, shot.speed, 1.0f)) ++added;
-    }
-    return added;
+    return patched != 0;
 }
 
 void BetaRun(const char* flags) {
@@ -380,20 +366,9 @@ void BetaRun(const char* flags) {
             std::fflush(stdout);
         }
     };
-    bool shot = false;
     Guest::Call<void>(kPushString, manager, flags);
-    if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
-        const char* text = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
-        if (text && text[0] == '\3') shot = true;  // a consume began: the shot
-        else note(text);
-    }
-    Guest::Call<void>(kSetTop, manager, top);
-    if (shot && Guest::Call<std::uint8_t>(kPushFunction, manager, "__port_beta_shot")) {
-        const std::string added = std::to_string(AddShots());
-        Guest::Call<void>(kPushString, manager, added.c_str());
-        if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString)
-            note(Guest::Call<const char*>(kToLString, lua, -1, nullptr));
-    }
+    if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString)
+        note(Guest::Call<const char*>(kToLString, lua, -1, nullptr));
     Guest::Call<void>(kSetTop, manager, top);
 }
 
@@ -407,7 +382,9 @@ void BetaFrame(const char* screen) {
         return std::string(v ? v : "");
     }();
     if (flags.empty() || !screen || std::strcmp(screen, "IGHUD") != 0 || !Ready()) return;  // in play only
-    BetaRun(flags.c_str());
+    // 'd': the dramatic camera can be used for the consume shot.
+    static const std::string with_shot = flags + (flags.find('k') != std::string::npos && ShotPatched() ? "d" : "");
+    BetaRun(with_shot.c_str());
 }
 
 void ConsoleFrame() {

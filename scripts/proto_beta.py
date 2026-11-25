@@ -1040,9 +1040,12 @@ def patch_health(data):
     fill = fills.pop()
     lines = _sprite_placing(data, b'mcScanlines')
     # The atlas's own shapes (the scan lines behind the map) take a cleared picture.
+    # (A shape can bring more fill styles later in its records, which refill does not reach: the
+    # scan lines did, and showed the bar's picture over the map in b26. So they are hidden too.)
     for old in _shapes_with(data, atlas):
         data, _ = refill(data, atlas, blank, shape_filter=lambda d, body, old=old: struct.unpack_from('<H', d, body)[0] == old)
         data = _define_before(data, blank, old)
+        data = hide_char(data, old)
     # The strip's shape (600 x 8 units at y 7..15) is the wire over the empty bar: the atlas's
     # wire band, its height on the shape's 8 units (160 twips), its width ATLAS_UNITS.
     along = ATLAS_UNITS * 20 / 512
@@ -1226,6 +1229,30 @@ def _char_ids(data):
                 walk(body + 4, tag_end)
     walk(pm.movie_start(data), len(data))
     return out
+
+
+def hide_char(data, char):
+    """The movie with every placement of a character in a sprite made clear (alpha 0)."""
+    owners = []
+
+    def walk(pos, end, owner):
+        for code, _, body, tag_end in pm.tags(data, pos, end):
+            if code == 39:
+                walk(body + 4, tag_end, struct.unpack_from('<H', data, body)[0])
+            elif code in (26, 70) and owner is not None and data[body] & 2:
+                if _parse_place(data, body, code, tag_end).get('char') == char and owner not in owners:
+                    owners.append(owner)
+    walk(pm.movie_start(data), len(data), None)
+
+    def hide(f):
+        if f.get('char') != char:
+            return False
+        mul, add = f.get('cx') or ((256, 256, 256, 256), None)
+        f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
+        return True
+    for owner in owners:
+        data = edit_places(data, owner, hide)
+    return data
 
 
 def _places(data, sprite_id):
