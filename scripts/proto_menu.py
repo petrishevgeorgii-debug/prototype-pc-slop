@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 29        # of this script's output (part of the cache key)
+VERSION = 30        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1256,7 +1256,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 import proto_prompts
                 front = proto_prompts.read_rz(front_package) if front_package else None
                 package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(pause_package),
-                                                              proto_beta.pause_pictures(front))
+                                                              proto_beta.pause_pictures(front), proto_beta.PAUSE_FILTERS)
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_pause.p3d.rz', package)
                     log('Beta 2008: the pause menu\'s list, its chosen button on a bar of barbed wire')

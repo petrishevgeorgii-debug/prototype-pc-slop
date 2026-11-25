@@ -77,6 +77,15 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual(mark.getpixel((128, 128 - 62))[3], 0)           # the ring around it
         self.assertEqual(mark.getpixel((4, 4))[3], 0)
 
+    def test_a_corner_bracket_is_heavier_and_in_the_mark(self):
+        thin = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+        thin.paste((110, 0, 0, 255), (0, 14, 16, 16))    # along the bottom
+        thin.paste((110, 0, 0, 255), (0, 0, 2, 16))      # and up the left side
+        corner = pb._red_corner(thin)(thin.copy())
+        self.assertEqual(corner.getpixel((8, 13)), (255, 0, 255, 255))   # a pixel heavier
+        self.assertEqual(corner.getpixel((2, 4)), (255, 0, 255, 255))
+        self.assertEqual(corner.getpixel((9, 6))[3], 0)
+
     def test_the_pause_pictures_without_the_front_end(self):
         pictures = pb.pause_pictures(None)
         self.assertIn(pb.PAUSE_BAR, pictures)

@@ -721,6 +721,22 @@ PERMANENT_PACKAGE = 'fe_permanent.p3d.rz'
 PERMANENT_PICTURES = {'protoblackfade__I9.dds': _emblem_mark}
 
 
+def _red_corner(original):
+    """A preview's corner bracket (a thin dark line down two sides of a 16 x 16 picture) heavier
+    and in the mark's colour: the red corners about a picture."""
+    def draw(image):
+        from PIL import Image, ImageFilter
+        ink = original.getchannel('A').point(lambda a: 255 if a > 40 else 0).filter(ImageFilter.MaxFilter(3))
+        out = Image.new('RGBA', image.size, (MARK >> 16, (MARK >> 8) & 255, MARK & 255, 0))
+        out.putalpha(ink)
+        return out
+    return draw
+
+
+PAUSE_FILTERS = {'protopausevideo__I29.dds': _red_corner}
+FRONT_CORNERS = {'protovideooption__ID.dds': _red_corner}
+
+
 def pause_pictures(front=None):
     """The pause package's pictures: the bar (the list's and the rows'), no marks down the sides
     and, with the front end's package (`front`, its bytes), the title."""
@@ -795,7 +811,7 @@ def _wire_column(original, logo=None):
 # (the main menu shows a second, stretched copy of the column over the first: that one goes)
 FRONT_PICTURES = {'protomainmenu__I28.dds': _clear, 'protomainmenu__I2B.dds': _clear}
 FRONT_COLUMNS = ('protoselectdifficulty__IF.dds', 'protocontrolleroptiongamepad__I7.dds')
-FRONT_FILTERS = {name: _wire_column for name in FRONT_COLUMNS}
+FRONT_FILTERS = {**{name: _wire_column for name in FRONT_COLUMNS}, **FRONT_CORNERS}
 LOGO_WIDTH = 176     # the logo over a front-end screen's title, in a 256-wide column's pixels
 
 
@@ -804,7 +820,36 @@ def front_filters(front):
     logo = package_picture(front, FRONT_LOGO)
     if logo is None:
         return FRONT_FILTERS
-    return {name: (lambda original, logo=logo: _wire_column(original, logo)) for name in FRONT_COLUMNS}
+    return {**{name: (lambda original, logo=logo: _wire_column(original, logo)) for name in FRONT_COLUMNS},
+            **FRONT_CORNERS}
+
+
+def _decode_stored(gnf):
+    """A BC3 picture of any size, upright with its alpha: launcher_art.decode for whole tiles,
+    and for one narrower or shorter than a tile the corner of the tile it is stored in."""
+    import io
+    import launcher_art
+    import proto_prompts
+    from PIL import Image
+    fmt, width, height, tiling, header = proto_prompts.gnf_info(gnf)
+    if not (width % 32 or height % 32):
+        return launcher_art.decode(gnf, alpha=True)
+    wide, tall = (width + 31) // 32 * 32, (height + 31) // 32 * 32
+    bw, bh = wide // 4, tall // 4
+    tiled = gnf[header:header + bw * bh * 16]
+    linear = bytearray(len(tiled))
+    for ty in range(bh // 8):
+        for tx in range(bw // 8):
+            base = (ty * (bw // 8) + tx) * 64
+            for i in range(64):
+                x = (i & 1) | ((i >> 2) & 1) << 1 | ((i >> 4) & 1) << 2
+                y = ((i >> 1) & 1) | ((i >> 3) & 1) << 1 | ((i >> 5) & 1) << 2
+                at = ((ty * 8 + y) * bw + tx * 8 + x) * 16
+                linear[at:at + 16] = tiled[(base + i) * 16:(base + i + 1) * 16]
+    dds = struct.pack('<4sIIIIIII44xIII20xI16x', b'DDS ', 124, 0x1007, tall, wide, 0, 0, 1, 32, 4,
+                      struct.unpack('<I', b'DXT5')[0], 0x1000) + bytes(linear)
+    with Image.open(io.BytesIO(dds)) as image:
+        return image.convert('RGBA').crop((0, 0, width, height)).transpose(Image.FLIP_TOP_BOTTOM)
 
 
 def patch_pictures(data, pictures=None, filters=None):
@@ -837,23 +882,23 @@ def patch_pictures(data, pictures=None, filters=None):
         if gnf[:4] != b'GNF ':
             continue
         fmt, width, height, tiling, gheader = proto_prompts.gnf_info(gnf)
-        if fmt != 37 or tiling != 13 or width % 32 or height % 16:
+        if fmt != 37 or tiling != 13 or width % 4 or height % 4:
             continue
-        # A picture under 32 pixels tall is stored in whole 32 x 32 tiles: drawn into the first
-        # rows of the stored (upside down) picture, the rest left clear.
-        padded = (height + 31) // 32 * 32
+        # A picture is stored in whole 32 x 32 tiles: one narrower or shorter is drawn into the
+        # first columns and rows of the stored (upside down) picture, the rest left clear.
+        wide, padded = (width + 31) // 32 * 32, (height + 31) // 32 * 32
         if name in filters:
-            original = launcher_art.decode(gnf, alpha=True)  # upright
+            original = _decode_stored(gnf)  # upright
             image = filters[name](original)(original.copy())
         else:
             box = (0, 0, width, height)
-            if height == padded:
+            if height == padded and width == wide:
                 original = launcher_art.decode(gnf, alpha=True)
                 box = original.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox() or box
             image = pictures[name]((width, height), box)
-        stored = Image.new('RGBA', (width, padded), (0, 0, 0, 0))
+        stored = Image.new('RGBA', (wide, padded), (0, 0, 0, 0))
         stored.paste(image.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
-        blocks = proto_prompts.tile_bc(proto_prompts.encode_bc3(stored), width // 4, padded // 4, 16)
+        blocks = proto_prompts.tile_bc(proto_prompts.encode_bc3(stored), wide // 4, padded // 4, 16)
         at = pos + 16 + gheader
         if at + len(blocks) > pos + total:
             continue

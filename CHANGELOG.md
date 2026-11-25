@@ -5,6 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b37)
+- **Red corners about the preview pictures (Интерфейс 2008)**: the corner brackets of the Video options' preview (front end and pause) are heavier and in the mark's colour (`proto_beta._red_corner`).
+- `patch_pictures` now writes pictures narrower or shorter than a 32 x 32 tile (those brackets are 16 x 16): they sit in a corner of the tile they are stored in (`_decode_stored`).
+
 ### Added (b36)
 - **[PROTOTYPE] over the front end's screens (Интерфейс 2008)**: the column picture beside the main menu, the options, load, extras and credits carries the game's own logo in white at its top, right of the wire and over the screen's title, as the pause list does (`proto_beta.front_filters`, `_wire_column(original, logo)`).
 - The pause list's title is a little narrower (152): its closing bracket sat on the frame's line.
