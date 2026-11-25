@@ -186,7 +186,9 @@ __port_beta = function(flags)
     local ok, v = pcall(time_GetElapsedRealTime)
     if ok and type(v) == 'number' then t = v end
   elseif os and os.clock then t = os.clock() end
-  if string.find(flags, 'c', 1, true) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
+  local wide = string.find(flags, 'c', 1, true) ~= nil   -- the 2008 chase camera
+  local cine = string.find(flags, 'k', 1, true) ~= nil   -- the close shot on consumes
+  if (wide or cine) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
     try(function()
       local now = cm_GetCameraBaseDist(0)
       if not B.base then B.base = now end
@@ -205,18 +207,37 @@ __port_beta = function(flags)
       end
       local target = math.min(speed / 30, 1)
       B.k = (B.k or 0) + (target - (B.k or 0)) * 0.04
-      local d = B.base * (1.18 + 0.22 * B.k)
+      -- The consume shot (as at 2:01 in the 2008 demo): while Alex consumes someone the camera
+      -- swings in close and low beside him for a couple of seconds, then eases back. Only the
+      -- chase camera's own settings are moved (the framer camera crashed with a guessed table).
+      local m = 0
+      if cine and go_IsPlayerConsuming then
+        local ok, v = pcall(go_IsPlayerConsuming)
+        local consuming = ok and v and true or false
+        if consuming and not B.consuming then B.hold = t + 2.6 end
+        B.consuming = consuming
+        local on = consuming or (B.hold and t < B.hold)
+        B.m = (B.m or 0) + ((on and 1 or 0) - (B.m or 0)) * (on and 0.12 or 0.05)
+        m = B.m
+      end
+      local far = wide and (1.18 + 0.22 * B.k) or 1
+      local d = B.base * (far * (1 - m) + 0.42 * m)
       cm_SetCameraBaseDist(0, d)
       B.set = d
-      -- As in the 2008 demo: a little to the side (over the right shoulder) and from above.
+      -- On foot, as in the 2008 demo: a little to the side (over the right shoulder) and from
+      -- above; in the consume shot further to the side and down at the chest.
       if cm_GetCameraAvatarOffset and cm_SetCameraAvatarOffset and Vector then
         if not B.offset then
           local o = cm_GetCameraAvatarOffset(0)
           B.offset = { x = o.x, y = o.y, z = o.z }
         end
-        cm_SetCameraAvatarOffset(0, Vector(B.offset.x + 0.65, B.offset.y + 0.45, B.offset.z))
+        local sx, sy = wide and 0.65 or 0, wide and 0.45 or 0
+        cm_SetCameraAvatarOffset(0, Vector(B.offset.x + sx * (1 - m) + 0.95 * m,
+                                           B.offset.y + sy * (1 - m) - 0.35 * m, B.offset.z))
       end
-      if cm_SetCameraMinHeight then cm_SetCameraMinHeight(4.3) end  -- the game's own is 3.4
+      if cm_SetCameraMinHeight then
+        cm_SetCameraMinHeight((wide and 4.3 or 3.4) * (1 - m) + 1.6 * m)  -- the game's own is 3.4
+      end
     end)
   elseif B.base and B.set and cm_SetCameraBaseDist then
     try(function()  -- switched off: the game's camera again
@@ -227,31 +248,6 @@ __port_beta = function(flags)
       if cm_SetCameraMinHeight then cm_SetCameraMinHeight(3.4) end
     end)
     B.set = nil
-  end
-  -- 'k' (a cinematic camera on consumes) is off until the framer camera's table is known: a guessed
-  -- one crashed the game inside cm_CreateFramerCamSequence (b18). Only 'K' (a test) still runs it.
-  if string.find(flags, 'K', 1, true) and go_IsPlayerConsuming and cm_CreateFramerCamSequence then
-    try(function()
-      if not B.dramatic and cm_EnableDramaticCamera then cm_EnableDramaticCamera(true); B.dramatic = true end
-      local now = go_IsPlayerConsuming() and true or false
-      if now and not B.consuming and not B.seq then
-        local view = { focusObjects = { PLAYER_1 }, focusJoints = { 'Head' }, framingHeights = { 2.2 }, shotTimes = { 2.4 } }
-        local p = fcam_ViewParamsForType and fcam_ViewParamsForType.alex and fcam_ViewParamsForType.alex.near
-        if p then
-          if p.framingHeights then view.framingHeights = p.framingHeights end
-          if p.focusJoints then view.focusJoints = p.focusJoints end
-          if p.focusOffsets then view.focusOffsets = p.focusOffsets end
-        end
-        B.seq = cm_CreateFramerCamSequence({ name = 'portConsumeCam', fadeOnStart = false, dampeningFactor = 0.2,
-          isRealtime = false, blendOutTime = 0.6, letterBox = true, ignoreHUDElements = {}, viewDefs = { view1 = view } })
-        B.until_ = t + 2.6
-      end
-      if B.seq and t > (B.until_ or 0) then
-        if cm_CancelFramerCamSequence then cm_CancelFramerCamSequence(B.seq) end
-        B.seq = nil
-      end
-      B.consuming = now
-    end)
   end
   if #errors > 0 then return table.concat(errors, '; ') end
   return nil

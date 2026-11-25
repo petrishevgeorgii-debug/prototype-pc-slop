@@ -116,7 +116,8 @@ def patch_hud(data):
         at, params = found
         state = next(iter(params.values()), Reg(2))
         return at, at, ring_colour(state)
-    return edit_deep(data, locate, 'SetAwarenessWatched')
+    data = edit_deep(data, locate, 'SetAwarenessWatched')
+    return patch_health(data)
 
 
 # ---- the 2008 HUD's pictures (p1/art/hud/fe_ingame.p3d.rz)
@@ -240,9 +241,49 @@ BETA_PICTURES = {
     'protohud__I1E3.dds': _clear,
     'protohud__I1E6.dds': _alert,      # the awareness lens: the 2008 alert icon
     'protohud__IF0.dds': _bullseye,    # the health bar's emblem
-    'protohud__I10B.dds': _clear,      # the health bar's bracket
 }
 BETA_FILTERS = {'protohud__I1C7.dds': _grey_map}
+
+
+def _barbs(size, box):
+    """The health bar's wire (see patch_health): black barbed wire on clear, a strand along the
+    bar knotted into rough Xs, four to the picture (repeated along the bar; the picture's height
+    is the wire's), each a little different, as in the 2008 bar."""
+    from PIL import Image, ImageDraw
+    import math
+    import random
+    w, h = size
+    k = 2
+    W, H = w * k, h * k
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(im)
+    ink = (8, 3, 3, 255)
+    rnd = random.Random(2008)
+    # The strand: a wave that meets the picture's edges at the middle, so the repeats join.
+    pts = [(x, H * (0.5 + 0.10 * math.sin(4 * 2 * math.pi * x / W))) for x in range(0, W + 1, 2)]
+    dr.line(pts, fill=ink, width=int(W / 44))
+    knots = 4
+    for i in range(knots):
+        cx = W * (i + 0.5 + rnd.uniform(-0.12, 0.12)) / knots
+        u = W / knots  # one knot's width
+        a = rnd.uniform(0.16, 0.24)
+        b = rnd.uniform(0.14, 0.22)
+        dr.line((cx - u * a, H * rnd.uniform(0.04, 0.14), cx + u * b, H * rnd.uniform(0.86, 0.96)),
+                fill=ink, width=int(W / rnd.uniform(36, 48)))
+        dr.line((cx + u * b, H * rnd.uniform(0.06, 0.16), cx - u * a, H * rnd.uniform(0.84, 0.94)),
+                fill=ink, width=int(W / rnd.uniform(50, 64)))
+        # barbs: short spikes off the strand
+        for _ in range(2):
+            x = cx + u * rnd.uniform(-0.45, 0.45)
+            y = H * (0.5 + 0.10 * math.sin(4 * 2 * math.pi * x / W))
+            dx, dy = u * rnd.uniform(0.06, 0.12) * rnd.choice((-1, 1)), H * rnd.uniform(0.2, 0.32) * rnd.choice((-1, 1))
+            dr.line((x - dx, y - dy, x + dx, y + dy), fill=ink, width=int(W / 80))
+    return im.resize(size, Image.LANCZOS)
+
+
+# The bracket by the bar goes (patch_health hides it); its picture, 128 x 128 and the bracket's
+# own, becomes the wire.
+BETA_PICTURES['protohud__I10B.dds'] = _barbs
 
 
 def patch_pictures(data):
@@ -270,19 +311,429 @@ def patch_pictures(data):
         if gnf[:4] != b'GNF ':
             continue
         fmt, width, height, tiling, gheader = proto_prompts.gnf_info(gnf)
-        if fmt != 37 or tiling != 13 or width % 32 or height % 32:
+        if fmt != 37 or tiling != 13 or width % 32 or height % 16:
             continue
-        original = launcher_art.decode(gnf, alpha=True)  # upright
-        box = original.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox() or (0, 0, width, height)
+        # A picture under 32 pixels tall is stored in whole 32 x 32 tiles: drawn into the first
+        # rows of the stored (upside down) picture, the rest left clear.
+        padded = (height + 31) // 32 * 32
         if name in BETA_FILTERS:
+            original = launcher_art.decode(gnf, alpha=True)  # upright
             image = BETA_FILTERS[name](original)(original.copy())
         else:
+            box = (0, 0, width, height)
+            if height == padded:
+                original = launcher_art.decode(gnf, alpha=True)
+                box = original.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox() or box
             image = BETA_PICTURES[name]((width, height), box)
-        blocks = proto_prompts.tile_bc(proto_prompts.encode_bc3(image.transpose(Image.FLIP_TOP_BOTTOM)),
-                                       width // 4, height // 4, 16)
+        stored = Image.new('RGBA', (width, padded), (0, 0, 0, 0))
+        stored.paste(image.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
+        blocks = proto_prompts.tile_bc(proto_prompts.encode_bc3(stored), width // 4, padded // 4, 16)
         at = pos + 16 + gheader
         if at + len(blocks) > pos + total:
             continue
         out[at:at + len(blocks)] = blocks
         replaced += 1
     return bytes(out), replaced
+
+
+# ---- the 2008 health bar: a red bar wound with black barbed wire
+#
+# In protohud.gfx the health bar (sprite normHealth) is flat colours: the fill and its backing
+# are a white picture tinted by their colour transforms. The strip under the bar (shape 266,
+# picture protohud__I109, which the power meter shares) is turned into the wire: it takes the
+# bracket's picture (protohud__I10B, the bracket's own, redrawn by _barbs) repeated along the
+# bar, and its placement goes over the fill, a little taller than the bar. The bracket is hidden,
+# and the bar's empty part, a faint cream, turns a see-through grey. Found by picture and
+# placement, not by number where that can be helped.
+
+class _BitWriter:
+    def __init__(self):
+        self.bits = []
+
+    def u(self, value, n):
+        self.bits += [(value >> (n - 1 - i)) & 1 for i in range(n)]
+
+    def s(self, value, n):
+        self.u(value & ((1 << n) - 1), n)
+
+    def bytes(self):
+        bits = self.bits + [0] * (-len(self.bits) % 8)
+        return bytes(int(''.join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8))
+
+
+def _nbits(*values):
+    if not values:
+        return 0
+    return max(max((abs(v) if v >= 0 else abs(v + 1)).bit_length() + 1 for v in values), 1)
+
+
+def _matrix(sx, sy, tx, ty):
+    """A SWF MATRIX: scale (16.16) and translate (twips), no rotation."""
+    w = _BitWriter()
+    fx, fy = int(round(sx * 65536)), int(round(sy * 65536))
+    w.u(1, 1)
+    n = _nbits(fx, fy)
+    w.u(n, 5)
+    w.s(fx, n)
+    w.s(fy, n)
+    w.u(0, 1)
+    n = _nbits(tx, ty)
+    w.u(n, 5)
+    w.s(tx, n)
+    w.s(ty, n)
+    return w.bytes()
+
+
+def _skip_matrix(d, p):
+    bits = p * 8
+
+    def u(n):
+        nonlocal bits
+        v = 0
+        for _ in range(n):
+            v = (v << 1) | ((d[bits >> 3] >> (7 - (bits & 7))) & 1)
+            bits += 1
+        return v
+    if u(1):
+        n = u(5)
+        u(2 * n)
+    if u(1):
+        n = u(5)
+        u(2 * n)
+    n = u(5)
+    u(2 * n)
+    return (bits + 7) // 8
+
+
+def _rect_end(d, p):
+    n = d[p] >> 3
+    return p + (5 + 4 * n + 7) // 8
+
+
+def image_ids(data):
+    """{picture name: the movie's image id} of the GFx external images (tag 1001)."""
+    out = {}
+    for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 1001:
+            length = data[body + 9]
+            out[data[body + 10:body + 10 + length].decode('latin-1')] = struct.unpack_from('<H', data, body)[0]
+    return out
+
+
+def refill(data, old_bitmap, new_bitmap, kind=None, matrix=None, shape_filter=None):
+    """The movie with the top-level shapes filled with bitmap `old_bitmap` filled with
+    `new_bitmap` instead (and, given, the fill kind 0x40..0x43 and a new matrix)."""
+    start = pm.movie_start(data)
+    out = bytearray(data[:start])
+    changed = 0
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code in (2, 22, 32, 83) and (shape_filter is None or shape_filter(data, body)):
+            p = _rect_end(data, body + 2)
+            if code == 83:
+                p = _rect_end(data, p) + 1
+            count = data[p]
+            q = p + 1
+            if count == 0xff:
+                count = struct.unpack_from('<H', data, q)[0]
+                q += 2
+            fills = bytearray(data[p:q])
+            hit = False
+            ok = True
+            for _ in range(count):
+                kind_at = q
+                t = data[q]
+                q += 1
+                if t == 0:
+                    n = 4 if code in (32, 83) else 3
+                    fills += data[kind_at:q + n]
+                    q += n
+                elif t in (0x40, 0x41, 0x42, 0x43):
+                    bid = struct.unpack_from('<H', data, q)[0]
+                    m_end = _skip_matrix(data, q + 2)
+                    if bid == old_bitmap:
+                        fills += bytes([kind if kind is not None else t]) + struct.pack('<H', new_bitmap)
+                        fills += matrix if matrix is not None else data[q + 2:m_end]
+                        hit = True
+                    else:
+                        fills += data[kind_at:m_end]
+                    q = m_end
+                else:
+                    ok = False  # a gradient: this shape stays
+                    break
+            if ok and hit:
+                new_body = data[body:p] + bytes(fills) + data[q:end]
+                out += pm.tag(code, new_body)
+                changed += 1
+                continue
+        out += data[head:end]
+    return pm.with_length(bytes(out)), changed
+
+
+def edit_places(data, sprite_id, edit, removes=None):
+    """The movie with the PlaceObject2/3 tags of one sprite changed: edit(fields) changes a dict
+    from _parse_place in place, or returns False to keep the tag as it is; `removes` moves the
+    RemoveObject2 tags of a depth to another ({old: new})."""
+
+    def walk(pos, end):
+        out, changed = bytearray(), False
+        for code, head, body, tag_end in pm.tags(data, pos, end):
+            if code == 39:
+                sid = struct.unpack_from('<H', data, body)[0]
+                inner, inner_changed = walk(body + 4, tag_end)
+                if sid == sprite_id:
+                    inner, here = bytearray(), False
+                    for c2, h2, b2, e2 in pm.tags(data, body + 4, tag_end):
+                        if c2 in (26, 70):
+                            fields = _parse_place(data, b2, c2, e2)
+                            if edit(fields) is not False:
+                                inner += pm.tag(c2, _build_place(fields))
+                                here = True
+                                continue
+                        elif c2 == 28 and removes and struct.unpack_from('<H', data, b2)[0] in removes:
+                            inner += pm.tag(28, struct.pack('<H', removes[struct.unpack_from('<H', data, b2)[0]]))
+                            here = True
+                            continue
+                        inner += data[h2:e2]
+                    inner, inner_changed = bytes(inner), here
+                if inner_changed:
+                    out += pm.tag(39, data[body:body + 4] + inner)
+                    changed = True
+                    continue
+            out += data[head:tag_end]
+        return bytes(out), changed
+
+    start = pm.movie_start(data)
+    rest, changed = walk(start, len(data))
+    return pm.with_length(data[:start] + rest) if changed else data
+
+
+class _BitReader:
+    def __init__(self, d, p):
+        self.d, self.p = d, p * 8
+
+    def u(self, n):
+        v = 0
+        for _ in range(n):
+            v = (v << 1) | ((self.d[self.p >> 3] >> (7 - (self.p & 7))) & 1)
+            self.p += 1
+        return v
+
+    def s(self, n):
+        v = self.u(n)
+        return v - (1 << n) if n and v >> (n - 1) else v
+
+    def end(self):
+        return (self.p + 7) // 8
+
+
+def _parse_place(d, p, code=26, end=None):
+    """A PlaceObject2 or 3's fields: depth, move, char, matrix (sx, sy, r0, r1, tx, ty in 16.16 and
+    twips), cx ((mul), (add)), ratio, name (bytes), clip; a PlaceObject3's second flags, class
+    name and what follows the clip depth (filters, blend, caching) are kept as they are."""
+    flags = d[p]
+    f = {'move': flags & 1}
+    if code == 70:
+        f['flags3'] = d[p + 1]
+        p += 1
+        if end is None:
+            raise ValueError('PlaceObject3 needs its end')
+    f['depth'] = struct.unpack_from('<H', d, p + 1)[0]
+    p += 3
+    if code == 70 and f['flags3'] & 8:
+        e = d.index(b'\0', p)
+        f['class'] = bytes(d[p:e + 1])
+        p = e + 1
+    if flags & 2:
+        f['char'] = struct.unpack_from('<H', d, p)[0]
+        p += 2
+    if flags & 4:
+        r = _BitReader(d, p)
+        sx = sy = 65536
+        r0 = r1 = 0
+        if r.u(1):
+            n = r.u(5)
+            sx, sy = r.s(n), r.s(n)
+        if r.u(1):
+            n = r.u(5)
+            r0, r1 = r.s(n), r.s(n)
+        n = r.u(5)
+        f['matrix'] = (sx, sy, r0, r1, r.s(n), r.s(n))
+        p = r.end()
+    if flags & 8:
+        r = _BitReader(d, p)
+        has_add, has_mul, n = r.u(1), r.u(1), r.u(4)
+        mul = tuple(r.s(n) for _ in range(4)) if has_mul else None
+        add = tuple(r.s(n) for _ in range(4)) if has_add else None
+        f['cx'] = (mul, add)
+        p = r.end()
+    if flags & 0x10:
+        f['ratio'] = struct.unpack_from('<H', d, p)[0]
+        p += 2
+    if flags & 0x20:
+        e = d.index(b'\0', p)
+        f['name'] = bytes(d[p:e])
+        p = e + 1
+    if flags & 0x40:
+        f['clip'] = struct.unpack_from('<H', d, p)[0]
+        p += 2
+    if code == 70:
+        f['rest'] = bytes(d[p:end])  # filters, blend, caching, clip actions
+        f['actions'] = flags & 0x80
+    elif flags & 0x80:
+        raise ValueError('clip actions')
+    return f
+
+
+def _build_place(f):
+    flags = (f['move'] and 1) | ('char' in f and 2) | ('matrix' in f and 4) | ('cx' in f and 8) \
+        | ('ratio' in f and 0x10) | ('name' in f and 0x20) | ('clip' in f and 0x40)
+    out = bytearray([flags | f.get('actions', 0)])
+    if 'flags3' in f:
+        out.append(f['flags3'])
+    out += struct.pack('<H', f['depth'])
+    out += f.get('class', b'')
+    if 'char' in f:
+        out += struct.pack('<H', f['char'])
+    if 'matrix' in f:
+        sx, sy, r0, r1, tx, ty = f['matrix']
+        w = _BitWriter()
+        if (sx, sy) != (65536, 65536):
+            w.u(1, 1)
+            n = _nbits(sx, sy)
+            w.u(n, 5)
+            w.s(sx, n)
+            w.s(sy, n)
+        else:
+            w.u(0, 1)
+        if (r0, r1) != (0, 0):
+            w.u(1, 1)
+            n = _nbits(r0, r1)
+            w.u(n, 5)
+            w.s(r0, n)
+            w.s(r1, n)
+        else:
+            w.u(0, 1)
+        n = _nbits(tx, ty) if (tx, ty) != (0, 0) else 0
+        w.u(n, 5)
+        if n:
+            w.s(tx, n)
+            w.s(ty, n)
+        out += w.bytes()
+    if 'cx' in f:
+        mul, add = f['cx']
+        w = _BitWriter()
+        w.u(add is not None, 1)
+        w.u(mul is not None, 1)
+        n = _nbits(*((mul or ()) + (add or ())))
+        w.u(n, 4)
+        for v in (mul or ()) + (add or ()):
+            w.s(v, n)
+        out += w.bytes()
+    if 'ratio' in f:
+        out += struct.pack('<H', f['ratio'])
+    if 'name' in f:
+        out += f['name'] + b'\0'
+    if 'clip' in f:
+        out += struct.pack('<H', f['clip'])
+    out += f.get('rest', b'')
+    return bytes(out)
+
+
+WIRE_DEPTH = 60    # over the bar and its masks (the highest in normHealth is 58)
+
+
+def patch_health(data):
+    """protohud.gfx with the 2008 health bar (see above); unchanged if its parts are not there."""
+    ids = image_ids(data)
+    strip_picture, wire = ids.get('protohud__I109.dds'), ids.get('protohud__I10B.dds')
+    if None in (strip_picture, wire):
+        return data
+    sprite = _sprite_placing(data, b'normHealth')
+    if sprite is None:
+        return data
+    strip = {f['char'] for f in _places(data, sprite) if f['depth'] == 8 and 'char' in f}
+    if len(strip) != 1:
+        return data
+    shape = strip.pop()
+    brackets = {f['char'] for f in _places(data, sprite) if f['depth'] == 12 and 'char' in f
+                and f.get('cx') == ((256, 256, 256, 230), None)}
+    bracket = brackets.pop() if len(brackets) == 1 else None
+    # The wire's shape (600 x 8 units at y 7..15) repeats its 128 x 128 picture (four knots)
+    # every 96 x 8 units (15 and 1.25 twips a pixel), starting at its top.
+    data, n = refill(data, strip_picture, wire, kind=0x40, matrix=_matrix(15.0, 1.25, 0, 140),
+                     shape_filter=lambda d, body: struct.unpack_from('<H', d, body)[0] == shape)
+    if n != 1:
+        return data
+    data = _define_before(data, wire, shape)
+
+    def edit(f):
+        if f.get('char') == shape and f['depth'] == 8 and not f['move']:
+            # Over the bar, 14.4 units tall about its middle (the bar is y -10..0).
+            sx, _, r0, r1, tx, _ = f['matrix']
+            f['depth'] = WIRE_DEPTH
+            f['matrix'] = (sx, 117965, r0, r1, tx, -496)
+            f['cx'] = ((256, 256, 256, 245), None)
+            return True
+        if f['depth'] == 12 and f.get('char') == bracket:
+            f['cx'] = ((256, 256, 256, 0), None)  # the bracket: hidden
+            return True
+        if f['depth'] == 6 and f.get('cx') and f['cx'][1] and f['cx'][1][:3] == (255, 234, 207):
+            f['cx'] = ((0, 0, 0, 80), (60, 58, 58, 0))  # the empty part: faint see-through grey
+            return True
+        return False
+    return edit_places(data, sprite, edit, {8: WIRE_DEPTH})
+
+
+def _define_before(data, image_id, shape_id):
+    """The movie with the external image `image_id` (tag 1001) defined before shape `shape_id`,
+    which now fills with it (a character is defined before it is used)."""
+    start = pm.movie_start(data)
+    tags = list(pm.tags(data, start, len(data)))
+    ids = [struct.unpack_from('<H', data, body)[0] if code in (1001, 2, 22, 32, 83) else None
+           for code, _, body, _ in tags]
+    at_image = next(i for i, (t, c) in enumerate(zip(tags, ids)) if t[0] == 1001 and c == image_id)
+    at_shape = next(i for i, (t, c) in enumerate(zip(tags, ids)) if t[0] != 1001 and c == shape_id)
+    if at_image < at_shape:
+        return data
+    order = list(range(len(tags)))
+    order.remove(at_image)
+    order.insert(at_shape, at_image)
+    out = bytearray(data[:start])
+    for i in order:
+        out += data[tags[i][1]:tags[i][3]]
+    return pm.with_length(bytes(out))
+
+
+def _places(data, sprite_id):
+    """The fields of the PlaceObject2/3 tags of one sprite (see _parse_place)."""
+    out = []
+
+    def walk(pos, end):
+        for code, _, body, tag_end in pm.tags(data, pos, end):
+            if code == 39:
+                if struct.unpack_from('<H', data, body)[0] == sprite_id:
+                    for c2, _, b2, e2 in pm.tags(data, body + 4, tag_end):
+                        if c2 in (26, 70):
+                            out.append(_parse_place(data, b2, c2, e2))
+                else:
+                    walk(body + 4, tag_end)
+    walk(pm.movie_start(data), len(data))
+    return out
+
+
+def _sprite_placing(data, name):
+    """The id of the sprite placed under `name` (the first such placement)."""
+    found = []
+
+    def walk(pos, end):
+        for code, _, body, tag_end in pm.tags(data, pos, end):
+            if found:
+                return
+            if code == 39:
+                walk(body + 4, tag_end)
+            elif code in (26, 70) and data[body] & 0x22 == 0x22:
+                f = _parse_place(data, body, code, tag_end)
+                if f.get('name') == name:
+                    found.append(f['char'])
+    walk(pm.movie_start(data), len(data))
+    return found[0] if found else None

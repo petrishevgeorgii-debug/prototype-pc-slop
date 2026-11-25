@@ -5,6 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b22)
+- **The 2008 health bar**: red, wound with black barbed wire knotted into rough Xs, the wire running on over the bar's empty part, which is now a faint see-through grey instead of cream; the bracket by the bar is gone. Done in `protohud.gfx` itself (`proto_beta.patch_health`): the strip under the bar repeats the bracket's picture, redrawn as the wire, and is placed over the bar.
+- **The consume camera is back (Бета 2008 › Кинокамера при поглощении)**: on a consume the camera swings in close, from the side and lower, for a couple of seconds and eases back, as at 2:01 in the April 2008 demo. It moves only the chase camera's own settings (distance, offset, minimum height); the framer camera that crashed in b18 is no longer called at all.
+
 ### Added (b21)
 - **The 2008 HUD, closer to the demo**: its pictures drawn again in the 2008 style from the April 2008 frames (`scripts/proto_beta.py`, the player's `fe_ingame.p3d.rz` rewritten at start, the keyboard prompts' copy of it when there is one): the minimap's ring thick, light and thorny (grey, yellow or red with the alert), the N without its badge, no scan lines behind the map and no awareness arc beside it, the map's ground grey under white streets, the alert icon a red disc with a hooded head, and the health bar's emblem a black and white target. The ring's colour now reaches the ring through the HUD's own root as well.
 - **2008 camera**: over the right shoulder and from a little higher (the game's `cm_SetCameraAvatarOffset` and `cm_SetCameraMinHeight`), besides farther.
