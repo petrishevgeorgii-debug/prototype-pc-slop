@@ -86,6 +86,18 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual(corner.getpixel((2, 4)), (255, 0, 255, 255))
         self.assertEqual(corner.getpixel((9, 6))[3], 0)
 
+    def test_a_map_badge_turns_red_and_keeps_its_white(self):
+        icon = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
+        icon.paste((255, 255, 255, 255), (4, 4, 28, 28))     # the white rim
+        icon.paste((40, 120, 220, 255), (8, 8, 24, 24))      # a blue body
+        icon.paste((10, 20, 40, 255), (14, 14, 18, 18))      # a dark sign in it
+        badge = pb._red_badge(icon)(icon.copy())
+        self.assertEqual(badge.getpixel((5, 5)), (255, 255, 255, 255))
+        r, g, b, a = badge.getpixel((10, 10))
+        self.assertEqual((g, r == b, a), (0, True, 255))         # the mark's colour
+        self.assertLess(badge.getpixel((16, 16))[0], r)          # the sign darker than the body
+        self.assertEqual(badge.getpixel((1, 1))[3], 0)
+
     def test_the_pause_pictures_without_the_front_end(self):
         pictures = pb.pause_pictures(None)
         self.assertIn(pb.PAUSE_BAR, pictures)

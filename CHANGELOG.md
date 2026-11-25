@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b38)
+- **The pause map's icons as red badges (Интерфейс 2008)**: the events, bases, hives and upgrades on the map and in its legend (`protomap__*` in fe_pause, `MAP_BADGES`) keep their white rims and signs, their bodies in the mark's colour, shades stretched so the drawing inside stays (`proto_beta._red_badge`); on the grey map they read as the 2008 HUD's red icons.
+
 ### Added (b37)
 - **Red corners about the preview pictures (Интерфейс 2008)**: the corner brackets of the Video options' preview (front end and pause) are heavier and in the mark's colour (`proto_beta._red_corner`).
 - `patch_pictures` now writes pictures narrower or shorter than a 32 x 32 tile (those brackets are 16 x 16): they sit in a corner of the tile they are stored in (`_decode_stored`).

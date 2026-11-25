@@ -733,7 +733,41 @@ def _red_corner(original):
     return draw
 
 
-PAUSE_FILTERS = {'protopausevideo__I29.dds': _red_corner}
+def _red_badge(original):
+    """A pause map's icon with its body in the mark's colour (darker where it was black, lighter
+    where it was coloured) and its white kept: red badges on the grey map, as the 2008 HUD's."""
+    def draw(image):
+        from PIL import Image
+        r, g, b, a = original.split()
+        low = Image.merge('RGB', (r, g, b)).convert('L')
+        white = Image.eval(_darkest(r, g, b), lambda v: max(0, min(255, (v - 80) * 255 // 90)))
+        # the body's own shades stretched over the icon's opaque pixels, so a drawing in one
+        # colour on another (a skull on red, waves on a disc) keeps its lines
+        solid = a.point(lambda v: 255 if v > 128 else 0)
+        if solid.getbbox() is None:
+            lo, hi = 0, 255
+        else:
+            lo = Image.composite(low, Image.new('L', low.size, 255), solid).getextrema()[0]
+            hi = Image.composite(low, Image.new('L', low.size, 0), solid).getextrema()[1]
+        span = max(1, hi - lo)
+        body = low.point(lambda v: 95 + max(0, min(255, (v - lo) * 255 // span)) * 140 // 255)
+        red = Image.merge('RGB', (body, Image.new('L', image.size, 0), body))
+        out = Image.composite(Image.new('RGB', image.size, (255, 255, 255)), red, white)
+        out.putalpha(a)
+        return out
+    return draw
+
+
+def _darkest(r, g, b):
+    from PIL import ImageChops
+    return ImageChops.darker(ImageChops.darker(r, g), b)
+
+
+# The pause map's icons (the events, bases, hives and upgrades on the map and in its legend).
+MAP_BADGES = ('I10', 'I13', 'I16', 'I24', 'I27', 'I2B', 'I2F', 'I33', 'I37', 'I3B', 'I41', 'I45',
+              'I48', 'I4C', 'IA', 'ID')
+PAUSE_FILTERS = {'protopausevideo__I29.dds': _red_corner,
+                 **{f'protomap__{name}.dds': _red_badge for name in MAP_BADGES}}
 FRONT_CORNERS = {'protovideooption__ID.dds': _red_corner}
 
 
