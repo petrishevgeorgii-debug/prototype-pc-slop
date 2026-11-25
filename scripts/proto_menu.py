@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 21        # of this script's output (part of the cache key)
+VERSION = 22        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -460,6 +460,7 @@ TRAINER_SOURCE = 'protopausecontroller.gfx'
 LEGAL = 'protolegalscreen.gfx'
 # The 2008 beta mod's HUD (scripts/proto_beta.py), when the launcher has it on.
 BETA_HUD = 'protohud.gfx'
+BETA_PAUSE = 'protoingamepause.gfx'   # the pause menu's list (proto_beta.patch_pause)
 
 
 def main_pointer(data):
@@ -605,6 +606,12 @@ def patch_all(movies, label, trainer=None, beta_hud=False):
             out[BETA_HUD] = proto_beta.patch_hud(movies[BETA_HUD])
         except (ValueError, StopIteration, IndexError, struct.error):
             pass  # another build of the HUD: it stays as it is
+    if beta_hud and BETA_PAUSE in movies:
+        try:
+            import proto_beta
+            out[BETA_PAUSE] = proto_beta.patch_pause(movies[BETA_PAUSE])
+        except (ValueError, StopIteration, IndexError, struct.error):
+            pass  # another build of the pause menu: it stays as it is
     if LEGAL in movies:
         try:
             out[LEGAL] = skip_bundle_menu(movies[LEGAL])
@@ -1139,7 +1146,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     hud = Path(game) / HUD
     sources = [hud / n for n in (*SCREENS, OVERLAY)]
     display_sources = [hud / n for n in DISPLAY_INPUTS]
-    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD,) if beta_hud else ()))]
+    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD, BETA_PAUSE) if beta_hud else ()))]
     archives = sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
     loose = all(s.is_file() for s in sources)
     if not loose and not archives:
@@ -1164,6 +1171,10 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             hud_package = None
         else:
             inputs.append(hud_package)
+    # ... and the pause menu's into its package (fe_pause).
+    pause_package = hud / 'fe_pause.p3d.rz' if beta_hud and loose and (hud / 'fe_pause.p3d.rz').is_file() else None
+    if pause_package:
+        inputs.append(pause_package)
     key = hashlib.sha256(json.dumps({
         'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
@@ -1177,7 +1188,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     except (OSError, ValueError):
         pass
     target = out / str(HUD).replace('\\', '/').lower()
-    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, 'fe_ingame.p3d.rz', 'protopausegame.gfx',
+    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     def clean():
@@ -1205,6 +1216,15 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_ingame.p3d.rz', package)
                 log(f'Beta 2008: {pictures} HUD pictures in the 2008 style')
+            if pause_package and BETA_PAUSE in patched and patched[BETA_PAUSE] != movies.get(BETA_PAUSE):
+                import proto_beta
+                import proto_prompts
+                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(pause_package), proto_beta.PAUSE_PICTURES)
+                if pictures:
+                    proto_prompts.write_rz(target / 'fe_pause.p3d.rz', package)
+                    log('Beta 2008: the pause menu\'s list, its chosen button on a bar of barbed wire')
+                else:  # without the bar's picture the list stays the game's
+                    (target / BETA_PAUSE.lower()).unlink(missing_ok=True)
         else:
             found = archive_movies(archives)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]

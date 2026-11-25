@@ -18,6 +18,9 @@ layout (push_constant) uniform settings {
     float contrast;
     float lift;
     float warmth;
+    // The 2008 beta mod's menus (0..1): the picture as black and white film; seed moves its grain.
+    float menu;
+    float seed;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -53,6 +56,21 @@ void main() {
         // A haze on the mid tones only: black stays black (the menus), white stays white.
         c += pp.lift * 4.0 * c * (1.0 - c);
         c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
+        if (pp.menu > 0.0) {
+            // The 2008 menus: the game's menus, and the game behind the pause, in black and white
+            // with grain and scan lines. A red glow reads as bright as white (the menus are red
+            // on black). What the port draws in magenta is its red: the selection's bar.
+            float value = max(c.r, max(c.g, c.b));
+            float grey = mix(dot(c, vec3(0.2126, 0.7152, 0.0722)), value, 0.75);
+            vec3 film = vec3(grey) * vec3(0.95, 0.95, 0.92);
+            float mark = clamp((min(c.r, c.b) - c.g) * 4.0 - 0.4, 0.0, 1.0);
+            vec3 red = vec3(max(c.r, c.b) * 0.9, c.g * 0.4 + 0.03, c.g * 0.4 + 0.03);
+            film = mix(film, red, mark);
+            float n = fract(sin(dot(gl_FragCoord.xy + vec2(pp.seed, pp.seed * 1.7), vec2(12.9898, 78.233))) * 43758.5453);
+            film += (n - 0.5) * 0.07;
+            film *= 1.0 - 0.07 * step(0.5, fract(gl_FragCoord.y / 3.0));
+            c = mix(c, film, pp.menu);
+        }
         color = vec4(clamp(c, 0.0, 1.0), color_linear.a);
     }
 }

@@ -177,6 +177,11 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         look_beta2008 = true;
         LOG_INFO(Render_Vulkan, "Look: the 2008 beta's (THEORDER_LOOK=beta2008), in play only");
     }
+    // port: with the 2008 beta mod's interface the game's menus are black and white film.
+    if (const char* hud = std::getenv("THEORDER_BETA_HUD"); hud && std::strcmp(hud, "1") == 0) {
+        menus_beta2008 = true;
+        LOG_INFO(Render_Vulkan, "Menus: the 2008 beta mod's (THEORDER_BETA_HUD=1), black and white film");
+    }
     PortOverlay::Init(instance, swapchain.GetSurfaceFormat().format, num_images);
 
     const bool binary_cache = EmulatorSettingsImpl::Flag("THEORDER_PIPELINE_BINARIES", true) &&
@@ -569,6 +574,14 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.contrast = 1.0f - 0.06f * mix;
             pp_settings.lift = 0.05f * mix;
             pp_settings.warmth = -0.03f * mix;
+        }
+        if (menus_beta2008) {
+            static float menu = 0.0f, seed = 0.0f;
+            menu += ((PortPointer::MenusUp() ? 1.0f : 0.0f) - menu) * 0.15f;
+            if (menu < 0.002f) menu = 0.0f;
+            seed = seed > 997.0f ? 0.0f : seed + 1.0f;
+            pp_settings.menu = menu;
+            pp_settings.seed = seed;
         }
         pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
     }

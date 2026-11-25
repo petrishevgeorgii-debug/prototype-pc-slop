@@ -23,6 +23,8 @@ public:
         float contrast = 1.0f;
         float lift = 0.0f;
         float warmth = 0.0f;
+        float menu = 0.0f; ///< the 2008 beta mod's menus: black and white film (0..1)
+        float seed = 0.0f; ///< ... its grain's seed, another each frame
     };
 
     void Create(vk::Device device, vk::Format surface_format);

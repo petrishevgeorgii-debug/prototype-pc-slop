@@ -603,52 +603,37 @@ BETA_PICTURES['protohud__I59.dds'] = _clear        # the wheel's side arcs (none
 BETA_PICTURES['protohud__I10B.dds'] = _clear       # the bracket by the health bar
 
 
-def _ink_menu(keep_red):
-    """A filter for the pause menus' art (fe_pause, the game's red computer terminal): the 2008
-    HUD's ink instead, white and grey on black with a little grain; keep_red leaves what is
-    strongly red as it is (the map's red icons)."""
-    def make(original):
-        def f(image):
-            from PIL import Image, ImageChops
-            r, g, b, a = image.split()
-            value = ImageChops.lighter(r, ImageChops.lighter(g, b))
-            if min(image.size) >= 128:  # grain, as paper
-                grain = _noise(image.size, 41, 0.8).point(lambda v: 205 + v * 50 // 255)
-                value = ImageChops.multiply(value, grain)
-            mono = Image.merge('RGBA', (value.point(lambda v: v * 240 // 255), value.point(lambda v: v * 240 // 255),
-                                        value.point(lambda v: v * 232 // 255), a))
-            if keep_red:
-                red = ImageChops.subtract(r, ImageChops.lighter(g, b)).point(lambda v: 255 if v > 90 else 0)
-                mono.paste(image, (0, 0), red)
-            return mono
-        return f
-    return make
+def _menu_bar(size, box):
+    """The pause menu's selection (see patch_pause): the health bar's fill, flesh bound in barbed
+    wire, in the picture's top quarter, the rest clear. Its red is drawn as magenta, the colour
+    the menus' film pass (post_process.frag) turns back to red while all else goes grey."""
+    from PIL import Image
+    w, h = size
+    row, rows = ATLAS_FILL
+    band = _health_atlas((512, 256), None).crop((0, row, 512, row + rows)).resize((w, h // 4), Image.LANCZOS)
+    r, g, b, a = band.split()
+    band = Image.merge('RGBA', (r, g.point(lambda v: v // 3), r, a))  # red -> magenta, black stays
+    out = Image.new('RGBA', size, (0, 0, 0, 0))
+    out.paste(band, (0, 0))
+    return out
 
 
-# The pause menus' pictures by the movie they belong to (the name before "__"): the terminal's
-# screens all in ink; the map's icons keep their red.
-MENU_MOVIES = {'protoingamepause': False, 'protoquit': False, 'protosave': False, 'protostatistics': False,
-               'protopowerpurchase': False, 'protopausevideo': False, 'protopauseaudio': False, 'protoevents': False,
-               'objectives': False, 'protomap': True}
+# The pause menu's own pictures (fe_pause): its list's backing gradient, hidden by patch_pause,
+# carries the selection's bar.
+PAUSE = 'protoingamepause.gfx'
+PAUSE_BAR = 'protoingamepause__I41.dds'
+PAUSE_PICTURES = {PAUSE_BAR: _menu_bar}
 
 
-def menu_rule(name):
-    """The filter of one of fe_pause's pictures, or None."""
-    movie = name.split('__')[0]
-    return _ink_menu(MENU_MOVIES[movie]) if movie in MENU_MOVIES else None
-
-
-def patch_pictures(data, rule=None):
-    """fe_ingame (bytes) with the 2008 HUD's pictures, or, with a rule (name -> a filter or None),
-    another package with its pictures filtered; returns (data, replaced)."""
+def patch_pictures(data, pictures=None):
+    """fe_ingame (bytes) with the 2008 HUD's pictures, or another package with `pictures` (name:
+    how it is drawn); returns (data, replaced)."""
     import launcher_art
     import proto_prompts
     from PIL import Image
-    filters = BETA_FILTERS
-    wanted = set(BETA_PICTURES) | set(BETA_FILTERS)
-    if rule is not None:
-        filters = _Rule(rule)
-        wanted = filters
+    filters = BETA_FILTERS if pictures is None else {}
+    pictures = BETA_PICTURES if pictures is None else pictures
+    wanted = set(pictures) | set(filters)
     found = []
 
     def walk(start, end, name):
@@ -674,19 +659,14 @@ def patch_pictures(data, rule=None):
         # rows of the stored (upside down) picture, the rest left clear.
         padded = (height + 31) // 32 * 32
         if name in filters:
-            if height != padded:
-                continue
-            try:
-                original = launcher_art.decode(gnf, alpha=True).convert('RGBA')  # upright
-            except Exception:  # a layout the decoder does not know: the picture stays
-                continue
+            original = launcher_art.decode(gnf, alpha=True)  # upright
             image = filters[name](original)(original.copy())
         else:
             box = (0, 0, width, height)
             if height == padded:
                 original = launcher_art.decode(gnf, alpha=True)
                 box = original.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox() or box
-            image = BETA_PICTURES[name]((width, height), box)
+            image = pictures[name]((width, height), box)
         stored = Image.new('RGBA', (width, padded), (0, 0, 0, 0))
         stored.paste(image.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
         blocks = proto_prompts.tile_bc(proto_prompts.encode_bc3(stored), width // 4, padded // 4, 16)
@@ -696,19 +676,6 @@ def patch_pictures(data, rule=None):
         out[at:at + len(blocks)] = blocks
         replaced += 1
     return bytes(out), replaced
-
-
-class _Rule:
-    """A rule (name -> a filter or None) as the table of filters patch_pictures reads."""
-
-    def __init__(self, rule):
-        self.rule = rule
-
-    def __contains__(self, name):
-        return name is not None and self.rule(name) is not None
-
-    def __getitem__(self, name):
-        return self.rule(name)
 
 
 # ---- the 2008 health bar: a red bar wound with black barbed wire
@@ -1179,6 +1146,56 @@ def patch_health(data):
     if lines is not None:
         data = edit_places(data, lines, hide)
     return data
+
+
+def exports(data):
+    """{name: character id} of the movie's exported characters (ExportAssets)."""
+    out = {}
+    for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 56:
+            p = body + 2
+            for _ in range(struct.unpack_from('<H', data, body)[0]):
+                end = data.index(b'\0', p + 2)
+                out[data[p + 2:end].decode('latin-1')] = struct.unpack_from('<H', data, p)[0]
+                p = end + 1
+    return out
+
+
+def patch_pause(data):
+    """protoingamepause.gfx with the 2008 pause list: the chosen button lies on a red bar bound
+    in barbed wire (the button's glow, a soft blob that faded to a quarter, takes the bar's picture
+    and stays whole); the gradient behind the list is hidden (its picture is the bar's now) and
+    the black column behind it is see-through, so the game shows, grey, behind the list."""
+    ids = image_ids(data)
+    glow, bar = ids.get('protoingamepause__I3A.dds'), ids.get(PAUSE_BAR)
+    named = exports(data)
+    overlay = named.get('PauseOverlay')
+    glows = _shapes_with(data, glow) if glow is not None else []
+    panels = _shapes_with(data, bar) if bar is not None else []
+    pulse = _sprite_placing(data, b'mcButtonGlow')
+    if overlay is None or pulse is None or len(glows) != 1 or len(panels) != 1:
+        return data
+    data = hide_char(data, panels[0])
+    # The glow's shape (64 x 32 units about its middle) shows the picture's top quarter (256 x 64).
+    data, n = refill(data, glow, bar, kind=0x41, matrix=_matrix(5.0, 10.0, -640, -320),
+                     shape_filter=lambda d, body: struct.unpack_from('<H', d, body)[0] == glows[0])
+    if n != 1:
+        return data
+    data = _define_before(data, bar, glows[0])
+
+    def whole(f):  # the chosen button's glow: in at once, then whole (it faded to a quarter)
+        if not f['move'] or 'cx' not in f:
+            return False
+        f['cx'] = ((256, 256, 256, 256), None)
+        return True
+    data = edit_places(data, pulse, whole)
+
+    def column(f):  # the black column behind the list
+        if f['depth'] == 1 and not f['move'] and 'cx' not in f and 'char' in f:
+            f['cx'] = ((256, 256, 256, 150), None)
+            return True
+        return False
+    return edit_places(data, overlay, column)
 
 
 WHEEL_RING_DEPTH = 2   # in powerring, under its wedges and nodes (1 is the counter ring)

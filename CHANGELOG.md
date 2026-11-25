@@ -5,6 +5,11 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b29)
+- **The game's menus as black and white film (Интерфейс 2008)**: while any of the game's menus is up (main menu, pause and its screens, map, Web of Intrigue, options, loading), the picture's last pass (post_process.frag, `THEORDER_BETA_HUD=1`) makes it black and white with grain and scan lines: the red terminal art and text read white and grey, the game behind the pause grey. What the port draws in magenta comes out red.
+- **The pause list's chosen button** lies on a red bar bound in barbed wire, the health bar's (`proto_beta.patch_pause`, protoingamepause.gfx and its picture in fe_pause): the button's glow shows the bar and no longer fades; the gradient behind the list is hidden and the black column behind it is see-through.
+- The pause menus' ink filter of b28 (never used by a build) is gone: the film pass does it for every menu.
+
 ### Changed (b28)
 - **The consume shot is gone** (Бета 2008 › Кинокамера при поглощении): the game's stealth-consume cameras did not fit an ordinary consume (with the claws the camera went up and away), so the option, its script, and the patch of `cm_AddDramaticCamera` are removed. The 2008 chase camera stays.
 - **The health bar in critical mass**: the flat colour layers over the bar (damage, critical mass and its flash, the gain) keep to the drawn fill's body; they showed as cream lines along its edges.
