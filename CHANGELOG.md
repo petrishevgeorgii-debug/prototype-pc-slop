@@ -5,6 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b32)
+- **The chosen control's text is red in every menu, as the main menu's (Интерфейс 2008)**: b31 turned a chosen row's bar red and left its text white; the rows now read as the main menu's chosen button. `proto_beta.patch_selection` gives the mark colour to the texts only a chosen state shows (also when the state has a bar), to the colours a chosen state's frame gives a text (`textColor = ...`, the options' rows) and to the tint on a text's blurred copy; the bar or haze under the row keeps its colour, grey under the film. Controls without text take the mark on their flat red or white tint (scroll arrows, the Web of Intrigue's chosen node). The pause list's buttons keep their white text on the wire bar.
+- The save list (`storage.gfx`) and the loading and start screens are read too: the chosen save's text is red.
+
 ### Added (b31)
 - **Every menu control's chosen state is red (Интерфейс 2008)**: b30 reached only the standard control; the main menu's buttons (`protoButton`, protocontrols.gfx) and the lists are other sprites, so the chosen item there stayed white. `proto_beta.patch_selection` works on any control, a sprite whose frames are labelled with a chosen state (Highlight beside UnHighlight, onselect, ...): in those frames, and in the characters only they show, the flat red tints (the bars and hazes of a chosen row), the red glows and shadows take the mark colour; a red haze drawn over the text moves under it, so the text stays white on the bar; where the chosen state shows only another text and no picture (the main menu, the standard buttons, the pause tabs), that text takes the mark. Applied to every menu movie of the HUD folder but the HUD itself (no film pass in play).
 

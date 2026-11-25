@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The 2008 mod's chosen controls (scripts/proto_beta.py, patch_selection): what a menu control
-shows in its chosen state takes the mark colour, which the menus' film pass shows as red. The
-movies here are made up: controls shaped as the game's (a text button, a list row with a red bar,
-a row with a red haze over its text)."""
+"""The 2008 mod's chosen controls (scripts/proto_beta.py, patch_selection): a menu control's text
+takes the mark colour while it is chosen, which the menus' film pass shows as red. The movies
+here are made up: controls shaped as the game's (a text button, list rows with a bar or a haze,
+a row coloured by its frames, an arrow, the pause list's button on its wire bar)."""
 from pathlib import Path
 import struct
 import sys
@@ -91,18 +91,33 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(places(out, 3)[0]['rest'][2:5], b'\xb0\x00\xb0')
         self.assertEqual(struct.unpack_from('<I', out, 4)[0], len(out))
 
-    def test_a_row_with_a_bar_keeps_its_text(self):
-        # a list row: a flat red bar under the text while chosen
+    def test_a_row_with_a_bar_takes_the_mark_on_its_text(self):
+        # a list row: its other text is red while chosen; the bar under it keeps its colour
         red = ((256, 256, 256, 102), (200, 0, 0, 0))
         data = movie(edit(1, 0xffa448), edit(2, 0xffcc99), shape(5),
                      sprite(4, label('unhighlight'), place(3, 1), SHOW, remove(3),
                             label('highlight'), place(1, 5, cx=red), place(3, 2), SHOW),
                      place(1, 4))
         out = pb.patch_selection(data)
-        self.assertEqual(colour(out, 2), 0xffcc99)
+        self.assertEqual(colour(out, 2), pb.MARK)
+        self.assertEqual(colour(out, 1), 0xffa448)
         bar = [f for f in places(out, 4) if f.get('char') == 5][0]
-        self.assertEqual(bar['cx'], ((0, 0, 0, 102), (200, 0, 200, 0)))
-        self.assertEqual(bar['depth'], 1)
+        self.assertEqual(bar['cx'], red)
+
+    def test_a_text_coloured_by_its_frame_takes_the_mark(self):
+        # a row whose one text is coloured by each state's frame: textColor = 0xFFCC99 while chosen
+        def colour_code(value):
+            push = b'\0textColor\0' + b'\x07' + struct.pack('<I', value)
+            return pm.tag(12, b'\x96' + struct.pack('<H', len(push)) + push + b'\x4f\0')
+        data = movie(edit(1, 0xffa448),
+                     sprite(4, label('UnHighlight'), colour_code(0xffa448), place(3, 1), SHOW,
+                            label('Highlight'), colour_code(0xffcc99), SHOW),
+                     place(1, 4))
+        out = pb.patch_selection(data)
+        self.assertIn(b'textColor\0\x07' + struct.pack('<I', pb.MARK), out)
+        self.assertIn(b'textColor\0\x07' + struct.pack('<I', 0xffa448), out)
+        self.assertNotIn(b'textColor\0\x07' + struct.pack('<I', 0xffcc99), out)
+        self.assertEqual(colour(out, 1), 0xffa448)
 
     def test_a_haze_over_the_text_goes_under_it(self):
         haze = ((0, 0, 0, 102), (153, 0, 0, 0))
@@ -112,9 +127,30 @@ class SelectionTests(unittest.TestCase):
                      place(1, 4))
         out = pb.patch_selection(data)
         rows = places(out, 4)
-        self.assertEqual([f['depth'] for f in rows if f.get('char') == 5], [2])
+        self.assertEqual([(f['depth'], f['cx']) for f in rows if f.get('char') == 5], [(2, haze)])
         self.assertIn({'remove': 2}, rows)
-        self.assertEqual(colour(out, 1), 0xffcc99)
+        self.assertEqual(colour(out, 1), pb.MARK)
+
+    def test_a_control_without_text_takes_the_mark_on_its_tint(self):
+        # an arrow, a node's ring: nothing but a flat red or white picture while chosen
+        data = movie(shape(5),
+                     sprite(4, label('unhighlight'), place(1, 5, cx=((0, 0, 0, 256), (200, 0, 0, 0))), SHOW,
+                            label('highlight'), place(1, cx=((0, 0, 0, 256), (255, 255, 255, 0)), move=True), SHOW),
+                     place(1, 4))
+        rows = places(pb.patch_selection(data), 4)
+        self.assertEqual(rows[0]['cx'], ((0, 0, 0, 256), (200, 0, 0, 0)))
+        self.assertEqual(rows[1]['cx'], ((0, 0, 0, 256), (255, 0, 255, 0)))
+
+    def test_the_wire_bar_keeps_its_text(self):
+        # the pause list's button: its glow is the wire bar, its text stays white on it
+        named = pm.tag(26, pb._build_place({'move': False, 'depth': 6, 'char': 5, 'name': pb.WIRE_BAR}))
+        data = movie(edit(1, 0x8e7a44), edit(2, 0xffcc99), shape(5),
+                     sprite(4, label('UnHighlight'), place(1, 1), SHOW, remove(1),
+                            label('Highlight'), place(1, 2, filters=GLOW), named, SHOW),
+                     place(1, 4))
+        out = pb.patch_selection(data)
+        self.assertEqual(colour(out, 2), 0xffcc99)
+        self.assertEqual(places(out, 4)[2]['rest'][2:5], b'\xb0\x00\xb0')
 
     def test_other_states_and_plain_sprites_stay(self):
         red = ((0, 0, 0, 256), (200, 0, 0, 0))

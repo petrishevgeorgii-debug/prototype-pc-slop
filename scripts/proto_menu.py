@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 24        # of this script's output (part of the cache key)
+VERSION = 25        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1187,7 +1187,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
         else:
             inputs.append(hud_package)
     # ... and every other menu movie (their chosen controls take the mod's red).
-    menu_movies = sorted(f for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives'))) \
+    menu_movies = sorted(f for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))) \
         if beta_hud and loose else []
     inputs.extend(menu_movies)
     # ... and the pause menu's into its package (fe_pause).
@@ -1207,7 +1207,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     except (OSError, ValueError):
         pass
     target = out / str(HUD).replace('\\', '/').lower()
-    names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives'))),
+    names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))),
              *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 

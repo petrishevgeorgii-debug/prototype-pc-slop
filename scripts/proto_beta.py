@@ -1290,16 +1290,33 @@ def _edit_colour(d, body, end, rgb):
     return bytes(out)
 
 
+WIRE_BAR = b'mcButtonGlow'   # the pause list's chosen button lies on the wire bar: its text stays white
+
+
+def _mark_text_colour(d, body, end):
+    """A DoAction's body with every `textColor = <number>` in the mark's colour, or None."""
+    out, changed = bytearray(d[body:end]), False
+    for pos, op, at, length, value in pm.actions(d, body, end, []):
+        if op == 0x96 and isinstance(value, list) and len(value) >= 2 and value[-2] == 'textColor' \
+                and type(value[-1]) is int and d[at + length - 5] == 7:
+            out[at + length - 4 - body:at + length - body] = struct.pack('<I', MARK)
+            changed = True
+    return bytes(out) if changed else None
+
+
 def patch_selection(data, keep=()):
     """A menu movie with what shows a control as chosen in the mark's colour (MARK: the mod's
     red once the menus' film pass has run; everything else there is black and white).
 
     A control is a sprite whose frames carry labels, one of them a chosen state (CHOSEN_LABELS:
-    Highlight beside UnHighlight, ...). In those frames, and inside the characters only they
-    show: the flat red tints (the bars and hazes under a chosen row), the red glows and shadows
-    take the mark; a red haze drawn over the text goes under it, so the text stays white on the
-    bar; and where the chosen state shows no picture at all, only another text, that text takes
-    the mark. `keep`: sprites left as they are. Unchanged when the movie has no such control."""
+    Highlight beside UnHighlight, ...). The chosen control's text is red, as the main menu's
+    chosen button: the texts only a chosen state shows take the mark, as do the colours its
+    frames give a text (`textColor = ...`), the tints on a text's blurred copy and the red glows
+    and shadows. The bar or haze under a chosen row keeps its colour (grey under the film); a
+    red haze drawn over the text goes under it. A control without any text, on its own or in
+    the sprite that shows it (a node's ring), takes the mark on its flat red or white tint. The pause list's buttons, on
+    their wire bar (WIRE_BAR), and the sprites in `keep` keep their text. Unchanged when the
+    movie has no such control."""
     start = pm.movie_start(data)
     kinds, sprites, edits, placed = {}, {}, {}, {}
     for code, head, body, end in pm.tags(data, start, len(data)):
@@ -1320,8 +1337,7 @@ def patch_selection(data, keep=()):
                     labels[frame] = data[b2:data.index(b'\0', b2)].decode('latin-1').lower()
                 elif c2 == 1:
                     frame += 1
-            control = len(labels) > 1 and any(l in CHOSEN_LABELS for l in labels.values()) \
-                and sid not in keep
+            control = len(labels) > 1 and any(l in CHOSEN_LABELS for l in labels.values())
             rows, frame, state = [], 0, False
             for c2, h2, b2, e2 in inner:
                 if frame in labels:
@@ -1335,6 +1351,8 @@ def patch_selection(data, keep=()):
                         placed.setdefault(f['char'], []).append((sid, state))
                 elif c2 == 28:
                     rows.append((state, c2, h2, e2, {'depth': struct.unpack_from('<H', data, b2)[0]}))
+                elif c2 == 12:
+                    rows.append((state, c2, h2, e2, {'depth': None, 'body': b2}))
             sprites[sid] = (head, body, end, control, rows)
     if not any(s[3] for s in sprites.values()):
         return data
@@ -1347,12 +1365,15 @@ def patch_selection(data, keep=()):
             break
         only |= more
 
+    def places(char):
+        return [f for _, c, _, _, f in sprites[char][4] if c in (26, 70) and 'char' in f]
+
     def text_only(char, seen=()):
         if kinds.get(char) == 'edit':
             return True
         if kinds.get(char) != 'sprite' or char in seen:
             return False
-        chars = [f['char'] for _, c, _, _, f in sprites[char][4] if c != 28 and 'char' in f]
+        chars = [f['char'] for f in places(char)]
         return bool(chars) and all(text_only(c, seen + (char,)) for c in chars)
 
     def texts(char, seen=()):
@@ -1360,21 +1381,30 @@ def patch_selection(data, keep=()):
             return {char}
         out = set()
         if kinds.get(char) == 'sprite' and char not in seen:
-            for _, c, _, _, f in sprites[char][4]:
-                if c != 28 and 'char' in f:
-                    out |= texts(f['char'], seen + (char,))
+            for f in places(char):
+                out |= texts(f['char'], seen + (char,))
         return out
 
     new_tags = {}       # a tag's start: its new bytes
-    marked, blocked, groups = set(), set(), []
+    marked, groups = set(), []
     for sid, (head, body, end, control, rows) in sprites.items():
         whole = sid in only
         if not control and not whole:
             continue
-        at, text_depths, pictures, mine = {}, set(), False, set()
+        kept = sid in keep or any(f.get('name') == WIRE_BAR for f in places(sid))
+        # ... with a text of its own, or part of a control that has one (a row's bar, its arrows)
+        worded = any(texts(f['char']) for f in places(sid)) or any(
+            parent and any(texts(f['char']) for f in places(parent)) for parent, _ in placed.get(sid, ()))
+        at, text_depths, mine = {}, set(), set()
         over = {}       # a red haze's depth: its character (None: more than one there)
         for state, code, h, e, f in rows:
             if code == 28:
+                continue
+            if code == 12:
+                if state and not kept:
+                    new = _mark_text_colour(data, f['body'], e)
+                    if new is not None:
+                        new_tags[h] = pm.tag(12, new)
                 continue
             depth = f['depth']
             if 'char' in f:
@@ -1384,31 +1414,30 @@ def patch_selection(data, keep=()):
                 continue
             is_text = text_only(char) if char is not None else False
             changed = False
-            if 'char' in f:
-                if is_text:
-                    text_depths.add(depth)
-                    mine |= texts(char)
-                else:
-                    pictures = True
+            if state and 'char' in f and is_text:
+                text_depths.add(depth)
+                mine |= texts(char)
             mul, add = f.get('cx', (None, None))
-            if add is not None and _is_red(*add[:3]):
-                flat = mul is None or tuple(mul[:3]) in ((0, 0, 0), (256, 256, 256))
-                if mul is not None and flat:
-                    mul = (0, 0, 0, mul[3])
-                f['cx'] = (mul, (add[0], 0, add[0], add[3]))
-                changed = True
-                if not is_text:
-                    pictures = True
-                    if 'char' in f:
-                        over[depth] = char if over.get(depth, char) == char else None
+            flat = mul is None or tuple(mul[:3]) in ((0, 0, 0), (256, 256, 256))
+            if add is not None and state and not kept:
+                if is_text and add[0] > 0:
+                    # a text's blurred copy, tinted: the mark's colour through the same tint
+                    f['cx'] = (mul, (add[0], 0, add[0], add[3]))
+                    changed = True
+                elif not is_text and not worded and flat \
+                        and (_is_red(*add[:3]) or tuple(add[:3]) == (255, 255, 255)):
+                    f['cx'] = ((0, 0, 0, mul[3]) if mul is not None else None, (add[0], 0, add[0], add[3]))
+                    changed = True
+                elif not is_text and _is_red(*add[:3]) and 'char' in f:
+                    over[depth] = char if over.get(depth, char) == char else None
             if code == 70 and f.get('flags3', 0) & 1:
                 rest = _mark_filters(f['rest'])
                 if rest is not None:
                     f['rest'], changed = rest, True
             if changed:
                 new_tags[h] = pm.tag(code, _build_place(f))
-        if control:
-            (blocked if pictures else marked).update(mine)
+        if control and not kept:
+            marked |= mine
             groups.append(mine)
             # A red haze over the text: under it (one free depth below the lowest text).
             used = {f['depth'] for _, _, _, _, f in rows}
@@ -1418,7 +1447,7 @@ def patch_selection(data, keep=()):
                 target = min(text_depths) - 1
                 if target < 1 or target in used:
                     continue
-                if any(c != 28 and f['depth'] == depth and f.get('char', char) != char
+                if any(c in (26, 70) and f['depth'] == depth and f.get('char', char) != char
                        for _, c, _, _, f in rows):
                     continue
                 used.add(target)
@@ -1430,7 +1459,7 @@ def patch_selection(data, keep=()):
                     else:
                         f['depth'] = target
                         new_tags[h] = pm.tag(code, _build_place(f))
-    marked = (marked - blocked) & only
+    marked &= only
 
     def black(char):
         p = _colour_at(data, edits[char][1])
