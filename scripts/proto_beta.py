@@ -2183,73 +2183,22 @@ def patch_selection(data, keep=()):
 # ---- Alex's jacket, as in the 2008 build: a wide, faded print across the shoulders
 #
 # The game's jacket (alex_body_dm in art/alex/alex.p3d, BC1 with its mip levels) has a small
-# bright red tribal emblem in the middle of the back's yoke. The 2008 build shows a wide print
-# from shoulder to shoulder, a washed-out red with pale edges. Here the emblem is painted out and
-# such a print is drawn across the yoke; every mip level is written again.
+# bright red tribal emblem in the middle of the back's yoke. The 2008 build (1:20 of its video,
+# Alex's back filling the screen) shows the same curling motif bigger, pink with pale edges; its
+# sleeves' stripes are nearly white and the jeans a light grey. Only the blocks over those parts
+# are written again, at every mip level.
 
 ALEX_PACKAGE = 'art/alex/alex.p3d.rz'
 JACKET = 'alex_body_dm.dds'
 YOKE = (18, 262, 258, 363)      # the back's yoke on the jacket's picture (between its two seams)
-PRINT_PINK = (222, 126, 126)    # the print's lightest: its shades lie between this and the leather's
-                               # black, as a BC1 block's colours do (no third colour to blot)
-
-
-def _bezier(p0, p1, p2, p3, n=40):
-    out = []
-    for i in range(n + 1):
-        t = i / n
-        a, b, c, d = (1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3
-        out.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
-    return out
-
-
-def _barb(draw, curve, root, tip=0.0):
-    """A tapering barb along a curve: `root` wide at its start, `tip` at its end."""
-    import math
-    left, right = [], []
-    for i, (x, y) in enumerate(curve):
-        j = min(i + 1, len(curve) - 1)
-        k = max(i - 1, 0)
-        dx, dy = curve[j][0] - curve[k][0], curve[j][1] - curve[k][1]
-        n = math.hypot(dx, dy) or 1
-        t = i / (len(curve) - 1)
-        w = (root + (tip - root) * t ** 0.8) / 2
-        left.append((x - dy / n * w, y + dx / n * w))
-        right.append((x + dy / n * w, y - dx / n * w))
-    draw.polygon(left + right[::-1], fill=255)
-
-
-def _print_mask(w, h, seed=2008):
-    """The print's shape, symmetric, on a w x h mask: thorny wings sweeping out from a spiked
-    middle to both shoulders."""
-    from PIL import Image, ImageDraw
-    half = Image.new('L', (w, h), 0)
-    d = ImageDraw.Draw(half)
-    cx, cy = w / 2, h * 0.5
-    U = w / 240.0
-    # the middle: a long spike down and a short one up, a ring of thorns about them
-    d.polygon([(cx, cy - 40 * U), (cx + 18 * U, cy - 6 * U), (cx + 11 * U, cy + 10 * U), (cx, cy + 44 * U)], fill=255)
-    _barb(d, _bezier((cx + 4 * U, cy - 2 * U), (cx + 16 * U, cy - 14 * U), (cx + 22 * U, cy - 24 * U), (cx + 18 * U, cy - 36 * U)), 10 * U)
-    _barb(d, _bezier((cx + 4 * U, cy + 6 * U), (cx + 16 * U, cy + 14 * U), (cx + 20 * U, cy + 24 * U), (cx + 13 * U, cy + 34 * U)), 9 * U)
-    # the wing: long barbs sweeping out to the shoulder, each with thorns along its back
-    sweeps = [((8, -10), (40, -36), (80, -42), (118, -24), 24),
-              ((10, 2), (46, -12), (84, -8), (114, 10), 21),
-              ((10, 14), (40, 18), (66, 28), (92, 40), 16)]
-    for (a, b, c, e, width) in sweeps:
-        pts = [(cx + x * U, cy + y * U) for x, y in (a, b, c, e)]
-        curve = _bezier(*pts)
-        _barb(d, curve, width * U)
-        for t in (0.42, 0.72):        # thorns off the barb's upper edge, pointing outwards
-            i = int(t * (len(curve) - 1))
-            x, y = curve[i]
-            _barb(d, [(x, y), (x + 8 * U, y - 9 * U), (x + 17 * U, y - 13 * U)], width * 0.7 * U)
-    mirror = half.transpose(Image.FLIP_LEFT_RIGHT)
-    from PIL import ImageChops
-    return ImageChops.lighter(half, mirror)
+STRIPES = (835, 0, 935, 300)    # the sleeves' two stripes
+JEANS = (744, 264, 1024, 808)   # the jeans
+PRINT_SCALE = 1.5               # the 2008 print: the game's emblem this much bigger ...
+PRINT_FILL, PRINT_EDGE = (214, 128, 140), (246, 206, 212)   # ... in pink with pale edges
 
 
 def _jacket(original):
-    """The jacket's picture with the 2008 print: the emblem painted out, the print over the yoke."""
+    """The jacket's picture as in 2008: the emblem bigger and pink, the stripes and jeans lighter."""
     from PIL import Image, ImageChops, ImageFilter
     img = original.convert('RGB')
     x0, y0, x1, y1 = YOKE
@@ -2276,19 +2225,42 @@ def _jacket(original):
     grain = _noise(area.size, 77, 0.6).point(lambda v: 128 + (v - 128) // 6)
     fill = Image.merge('RGB', [ImageChops.add(c, grain, 1, -128) for c in fill.split()])
     area = Image.composite(fill, area, red.filter(ImageFilter.MaxFilter(7)))
-    # the print, drawn four times the size: a faded red, lighter along its edges, worn through
+    # the print: the game's own emblem, bigger, pink with pale edges (as at 1:20 in the 2008
+    # video, where Alex's back fills the screen as he consumes)
     k = 4
-    shape = _print_mask(w * k, h * k)
-    inner = shape.filter(ImageFilter.MinFilter(9))
-    wear = _noise((w * k, h * k), 2009, 3).point(lambda v: 0 if v > 200 else 255)
-    tone = ImageChops.subtract(shape, inner.point(lambda v: v * 45 // 100))   # edges full, middle 55%
-    tone = ImageChops.multiply(tone, wear).filter(ImageFilter.GaussianBlur(1.5)).resize((w, h), Image.LANCZOS)
-    pink = Image.new('RGB', (w, h), PRINT_PINK)
-    shade = Image.merge('RGB', [tone] * 3)
-    printed = ImageChops.multiply(pink, shade)
-    area = ImageChops.lighter(Image.composite(Image.new('RGB', (w, h)), area, tone.point(lambda v: 255 if v > 40 else v * 6)), printed)
+    strength = ImageChops.subtract(r, ImageChops.lighter(g, b)).point(lambda v: min(255, v * 3))
+    emblem = strength.resize((w * k, h * k), Image.BICUBIC).filter(ImageFilter.GaussianBlur(k * 0.9))
+    emblem = emblem.point(lambda v: 255 if v > 90 else 0)
+    box = emblem.getbbox()
+    if box is not None:
+        art = emblem.crop(box)
+        scale = min(PRINT_SCALE, (w * k - 8 * k) / art.width, (h * k - 4 * k) / art.height)
+        art = art.resize((max(1, round(art.width * scale)), max(1, round(art.height * scale))), Image.LANCZOS)
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        shape = Image.new('L', (w * k, h * k), 0)
+        shape.paste(art, (round(cx - art.width / 2), round(cy - art.height / 2)))
+        shape = shape.point(lambda v: 255 if v > 127 else 0)
+        edge = shape.filter(ImageFilter.GaussianBlur(k * 1.6)).point(lambda v: 255 if v > 24 else 0)
+        wear = _noise((w * k, h * k), 2009, 3).point(lambda v: 0 if v > 205 else 255)
+        rim = ImageChops.multiply(edge, wear).filter(ImageFilter.GaussianBlur(1.2)).resize((w, h), Image.LANCZOS)
+        body = ImageChops.multiply(shape, wear).filter(ImageFilter.GaussianBlur(1.2)).resize((w, h), Image.LANCZOS)
+        area = Image.composite(Image.new('RGB', (w, h), PRINT_EDGE), area, rim)
+        area = Image.composite(Image.new('RGB', (w, h), PRINT_FILL), area, body)
     out = img.copy()
     out.paste(area, (x0, y0))
+    # the sleeves' stripes nearly white, the jeans a light grey (2008: 1:20, 1:29)
+    sx0, sy0, sx1, sy1 = STRIPES
+    sleeve = out.crop(STRIPES)
+    grey = sleeve.convert('L')
+    stripe = Image.eval(grey, lambda v: 255 if 95 <= v <= 200 else 0)
+    chroma = ImageChops.subtract(sleeve.convert('RGB').getchannel('R'), sleeve.getchannel('B')).point(lambda v: 255 if v < 25 else 0)
+    stripe = ImageChops.multiply(stripe, chroma).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+    lifted = Image.merge('RGB', [grey.point(lambda v: min(255, int(v * 1.45 + 32)))] * 3)
+    out.paste(Image.composite(lifted, sleeve, stripe), (sx0, sy0))
+    jeans = out.crop(JEANS)
+    jg = jeans.convert('L')
+    light = Image.merge('RGB', [jg.point(lambda v, c=c: min(255, int(v * 1.3 + c))) for c in (40, 40, 36)])
+    out.paste(Image.blend(jeans, light, 0.8), JEANS[:2])
     return out
 
 
@@ -2341,12 +2313,13 @@ def _mip_payload(image, fmt, levels_of, original=None, box=None):
         if original is not None and box is not None:
             old = bytearray(_untile(original[at:at + n], bw, bh, size))
             k = 2 ** i
-            x0, x1 = box[0] // k // 4, min(bw, (box[2] + k - 1) // k // 4 + 1)
-            # the box upright, rows counted from the stored (upside down) picture's top
-            y0, y1 = (h - (box[3] + k - 1) // k) // 4, min(bh, (h - box[1] // k) // 4 + 1)
-            for by in range(max(0, y0), y1):
-                row = (by * bw + x0) * size
-                old[row:row + (x1 - x0) * size] = blocks[row:row + (x1 - x0) * size]
+            for b in (box if isinstance(box[0], tuple) else (box,)):
+                x0, x1 = b[0] // k // 4, min(bw, (b[2] + k - 1) // k // 4 + 1)
+                # the box upright, rows counted from the stored (upside down) picture's top
+                y0, y1 = (h - (b[3] + k - 1) // k) // 4, min(bh, (h - b[1] // k) // 4 + 1)
+                for by in range(max(0, y0), y1):
+                    row = (by * bw + x0) * size
+                    old[row:row + (x1 - x0) * size] = blocks[row:row + (x1 - x0) * size]
             blocks = bytes(old)
         out += proto_prompts.tile_bc(blocks, bw, bh, size)
         at += n
@@ -2391,7 +2364,7 @@ def patch_alex(data):
     if fmt not in (35, 37) or tiling != 13 or (width, height) != (1024, 1024) or not count:
         return data, False
     original = _decode_level(gnf[header:], width, height, fmt)
-    payload = _mip_payload(_jacket(original), fmt, count, gnf[header:], YOKE)
+    payload = _mip_payload(_jacket(original), fmt, count, gnf[header:], (YOKE, STRIPES, JEANS))
     if len(payload) != len(gnf) - header:
         return data, False
     out = bytearray(data)

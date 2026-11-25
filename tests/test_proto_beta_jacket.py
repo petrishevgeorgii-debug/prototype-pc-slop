@@ -37,7 +37,7 @@ def model(picture):
 
 @unittest.skipIf(Image is None, 'Pillow is not installed')
 class JacketTests(unittest.TestCase):
-    def test_the_emblem_goes_and_the_print_spans_the_yoke(self):
+    def test_the_emblem_grows_pink_and_the_rest_stays(self):
         jacket = Image.new('RGB', (1024, 1024), (14, 14, 16))
         ImageDraw.Draw(jacket).rectangle((90, 290, 190, 330), fill=(200, 10, 12))   # the emblem
         data = model(jacket)
@@ -48,19 +48,19 @@ class JacketTests(unittest.TestCase):
         fmt, w, h, _, header = __import__('proto_prompts').gnf_info(g)
         picture = pb._decode_level(g[header:], w, h, fmt).convert('RGB')
         x0, y0, x1, y1 = pb.YOKE
-        reds = [(x, y) for y in range(y0, y1) for x in range(x0, x1)
-                if (lambda p: p[0] > 40 and p[0] - max(p[1], p[2]) > 30)(picture.getpixel((x, y)))]
-        xs = [x for x, _ in reds]
-        self.assertLess(min(xs), x0 + 40)            # from shoulder ...
-        self.assertGreater(max(xs), x1 - 40)         # ... to shoulder
-        for x, y in reds:                            # all of it the print's faded red: no emblem
-            r, g_, b = picture.getpixel((x, y))
-            self.assertLess(r, 240)
-            self.assertGreater(g_, r * 0.25)
+        printed = [(x, y) for y in range(y0, y1) for x in range(x0, x1)
+                   if (lambda p: p[0] > 120 and p[1] > 60)(picture.getpixel((x, y)))]
+        xs = [x for x, _ in printed]
+        self.assertGreater(max(xs) - min(xs), 100 * 1.3)   # the emblem (100 wide), half as big again
+        self.assertAlmostEqual((max(xs) + min(xs)) / 2, 140, delta=6)
+        for x in range(x0, x1, 3):                         # no bright pure red left: pink only
+            for y in range(y0, y1, 3):
+                r, g_, b = picture.getpixel((x, y))
+                self.assertFalse(r > 120 and g_ < 40, (x, y))
         g0 = data[data.index(b'GNF '):]
         before = pb._decode_level(g0[header:], w, h, fmt).convert('RGB')
-        for box in ((0, 0, 1024, 250), (0, 380, 1024, 1024), (300, 250, 1024, 380)):   # the rest stays,
-            self.assertEqual(picture.crop(box).tobytes(), before.crop(box).tobytes())     # block for block
+        for box in ((0, 0, 830, 250), (0, 380, 740, 1024), (300, 250, 740, 380)):   # the rest stays,
+            self.assertEqual(picture.crop(box).tobytes(), before.crop(box).tobytes())   # block for block
 
     def test_another_model_stays(self):
         data = b'P3D\xff' + struct.pack('<II', 12, 12)

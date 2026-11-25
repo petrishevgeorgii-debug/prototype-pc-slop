@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b46)
+- **Alex as in the 2008 video, closer (Интерфейс 2008)**: at 1:20 of the video Alex's back fills the screen, and the print there is the game's own curling emblem, bigger and pink with pale edges, not b42's thorns: `proto_beta._jacket` now scales the emblem itself up by half (`PRINT_SCALE`) in pink (`PRINT_FILL`, `PRINT_EDGE`). The sleeves' two stripes are nearly white and the jeans a light grey, as the video shows them. Only the blocks over the yoke, the stripes and the jeans are written new, at every mip level.
+
 ### Fixed (b45)
 - **The quick select (keys 1-4) in the power wheel's style (Интерфейс 2008)**: its slots flashed the release's red wedge with a cream outline and washed the power's icon white. Now the flash is the wheel's red smoke (`protohud__I25`, red throughout, no white), the outline is gone (`I27`) and the icon keeps the wheel's gold as it fades (`proto_beta.patch_quick_select`).
 
