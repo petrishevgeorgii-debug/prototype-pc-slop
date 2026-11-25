@@ -208,12 +208,29 @@ __port_beta = function(flags)
       local d = B.base * (1.18 + 0.22 * B.k)
       cm_SetCameraBaseDist(0, d)
       B.set = d
+      -- As in the 2008 demo: a little to the side (over the right shoulder) and from above.
+      if cm_GetCameraAvatarOffset and cm_SetCameraAvatarOffset and Vector then
+        if not B.offset then
+          local o = cm_GetCameraAvatarOffset(0)
+          B.offset = { x = o.x, y = o.y, z = o.z }
+        end
+        cm_SetCameraAvatarOffset(0, Vector(B.offset.x + 0.65, B.offset.y + 0.45, B.offset.z))
+      end
+      if cm_SetCameraMinHeight then cm_SetCameraMinHeight(4.3) end  -- the game's own is 3.4
     end)
   elseif B.base and B.set and cm_SetCameraBaseDist then
-    try(function() cm_SetCameraBaseDist(0, B.base) end)  -- switched off: the game's distance again
+    try(function()  -- switched off: the game's camera again
+      cm_SetCameraBaseDist(0, B.base)
+      if B.offset and cm_SetCameraAvatarOffset and Vector then
+        cm_SetCameraAvatarOffset(0, Vector(B.offset.x, B.offset.y, B.offset.z))
+      end
+      if cm_SetCameraMinHeight then cm_SetCameraMinHeight(3.4) end
+    end)
     B.set = nil
   end
-  if string.find(flags, 'k', 1, true) and go_IsPlayerConsuming and cm_CreateFramerCamSequence then
+  -- 'k' (a cinematic camera on consumes) is off until the framer camera's table is known: a guessed
+  -- one crashed the game inside cm_CreateFramerCamSequence (b18). Only 'K' (a test) still runs it.
+  if string.find(flags, 'K', 1, true) and go_IsPlayerConsuming and cm_CreateFramerCamSequence then
     try(function()
       if not B.dramatic and cm_EnableDramaticCamera then cm_EnableDramaticCamera(true); B.dramatic = true end
       local now = go_IsPlayerConsuming() and true or false

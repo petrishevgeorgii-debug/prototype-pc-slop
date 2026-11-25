@@ -5,6 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b21)
+- **The 2008 HUD, closer to the demo**: its pictures drawn again in the 2008 style from the April 2008 frames (`scripts/proto_beta.py`, the player's `fe_ingame.p3d.rz` rewritten at start, the keyboard prompts' copy of it when there is one): the minimap's ring thick, light and thorny (grey, yellow or red with the alert), the N without its badge, no scan lines behind the map and no awareness arc beside it, the map's ground grey under white streets, the alert icon a red disc with a hooded head, and the health bar's emblem a black and white target. The ring's colour now reaches the ring through the HUD's own root as well.
+- **2008 camera**: over the right shoulder and from a little higher (the game's `cm_SetCameraAvatarOffset` and `cm_SetCameraMinHeight`), besides farther.
+
+### Fixed (b21)
+- **The game crashed when Alex consumed someone with Cinematic consumes on**: the guessed framer camera call is off until its real table is known; the switch does nothing for now.
+
 ### Fixed (b20)
 - **The 2008 picture leaves the menus alone**: the grade made the game's own menus grey. It now applies in play only (it fades out when a menu or the pause menu opens), and its haze lifts the mid tones while black stays black.
 

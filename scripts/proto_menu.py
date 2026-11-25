@@ -1154,6 +1154,16 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 break
     label = display_label(language)
     inputs = sorted(set(sources + [d for d in (*display_sources, *quit_sources) if d.is_file()]))
+    # The 2008 HUD's pictures go into the HUD package (fe_ingame): the prompts' copy of it when
+    # they made one (its button pictures stay), else the game's.
+    hud_package = None
+    if beta_hud and loose:
+        hud_package = next((Path(r) / str(HUD).replace('\\', '/').lower() / 'fe_ingame.p3d.rz' for r in base_roots
+                            if (Path(r) / str(HUD).replace('\\', '/').lower() / 'fe_ingame.p3d.rz').is_file()), hud / 'fe_ingame.p3d.rz')
+        if not hud_package.is_file():
+            hud_package = None
+        else:
+            inputs.append(hud_package)
     key = hashlib.sha256(json.dumps({
         'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
@@ -1167,7 +1177,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     except (OSError, ValueError):
         pass
     target = out / str(HUD).replace('\\', '/').lower()
-    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, 'protopausegame.gfx',
+    names = [*SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, 'fe_ingame.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     def clean():
@@ -1188,6 +1198,13 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             trainer = patched.pop('.trainer', None)
             for name, data in patched.items():
                 (target / name.lower()).write_bytes(data)
+            if hud_package:
+                import proto_beta
+                import proto_prompts
+                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(hud_package))
+                if pictures:
+                    proto_prompts.write_rz(target / 'fe_ingame.p3d.rz', package)
+                log(f'Beta 2008: {pictures} HUD pictures in the 2008 style')
         else:
             found = archive_movies(archives)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]
