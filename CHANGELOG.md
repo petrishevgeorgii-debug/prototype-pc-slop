@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed (b19)
+- **The Beta 2008 switches stay on**: Extras › Mods › Beta 2008 jumped back to Off after a click (the launcher's answer left the four settings out).
+
 ### Added (b18)
 - **The Beta 2008 mod, first steps** (Extras › Mods › Beta 2008; each part off until switched on, from the April 2008 build GameSpot showed on "On the Spot"):
   - **2008 HUD**: the minimap's ring takes the alert's colour, grey while nobody watches, yellow when Alex is watched, red when his cover is blown (`scripts/proto_beta.py`: the player's `protohud.gfx` rewritten at start, loose or in the archives).
