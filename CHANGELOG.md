@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b48)
+- **Alex's print without the dagger**: b47's grey dagger down the middle of the print is gone; the rest of b47's print stays.
+
 ### Added (b47)
 - **Blood on the screen after a consume (Интерфейс 2008)**: as at 1:19 of the April 2008 video, when Alex starts to consume someone blood splashes the screen: big blots toward the edges and corners with drops about them, held a moment, then running down as they fade (about three seconds). The game's Lua tells it (`go_IsPlayerConsuming`, THEORDER_BETA flag `b`, on with the interface), the game side signals the picture (`theordergpu_beta_blood`, gpu/shim/port_beta.cpp) and the last pass draws it (post_process.frag, `blood`, `blood_seed`; another splash each time).
 

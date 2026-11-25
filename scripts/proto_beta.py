@@ -2185,7 +2185,7 @@ def patch_selection(data, keep=()):
 # The game's jacket (alex_body_dm in art/alex/alex.p3d, BC1 with its mip levels) has a small
 # bright red tribal emblem in the middle of the back's yoke. The 2008 build (1:20 of its video,
 # Alex's back filling the screen) shows the same curling motif, a little bigger, in thin dull salmon
-# strokes about a pale dagger; its
+# strokes; its
 # sleeves' stripes are nearly white and the jeans a light grey. Only the blocks over those parts
 # are written again, at every mip level.
 
@@ -2196,13 +2196,12 @@ STRIPES = (835, 0, 935, 300)    # the sleeves' two stripes
 JEANS = (744, 264, 1024, 808)   # the jeans
 PRINT_SCALE = 1.1               # the 2008 print: the game's emblem a little bigger, thinner ...
 PRINT_FILL, PRINT_EDGE = (178, 108, 110), (204, 146, 144)   # ... in a dull salmon, lighter at its edges
-PRINT_DAGGER = (196, 192, 188)  # ... a pale grey dagger down its middle
 
 
 def _jacket(original):
-    """The jacket's picture as in 2008: the emblem thinner, dull salmon, with a dagger; the stripes
-    and jeans lighter."""
-    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    """The jacket's picture as in 2008: the emblem thinner and dull salmon; the stripes and jeans
+    lighter."""
+    from PIL import Image, ImageChops, ImageFilter
     img = original.convert('RGB')
     x0, y0, x1, y1 = YOKE
     area = img.crop((x0, y0, x1, y1))
@@ -2249,17 +2248,6 @@ def _jacket(original):
         body = ImageChops.multiply(shape, wear).filter(ImageFilter.GaussianBlur(1.2)).resize((w, h), Image.LANCZOS)
         area = Image.composite(Image.new('RGB', (w, h), PRINT_EDGE), area, rim)
         area = Image.composite(Image.new('RGB', (w, h), PRINT_FILL), area, body)
-        # the dagger: a blade down the middle with a short cross guard
-        dagger = Image.new('L', (w * k, h * k), 0)
-        dd = ImageDraw.Draw(dagger)
-        ah = art.height
-        blade = (cx, cy - 0.32 * ah, cx, cy + 0.42 * ah)
-        dd.polygon([(cx - 1.4 * k, blade[1] + 3 * k), (cx, blade[1]), (cx + 1.4 * k, blade[1] + 3 * k),
-                    (cx + 1.1 * k, blade[3] - 5 * k), (cx, blade[3]), (cx - 1.1 * k, blade[3] - 5 * k)], fill=255)
-        guard = cy - 0.1 * ah
-        dd.rectangle((cx - 0.07 * art.width, guard - 1.0 * k, cx + 0.07 * art.width, guard + 1.0 * k), fill=255)
-        dagger = ImageChops.multiply(dagger, wear).filter(ImageFilter.GaussianBlur(1.0)).resize((w, h), Image.LANCZOS)
-        area = Image.composite(Image.new('RGB', (w, h), PRINT_DAGGER), area, dagger)
     out = img.copy()
     out.paste(area, (x0, y0))
     # the sleeves' stripes nearly white, the jeans a light grey (2008: 1:20, 1:29)
