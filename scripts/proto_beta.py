@@ -118,7 +118,90 @@ def patch_hud(data):
         return at, at, ring_colour(state)
     data = edit_deep(data, locate, 'SetAwarenessWatched')
     data = patch_health(data)
-    return patch_powers(data)
+    data = patch_powers(data)
+    return patch_minimap(data)
+
+
+# The minimap as in the April 2008 build (measured on its frames, in the HUD's 1280 x 720): a
+# bigger ring further left, the disguise's disc beside it on the right at its middle height,
+# one disc only, and no awareness eye.
+MINIMAP_CENTRE = (139.0, 591.0)    # the ring's middle (the game's: 178, 589)
+MINIMAP_SCALE = 1.25               # its size: 166 across (the game's: 133)
+MINIMAP_RING = (8.55, -3.0)        # the ring's middle from the minimap's own origin
+DISGUISE_CENTRE = (263.0, 591.0)   # the disc's middle
+DISGUISE_SCALE = 1.05              # 70 across (the game's current disc: 50, at 0.75)
+
+
+def edit_root_places(data, edit):
+    """The movie with the PlaceObject2/3 tags of its main timeline changed: edit(fields) as for
+    edit_places."""
+    start = pm.movie_start(data)
+    out = bytearray(data[:start])
+    changed = False
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code in (26, 70):
+            fields = _parse_place(data, body, code, end)
+            if edit(fields) is not False:
+                out += pm.tag(code, _build_place(fields))
+                changed = True
+                continue
+        out += data[head:end]
+    return pm.with_length(bytes(out)) if changed else data
+
+
+def patch_minimap(data):
+    """protohud.gfx with the 2008 minimap: the minimap bigger and to the left (MINIMAP_*), the
+    current disguise's disc (mcDisguise0) beside its ring on the right, the other one (the
+    faded mcDisguise1) and the awareness eye (awarenessHUD's mcAwareness) hidden. Unchanged
+    when the HUD is not laid out as the game's."""
+    found = {}
+
+    def look(f):
+        if f.get('name') in (b'minimapHUD', b'perceptionHUD', b'awarenessHUD') and 'matrix' in f and not f['move']:
+            found[f['name']] = f
+        return False
+    edit_root_places(data, look)
+    if len(found) != 3:
+        return data
+    perception = found[b'perceptionHUD']['matrix']
+    awareness = found[b'awarenessHUD'].get('char')
+    disguises = {f.get('name'): f for f in _places(data, found[b'perceptionHUD'].get('char'))}
+    lens = {f.get('name'): f for f in _places(data, awareness)}
+    if b'mcDisguise0' not in disguises or b'mcDisguise1' not in disguises or b'mcAwareness' not in lens \
+            or perception[0] != 65536 or perception[1] != 65536:
+        return data
+    k = MINIMAP_SCALE
+
+    def minimap(f):
+        if f.get('name') != b'minimapHUD' or f['move']:
+            return False
+        sx, sy, r0, r1, tx, ty = f['matrix']
+        x = MINIMAP_CENTRE[0] - k * MINIMAP_RING[0]
+        y = MINIMAP_CENTRE[1] - k * MINIMAP_RING[1]
+        f['matrix'] = (round(sx * k), round(sy * k), r0, r1, round(x * 20), round(y * 20))
+        return True
+    data = edit_root_places(data, minimap)
+    px, py = perception[4] / 20, perception[5] / 20
+
+    def discs(f):
+        if f.get('name') == b'mcDisguise0' and not f['move']:
+            f['matrix'] = (round(65536 * DISGUISE_SCALE), round(65536 * DISGUISE_SCALE), 0, 0,
+                           round((DISGUISE_CENTRE[0] - px) * 20), round((DISGUISE_CENTRE[1] - py) * 20))
+            return True
+        if f.get('name') == b'mcDisguise1' and not f['move']:
+            mul, add = f.get('cx') or ((256, 256, 256, 256), None)
+            f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
+            return True
+        return False
+    data = edit_places(data, found[b'perceptionHUD']['char'], discs)
+
+    def eye(f):
+        if f.get('name') != b'mcAwareness' or f['move']:
+            return False
+        mul, add = f.get('cx') or ((256, 256, 256, 256), None)
+        f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
+        return True
+    return edit_places(data, awareness, eye)
 
 
 # ---- the 2008 HUD's pictures (p1/art/hud/fe_ingame.p3d.rz)

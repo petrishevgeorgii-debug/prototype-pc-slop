@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b43)
+- **The minimap laid out as in 2008 (Интерфейс 2008)**: measured on the April 2008 frames, the minimap is a quarter bigger and further left (ring at 139, 591 of the HUD's 1280 x 720, 166 across), the current disguise's disc sits beside its ring on the right at its middle height and a little bigger, the second (faded) disc is hidden, and so is the awareness eye under the minimap: the 2008 HUD has neither (`proto_beta.patch_minimap`).
+
 ### Added (b42)
 - **Alex's jacket with the 2008 print (Интерфейс 2008)**: in the April 2008 build the back of Alex's jacket carries a wide, faded red print from shoulder to shoulder, not the small bright emblem of the release. `proto_beta.patch_alex` paints the emblem out of the jacket's picture (`alex_body_dm` in art/alex/alex.p3d, BC1) and draws a thorny print across the back's yoke in one faded red (its shades on the line from the leather's black, so BC1 holds it cleanly); only the blocks over the yoke are written new, at every mip level, the rest keeps the game's own blocks. Written with the menus' files (`p1/art/alex/alex.p3d.rz`); another override's copy of the model (a mod's) is the source when there is one.
 
