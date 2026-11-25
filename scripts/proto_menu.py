@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 33        # of this script's output (part of the cache key)
+VERSION = 34        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1278,7 +1278,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                                                               proto_beta.PERMANENT_PICTURES)
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_permanent.p3d.rz', package)
-                    log('Beta 2008: the 2008 emblem behind the pause screens')
+                    log('Beta 2008: the 2008 emblem behind the pause screens, the minimap\'s icons drawn new')
         else:
             found = archive_movies(archives)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]

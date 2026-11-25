@@ -103,6 +103,15 @@ class MenuPictureTests(unittest.TestCase):
         self.assertGreater(min(icon.getpixel((64, 6))[:3]), 150)       # the light edge
         self.assertEqual(set(pb.MAP_ICONS), {n.split('__')[1][:-4] for n in pb.MAP_PICTURES})
 
+    def test_a_minimap_icon_is_plain_red_on_black_with_no_edge(self):
+        icon = pb.MINIMAP_PICTURES['hud_minimap_event_kill_diffuse.dds']((32, 32), (0, 0, 32, 32))
+        colours = {px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] > 250}
+        self.assertIn((0xC4, 0x16, 0x18), colours)                 # red out of the menus' film
+        self.assertNotIn((255, 0, 255), colours)
+        self.assertFalse([c for c in colours if min(c) > 150])     # nothing white: no light edge
+        self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS))
+        self.assertTrue(set(pb.MINIMAP_PICTURES) <= set(pb.PERMANENT_PICTURES))
+
     def test_the_pause_pictures_without_the_front_end(self):
         pictures = pb.pause_pictures(None)
         self.assertIn(pb.PAUSE_BAR, pictures)

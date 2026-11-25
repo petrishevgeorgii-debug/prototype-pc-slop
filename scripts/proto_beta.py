@@ -718,7 +718,7 @@ def _emblem_mark(size, box):
 
 
 PERMANENT_PACKAGE = 'fe_permanent.p3d.rz'
-PERMANENT_PICTURES = {'protoblackfade__I9.dds': _emblem_mark}
+PERMANENT_PICTURES = {'protoblackfade__I9.dds': _emblem_mark}   # (and the minimap's icons: below)
 
 
 def _red_corner(original):
@@ -944,28 +944,54 @@ def _centred(mask, span):
     return out
 
 
-def _map_icon(kind, sign, seed):
+def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True):
     """A map icon drawn new, as a warning tag: a black plate with a thin light edge, the sign on
-    it in the mark's colour (red after the film). The plate's shape tells the kind of thing."""
+    it in `colour` (the mark's by default: red after the menus' film; the minimap, out of the
+    menus, takes plain red). The plate's shape tells the kind of thing. Without `edge` the plate
+    has no light edge: at 32 pixels a 4 x 4 block of the compressed picture cannot hold white,
+    black and red at once."""
+    with_edge = edge
+
     def draw(size, box):
         from PIL import Image, ImageChops, ImageFilter
         n = 512
         edge, field, glyph = _Glyph(n), _Glyph(n), _Glyph(n)
         edge.poly(_plate(edge, kind, 0.95))
-        field.poly(_plate(field, kind, 0.89))
+        field.poly(_plate(field, kind, field_size))
         sign(glyph)
         plate = field.mask()
         mark = ImageChops.multiply(_centred(glyph.mask(), SIGN_SPAN[kind]), plate).filter(ImageFilter.GaussianBlur(1.2))
         out = Image.new('RGBA', (n, n), (0, 0, 0, 0))
-        out.paste((210, 210, 204, 255), (0, 0), edge.mask().filter(ImageFilter.GaussianBlur(1.0)))
+        if with_edge:
+            out.paste((210, 210, 204, 255), (0, 0), edge.mask().filter(ImageFilter.GaussianBlur(1.0)))
         out.paste((18, 16, 16, 255), (0, 0), plate.filter(ImageFilter.GaussianBlur(1.0)))
-        out.paste((MARK >> 16, (MARK >> 8) & 255, MARK & 255, 255), (0, 0), mark)
+        c = MARK if colour is None else colour
+        out.paste((c >> 16, (c >> 8) & 255, c & 255, 255), (0, 0), mark)
         side = round(min(size) * 0.96)     # the game's icons fill their pictures
         icon = out.resize((side, side), Image.LANCZOS)
         canvas = Image.new('RGBA', size, (0, 0, 0, 0))
         canvas.paste(icon, ((size[0] - side) // 2, (size[1] - side) // 2))
         return canvas
     return draw
+
+
+# The minimap's icons (fe_permanent, 32 x 32), drawn as the pause map's: (plate, sign) by name.
+# The enemies' dots, the areas and the strike team's sight stay the game's.
+MINIMAP_RED = 0xC41618
+MINIMAP_ICONS = {
+    'event_consume': ('round', _g_dna), 'event_glide': ('round', _g_wing),
+    'event_goto': ('round', _g_arrow), 'event_infected': ('hexagon', _g_biohazard),
+    'event_kill': ('round', _g_skull), 'event_locomotion': ('round', _g_foot),
+    'event_military': ('square', _g_helmet), 'event_war': ('round', _g_blast),
+    'event_woi': ('round', _g_head), 'hive': ('hexagon', _g_hive), 'hive_upgrades': ('hexagon', _g_hive),
+    'base': ('square', _g_base), 'base_upgrades': ('square', _g_base),
+    'objective_consume': ('diamond', _g_dna), 'objective_goto': ('diamond', _g_arrow),
+    'objective_kill': ('diamond', _g_skull), 'objective_kill_large': ('diamond', lambda g: _g_skull(g, bones=True)),
+    'objective_mission': ('diamond', _g_star), 'objective_protect': ('diamond', _g_protect),
+}
+MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds': _map_icon(kind, sign, 400 + i, MINIMAP_RED, 0.96, edge=False)
+                    for i, (name, (kind, sign)) in enumerate(MINIMAP_ICONS.items())}
+PERMANENT_PICTURES.update(MINIMAP_PICTURES)
 
 
 PAUSE_FILTERS = {'protopausevideo__I29.dds': _red_corner}

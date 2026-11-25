@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b41)
+- **The minimap's icons drawn new (Интерфейс 2008)**: the events, objectives, bases and hives on the minimap (`hud_minimap_*` in fe_permanent, `proto_beta.MINIMAP_ICONS`) are the pause map's black tags with their signs, in plain red (no film in play) and without the light edge: at 32 pixels a compressed 4 x 4 block cannot hold white, black and red at once. The enemies' dots, the areas and the strike team's sight stay the game's.
+
 ### Changed (b40)
 - **The pause map's icons as black warning tags (Интерфейс 2008)**: b39's ink plates were rough and the signs sat off centre. Now each is a crisp black plate with a thin light edge and its sign in the mark's colour (red after the film); every sign is moved to the plate's middle and scaled to fit its shape (`proto_beta._centred`, `SIGN_SPAN`). The plates' shapes and signs are b39's.
 
