@@ -5,10 +5,12 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b25)
+- **Infected zones without the game's colour correction (Картинка 2008)**: instead of b24's filter over the picture (which greyed everything, the goo too), the game's own Infected time-of-day layer, the one that tints the sky, the fog and the picture red in infected zones, is not registered (patch "Beta 2008 - No Zone Colour", one byte, on with THEORDER_LOOK=beta2008). The zones keep the city's light; the goo and the hives keep their own red.
+
 ### Added (b24)
 - **The health bar closer to the April 2008 frames**: thicker (26 units instead of 10, the bar stretched about the emblem's middle; the critical mass marker keeps its shape), the fill red flesh wound tight with dark wire in a rough diamond lattice (a new shape in the fill's sprite, filled with the awareness meter's arc picture redrawn and turned along the bar; the meter stays gone), the empty part a faint light grey with a thin wire and chunky barbs, and the emblem a black disc with a thin light ring, a big black middle and notches on its rim.
 - **The 2008 power wheel**: a ring of dark smoke through the powers (the chosen power's ring picture redrawn and placed in the wheel), the powers' icons gold, the chosen one orange on red smoke, no side arcs, and its name over Alex's head.
-- **Infected zones grey as in 2008 (Картинка 2008)**: the look's pass takes a strong red-orange cast over the whole picture out (a grey-world balance from 25 samples, less on strongly coloured pixels, so the goo stays red).
 
 ### Fixed and added (b23)
 - **The health bar's wire stays in the bar**: in b22 it ran past the bar's end (it was above the bar's mask, which cuts the bar to the health Alex can have). Now the wire under the fill is in that mask again and a copy of it is in the fill's own sprite, cut with the fill. The thin red lines behind the bar's left end are hidden, as in the 2008 bar.

@@ -118,4 +118,16 @@
             <Line Type="bytes" Address="0x0056b036" Value="ba0000005a" Pattern="be 00 00 20 03 ba 00 00 80 16" At="5"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Prototype"
+              Name="Beta 2008 - No Zone Colour"
+              Note="The 2008 beta mod: the infected zones keep the city's own light and colours (the game's Infected time-of-day layer, which tints sky, fog and picture red there, is not registered). Turned on with the mod's 2008 picture."
+              Author="prototype-port"
+              PatchVer="1.0"
+              AppVer="01.00"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0058f87b" Value="eb" Pattern="48 3b 05 cd dc db 00 75 39 48 8b 4b 20" At="7"/>
+        </PatchList>
+    </Metadata>
 </Patch>

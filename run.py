@@ -581,6 +581,10 @@ def main():
             if is_prototype and not is_prototype2 and get_env(env, 'PROTO_TENDRIL_FIX', '1') == '1' and \
                     'Fix White Consume Tendrils' not in names:
                 names.append('Fix White Consume Tendrils')
+            # The 2008 beta mod's picture (THEORDER_LOOK=beta2008): no red infected zones.
+            if is_prototype and not is_prototype2 and get_env(env, 'LOOK', '') == 'beta2008' and \
+                    'Beta 2008 - No Zone Colour' not in names:
+                names.append('Beta 2008 - No Zone Colour')
             names = graphics_options.restrict_to_available(names, patches.available_patches(patch_xml, profile[2]))
             env['THEORDER_PATCHES'] = ';'.join(names)
             env['THEORDER_PATCHES_ONLY'] = '1'

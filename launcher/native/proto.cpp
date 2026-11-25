@@ -1039,8 +1039,8 @@ Content extras(const std::string &cat) {
              "Как в демо 2008 года: при поглощении камера на пару секунд подъезжает вплотную, сбоку и пониже, потом плавно отъезжает обратно.",
              "As in the 2008 demo: on a consume the camera swings in close, from the side and lower, for a couple of seconds, then eases back.");
         beta("beta_look", "Картинка 2008", "2008 picture",
-             "Плоский серый город с лёгкой дымкой: меньше насыщенности и контраста, чуть холоднее; в заражённых зонах серое небо вместо красного, красная только слизь.",
-             "A flat grey city with a light haze: less saturation and contrast, a little cooler; in the infected zones a grey sky instead of a red one, only the goo red.");
+             "Плоский серый город с лёгкой дымкой: меньше насыщенности и контраста, чуть холоднее; заражённые зоны без красной цветокоррекции игры, как в 2008 году.",
+             "A flat grey city with a light haze: less saturation and contrast, a little cooler; the infected zones without the game's red colour correction, as in 2008.");
         c.items.push_back(head(t("shaderMods")));
         const Json &mods = ST["mods"];
         for (size_t i = 0; i < mods["named"].size(); ++i) {
