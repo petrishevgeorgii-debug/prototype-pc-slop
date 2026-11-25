@@ -5,6 +5,14 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b26)
+- **The health bar drawn as ink, from the April 2008 frames**: the fill is red flesh bound with black barbed wire that crosses itself and sticks out past the bar, the empty bar see-through grey blocks with knots of wire, the emblem a heavy black ring with ticks, a white ring and a black middle, touching the bar's start. Both bands live in one 512 x 256 picture (the scan lines behind the map, gone in this HUD) and repeat along the bar; the game's flat fill and backing, the bracket and the critical mass strip are hidden.
+- **The awareness lens is an eye**: an ink disc with an eye, its iris grey, amber when Alex is looked at and red on an alert; the camera shutter and its grille are gone.
+- **The consume shot is the game's dramatic camera**: when a consume begins, the port adds up to four of the game's own character cameras (the stealth consumes' and the grapple beatdown's: close, low, moving around Alex; plain or mirrored, in a new order each time) to `engine::camera::DramaticCamera` and starts it on Alex. The cameras are added natively: the script function for it gives each an end frame of 0. If the camera does not start, the chase camera moves in as before. The framer camera of b23 is gone.
+
+### Fixed (b26)
+- **The power wheel's smoke ring was missing** (b24): the ring's own new shape was given the cleared picture along with the old one.
+
 ### Changed (b25)
 - **Infected zones without the game's colour correction (Картинка 2008)**: instead of b24's filter over the picture (which greyed everything, the goo too), the game's own Infected time-of-day layer, the one that tints the sky, the fog and the picture red in infected zones, is not registered (patch "Beta 2008 - No Zone Colour", one byte, on with THEORDER_LOOK=beta2008). The zones keep the city's light; the goo and the hives keep their own red.
 

@@ -1030,14 +1030,14 @@ Content extras(const std::string &cat) {
             c.items.push_back(r);
         };
         beta("beta_hud", "Интерфейс 2008", "2008 HUD",
-             "Интерфейс из демо 2008 года: толстое колючее кольцо мини-карты цвета тревоги (серое, жёлтое, красное), серая карта, N без значка, красный значок тревоги вместо дуги, мишень и красная полоса здоровья в колючей проволоке, красные диски маскировки, колесо сил в дымном кольце с золотыми значками.",
-             "The HUD of the 2008 demo: a thick thorny minimap ring in the alert's colour (grey, yellow, red), a grey map, a plain N, a red alert icon instead of the arc, a target and a red health bar wound with barbed wire, red disguise discs, the power wheel a ring of smoke with gold icons.");
+             "Интерфейс из демо 2008 года: толстое колючее кольцо мини-карты цвета тревоги (серое, жёлтое, красное), серая карта, N без значка, красный значок тревоги вместо дуги, чернильная мишень и красная полоса здоровья в колючей проволоке, глаз вместо объектива, красные диски маскировки, колесо сил в дымном кольце с золотыми значками.",
+             "The HUD of the 2008 demo: a thick thorny minimap ring in the alert's colour (grey, yellow, red), a grey map, a plain N, a red alert icon instead of the arc, an ink target and a red health bar bound in barbed wire, an eye for the lens, red disguise discs, the power wheel a ring of smoke with gold icons.");
         beta("beta_camera", "Камера 2008", "2008 camera",
              "Камера как в демо 2008 года: чуть сбоку из-за правого плеча, выше и дальше, а на бегу и в полёте отъезжает ещё.",
              "The camera as in the 2008 demo: a little to the side over the right shoulder, higher and farther, and farther still at speed.");
         beta("beta_consume", "Кинокамера при поглощении", "Cinematic consumes",
-             "Как в демо 2008 года: при поглощении камера на пару секунд подъезжает вплотную, сбоку и пониже, потом плавно отъезжает обратно.",
-             "As in the 2008 demo: on a consume the camera swings in close, from the side and lower, for a couple of seconds, then eases back.");
+             "Как в демо 2008 года: при поглощении включается кинокамера самой игры — крупный план снизу, камера обходит Алекса и жертву, каждый раз с другого ракурса.",
+             "As in the 2008 demo: a consume plays the game's own dramatic camera: a close low shot moving around Alex and his victim, a different one each time.");
         beta("beta_look", "Картинка 2008", "2008 picture",
              "Плоский серый город с лёгкой дымкой: меньше насыщенности и контраста, чуть холоднее; заражённые зоны без красной цветокоррекции игры, как в 2008 году.",
              "A flat grey city with a light haze: less saturation and contrast, a little cooler; the infected zones without the game's red colour correction, as in 2008.");
