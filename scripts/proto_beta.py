@@ -2049,6 +2049,239 @@ def patch_selection(data, keep=()):
     return pm.with_length(bytes(out))
 
 
+# ---- Alex's jacket, as in the 2008 build: a wide, faded print across the shoulders
+#
+# The game's jacket (alex_body_dm in art/alex/alex.p3d, BC1 with its mip levels) has a small
+# bright red tribal emblem in the middle of the back's yoke. The 2008 build shows a wide print
+# from shoulder to shoulder, a washed-out red with pale edges. Here the emblem is painted out and
+# such a print is drawn across the yoke; every mip level is written again.
+
+ALEX_PACKAGE = 'art/alex/alex.p3d.rz'
+JACKET = 'alex_body_dm.dds'
+YOKE = (18, 262, 258, 363)      # the back's yoke on the jacket's picture (between its two seams)
+PRINT_PINK = (222, 126, 126)    # the print's lightest: its shades lie between this and the leather's
+                               # black, as a BC1 block's colours do (no third colour to blot)
+
+
+def _bezier(p0, p1, p2, p3, n=40):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        a, b, c, d = (1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3
+        out.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
+    return out
+
+
+def _barb(draw, curve, root, tip=0.0):
+    """A tapering barb along a curve: `root` wide at its start, `tip` at its end."""
+    import math
+    left, right = [], []
+    for i, (x, y) in enumerate(curve):
+        j = min(i + 1, len(curve) - 1)
+        k = max(i - 1, 0)
+        dx, dy = curve[j][0] - curve[k][0], curve[j][1] - curve[k][1]
+        n = math.hypot(dx, dy) or 1
+        t = i / (len(curve) - 1)
+        w = (root + (tip - root) * t ** 0.8) / 2
+        left.append((x - dy / n * w, y + dx / n * w))
+        right.append((x + dy / n * w, y - dx / n * w))
+    draw.polygon(left + right[::-1], fill=255)
+
+
+def _print_mask(w, h, seed=2008):
+    """The print's shape, symmetric, on a w x h mask: thorny wings sweeping out from a spiked
+    middle to both shoulders."""
+    from PIL import Image, ImageDraw
+    half = Image.new('L', (w, h), 0)
+    d = ImageDraw.Draw(half)
+    cx, cy = w / 2, h * 0.5
+    U = w / 240.0
+    # the middle: a long spike down and a short one up, a ring of thorns about them
+    d.polygon([(cx, cy - 40 * U), (cx + 18 * U, cy - 6 * U), (cx + 11 * U, cy + 10 * U), (cx, cy + 44 * U)], fill=255)
+    _barb(d, _bezier((cx + 4 * U, cy - 2 * U), (cx + 16 * U, cy - 14 * U), (cx + 22 * U, cy - 24 * U), (cx + 18 * U, cy - 36 * U)), 10 * U)
+    _barb(d, _bezier((cx + 4 * U, cy + 6 * U), (cx + 16 * U, cy + 14 * U), (cx + 20 * U, cy + 24 * U), (cx + 13 * U, cy + 34 * U)), 9 * U)
+    # the wing: long barbs sweeping out to the shoulder, each with thorns along its back
+    sweeps = [((8, -10), (40, -36), (80, -42), (118, -24), 24),
+              ((10, 2), (46, -12), (84, -8), (114, 10), 21),
+              ((10, 14), (40, 18), (66, 28), (92, 40), 16)]
+    for (a, b, c, e, width) in sweeps:
+        pts = [(cx + x * U, cy + y * U) for x, y in (a, b, c, e)]
+        curve = _bezier(*pts)
+        _barb(d, curve, width * U)
+        for t in (0.42, 0.72):        # thorns off the barb's upper edge, pointing outwards
+            i = int(t * (len(curve) - 1))
+            x, y = curve[i]
+            _barb(d, [(x, y), (x + 8 * U, y - 9 * U), (x + 17 * U, y - 13 * U)], width * 0.7 * U)
+    mirror = half.transpose(Image.FLIP_LEFT_RIGHT)
+    from PIL import ImageChops
+    return ImageChops.lighter(half, mirror)
+
+
+def _jacket(original):
+    """The jacket's picture with the 2008 print: the emblem painted out, the print over the yoke."""
+    from PIL import Image, ImageChops, ImageFilter
+    img = original.convert('RGB')
+    x0, y0, x1, y1 = YOKE
+    area = img.crop((x0, y0, x1, y1))
+    w, h = area.size
+    # the emblem: its red, a little wider; filled from the leather about it
+    r, g, b = area.split()
+    red = ImageChops.subtract(r, ImageChops.lighter(g, b)).point(lambda v: 255 if v > 10 else 0)
+    hole = red.filter(ImageFilter.MaxFilter(7))
+    keep = ImageChops.invert(hole)
+    fill = area.copy()
+    for radius in (2, 4, 8, 16):    # normalised blur of what is kept, out into the hole
+        num = Image.composite(area, Image.new('RGB', area.size), keep).filter(ImageFilter.GaussianBlur(radius))
+        den = keep.filter(ImageFilter.GaussianBlur(radius))
+        est = Image.merge('RGB', [Image.eval(ImageChops.multiply(c, Image.new('L', c.size, 255)), lambda v: v) for c in num.split()])
+        px, dp, ep = fill.load(), den.load(), est.load()
+        hp = hole.load()
+        for yy in range(h):
+            for xx in range(w):
+                if hp[xx, yy] and dp[xx, yy] > 8:
+                    k = 255.0 / dp[xx, yy]
+                    px[xx, yy] = tuple(min(255, int(v * k)) for v in ep[xx, yy])
+        hole = Image.composite(Image.new('L', area.size, 0), hole, den.point(lambda v: 255 if v > 8 else 0))
+    grain = _noise(area.size, 77, 0.6).point(lambda v: 128 + (v - 128) // 6)
+    fill = Image.merge('RGB', [ImageChops.add(c, grain, 1, -128) for c in fill.split()])
+    area = Image.composite(fill, area, red.filter(ImageFilter.MaxFilter(7)))
+    # the print, drawn four times the size: a faded red, lighter along its edges, worn through
+    k = 4
+    shape = _print_mask(w * k, h * k)
+    inner = shape.filter(ImageFilter.MinFilter(9))
+    wear = _noise((w * k, h * k), 2009, 3).point(lambda v: 0 if v > 200 else 255)
+    tone = ImageChops.subtract(shape, inner.point(lambda v: v * 45 // 100))   # edges full, middle 55%
+    tone = ImageChops.multiply(tone, wear).filter(ImageFilter.GaussianBlur(1.5)).resize((w, h), Image.LANCZOS)
+    pink = Image.new('RGB', (w, h), PRINT_PINK)
+    shade = Image.merge('RGB', [tone] * 3)
+    printed = ImageChops.multiply(pink, shade)
+    area = ImageChops.lighter(Image.composite(Image.new('RGB', (w, h)), area, tone.point(lambda v: 255 if v > 40 else v * 6)), printed)
+    out = img.copy()
+    out.paste(area, (x0, y0))
+    return out
+
+
+def _bc_blocks(image, fmt):
+    """Linear BC1 (fmt 35) or BC3 (37) blocks of an RGB(A) picture whose sides are whole blocks."""
+    import io
+    buffer = io.BytesIO()
+    image.convert('RGBA').save(buffer, format='DDS', pixel_format='DXT1' if fmt == 35 else 'DXT5')
+    raw = buffer.getvalue()
+    expected = (image.width // 4) * (image.height // 4) * (8 if fmt == 35 else 16)
+    return raw[len(raw) - expected:]
+
+
+def _untile(raw, bw, bh, size):
+    """The PS4's 1D thin tiling (8 x 8 blocks a tile, Morton order) back to linear blocks."""
+    linear = bytearray(bw * bh * size)
+    for ty in range(bh // 8):
+        for tx in range(bw // 8):
+            base = (ty * (bw // 8) + tx) * 64
+            for i in range(64):
+                x = (i & 1) | ((i >> 2) & 1) << 1 | ((i >> 4) & 1) << 2
+                y = ((i >> 1) & 1) | ((i >> 3) & 1) << 1 | ((i >> 5) & 1) << 2
+                at = ((ty * 8 + y) * bw + tx * 8 + x) * size
+                linear[at:at + size] = raw[(base + i) * size:(base + i + 1) * size]
+    return bytes(linear)
+
+
+def _mip_payload(image, fmt, levels_of, original=None, box=None):
+    """A GNF texture's whole payload (every mip level, each tiled and stored in whole 32 x 32
+    tiles, upside down) from its top level, `levels_of` its mip count. With the `original`
+    payload and a `box` (upright pixels), only the blocks over the box (at each level's scale)
+    are written new: the rest keeps the game's own blocks, untouched by encoding them again."""
+    import proto_prompts
+    from PIL import Image
+    size = 8 if fmt == 35 else 16
+    out = bytearray()
+    w, h = image.size
+    level = image
+    at = 0
+    for i in range(levels_of):
+        if i:
+            w, h = max(1, w // 2), max(1, h // 2)
+            level = image.resize((w, h), Image.LANCZOS)
+        W, H = (w + 31) // 32 * 32, (h + 31) // 32 * 32
+        bw, bh = W // 4, H // 4
+        stored = Image.new(image.mode, (W, H))
+        stored.paste(level.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
+        blocks = _bc_blocks(stored, fmt)
+        n = bw * bh * size
+        if original is not None and box is not None:
+            old = bytearray(_untile(original[at:at + n], bw, bh, size))
+            k = 2 ** i
+            x0, x1 = box[0] // k // 4, min(bw, (box[2] + k - 1) // k // 4 + 1)
+            # the box upright, rows counted from the stored (upside down) picture's top
+            y0, y1 = (h - (box[3] + k - 1) // k) // 4, min(bh, (h - box[1] // k) // 4 + 1)
+            for by in range(max(0, y0), y1):
+                row = (by * bw + x0) * size
+                old[row:row + (x1 - x0) * size] = blocks[row:row + (x1 - x0) * size]
+            blocks = bytes(old)
+        out += proto_prompts.tile_bc(blocks, bw, bh, size)
+        at += n
+    return bytes(out)
+
+
+def _mip_count(gnf, fmt, width, height, header):
+    """How many mip levels the GNF payload holds (tiled, in whole 32 x 32 tiles)."""
+    size = 8 if fmt == 35 else 16
+    have, total, count, w, h = len(gnf) - header, 0, 0, width, height
+    while total < have:
+        total += ((w + 31) // 32) * ((h + 31) // 32) * 64 * size
+        count += 1
+        if w == 1 and h == 1:
+            break
+        w, h = max(1, w // 2), max(1, h // 2)
+    return count if total == have else None
+
+
+def patch_alex(data):
+    """art/alex/alex.p3d (bytes, unpacked) with the 2008 jacket; returns (data, changed)."""
+    import proto_prompts
+    found = []
+
+    def walk(start, end, current):
+        for cid, pos, header, total in proto_prompts.chunks(data, start, end):
+            if cid == 0x19000:
+                current = proto_prompts.pstring(data, pos + 12)[0]
+            if cid == 0x19002 and current == JACKET:
+                found.append((pos, total))
+            elif header < total and cid in (0x19000, 0x19001):
+                walk(pos + header, pos + total, current)
+    walk(12, len(data), None)
+    if len(found) != 1:
+        return data, False
+    pos, total = found[0]
+    gnf = data[pos + 16:pos + total]
+    if gnf[:4] != b'GNF ':
+        return data, False
+    fmt, width, height, tiling, header = proto_prompts.gnf_info(gnf)
+    count = _mip_count(gnf, fmt, width, height, header)
+    if fmt not in (35, 37) or tiling != 13 or (width, height) != (1024, 1024) or not count:
+        return data, False
+    original = _decode_level(gnf[header:], width, height, fmt)
+    payload = _mip_payload(_jacket(original), fmt, count, gnf[header:], YOKE)
+    if len(payload) != len(gnf) - header:
+        return data, False
+    out = bytearray(data)
+    out[pos + 16 + header:pos + total] = payload
+    return bytes(out), True
+
+
+def _decode_level(raw, width, height, fmt):
+    """A GNF picture's top level (BC1 or BC3, tiled, upside down) upright, as RGBA."""
+    import io
+    from PIL import Image
+    size = 8 if fmt == 35 else 16
+    W, H = (width + 31) // 32 * 32, (height + 31) // 32 * 32
+    linear = _untile(raw, W // 4, H // 4, size)
+    four = b'DXT1' if fmt == 35 else b'DXT5'
+    dds = struct.pack('<4sIIIIIII44xIII20xI16x', b'DDS ', 124, 0x1007, H, W, 0, 0, 1, 32, 4,
+                      struct.unpack('<I', four)[0], 0x1000) + bytes(linear)
+    with Image.open(io.BytesIO(dds)) as image:
+        return image.convert('RGBA').crop((0, 0, width, height)).transpose(Image.FLIP_TOP_BOTTOM)
+
+
 WHEEL_RING_DEPTH = 2   # in powerring, under its wedges and nodes (1 is the counter ring)
 
 

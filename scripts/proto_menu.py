@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 34        # of this script's output (part of the cache key)
+VERSION = 35        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1200,7 +1200,15 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
         return found if found.is_file() else None
     pause_package, front_package = package('fe_pause.p3d.rz'), package('fe_frontend.p3d.rz')
     permanent_package = package('fe_permanent.p3d.rz')
-    inputs.extend(p for p in (pause_package, front_package, permanent_package) if p)
+    # ... and Alex's model (his jacket's 2008 print): another override's copy first (a mod's)
+    alex_package = None
+    if beta_hud and loose:
+        import proto_beta
+        alex_package = next((Path(r) / 'p1' / proto_beta.ALEX_PACKAGE for r in base_roots
+                             if (Path(r) / 'p1' / proto_beta.ALEX_PACKAGE).is_file()), Path(game) / 'p1' / proto_beta.ALEX_PACKAGE)
+        if not alex_package.is_file():
+            alex_package = None
+    inputs.extend(p for p in (pause_package, front_package, permanent_package, alex_package) if p)
     key = hashlib.sha256(json.dumps({
         'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
@@ -1218,9 +1226,11 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
              *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
+    alex_target = out / 'p1' / 'art' / 'alex' / 'alex.p3d.rz'
+
     def clean():
         stamp.unlink(missing_ok=True)
-        for old in [*(target / n.lower() for n in names), *(out / 'p1').glob('*.rcf.patch')]:
+        for old in [*(target / n.lower() for n in names), *(out / 'p1').glob('*.rcf.patch'), alex_target]:
             old.unlink(missing_ok=True)
     clean()
     try:
@@ -1271,6 +1281,15 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_frontend.p3d.rz', package)
                     log('Beta 2008: barbed wire down the front end\'s menus')
+            if alex_package:
+                import proto_beta
+                import proto_prompts
+                model, changed = proto_beta.patch_alex(proto_prompts.read_rz(alex_package))
+                if changed:
+                    proto_prompts.write_rz(alex_target, model)
+                    log('Beta 2008: Alex\'s jacket with the 2008 print across the shoulders')
+                else:
+                    log('Beta 2008: Alex\'s jacket stays (its picture was not found or not recognised)')
             if permanent_package:
                 import proto_beta
                 import proto_prompts
