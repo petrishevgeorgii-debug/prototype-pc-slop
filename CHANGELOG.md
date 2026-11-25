@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b39)
+- **The pause map's icons drawn new (Интерфейс 2008)**: b38 only recoloured them. Each is now drawn in ink (`proto_beta.MAP_ICONS`, `_map_icon`): a plate with a light rim, a rough black ring and a field in the mark's colour (red after the film), a white sign brushed on it. The plate tells the kind (round: an event or a target, square: the military, hexagon: the infected, diamond: missions, protect and the Web of Intrigue), the sign what it is (arrow, star, hooded figure, radio mast, footprint, wing, burst, skull, skull and bones, helmet, biohazard, hive cells, star over chevrons, shield and cross, DNA strand).
+
 ### Added (b38)
 - **The pause map's icons as red badges (Интерфейс 2008)**: the events, bases, hives and upgrades on the map and in its legend (`protomap__*` in fe_pause, `MAP_BADGES`) keep their white rims and signs, their bodies in the mark's colour, shades stretched so the drawing inside stays (`proto_beta._red_badge`); on the grey map they read as the 2008 HUD's red icons.
 

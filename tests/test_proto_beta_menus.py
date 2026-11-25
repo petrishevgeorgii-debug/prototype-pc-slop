@@ -86,17 +86,14 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual(corner.getpixel((2, 4)), (255, 0, 255, 255))
         self.assertEqual(corner.getpixel((9, 6))[3], 0)
 
-    def test_a_map_badge_turns_red_and_keeps_its_white(self):
-        icon = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
-        icon.paste((255, 255, 255, 255), (4, 4, 28, 28))     # the white rim
-        icon.paste((40, 120, 220, 255), (8, 8, 24, 24))      # a blue body
-        icon.paste((10, 20, 40, 255), (14, 14, 18, 18))      # a dark sign in it
-        badge = pb._red_badge(icon)(icon.copy())
-        self.assertEqual(badge.getpixel((5, 5)), (255, 255, 255, 255))
-        r, g, b, a = badge.getpixel((10, 10))
-        self.assertEqual((g, r == b, a), (0, True, 255))         # the mark's colour
-        self.assertLess(badge.getpixel((16, 16))[0], r)          # the sign darker than the body
-        self.assertEqual(badge.getpixel((1, 1))[3], 0)
+    def test_a_map_icon_is_a_red_plate_with_a_white_sign(self):
+        icon = pb.MAP_PICTURES['protomap__I33.dds']((128, 128), (0, 0, 128, 128))   # the skull
+        self.assertEqual(icon.size, (128, 128))
+        self.assertEqual(icon.getpixel((1, 1))[3], 0)                  # round: clear in the corner
+        r, g, b, a = icon.getpixel((64, 26))                           # the field above the skull
+        self.assertEqual((g < 40, abs(r - b) < 40, a), (True, True, 255))
+        self.assertGreater(min(icon.getpixel((64, 40))[:3]), 200)      # the skull's crown, white
+        self.assertEqual(set(pb.MAP_ICONS), {n.split('__')[1][:-4] for n in pb.MAP_PICTURES})
 
     def test_the_pause_pictures_without_the_front_end(self):
         pictures = pb.pause_pictures(None)

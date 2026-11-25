@@ -733,41 +733,230 @@ def _red_corner(original):
     return draw
 
 
-def _red_badge(original):
-    """A pause map's icon with its body in the mark's colour (darker where it was black, lighter
-    where it was coloured) and its white kept: red badges on the grey map, as the 2008 HUD's."""
-    def draw(image):
-        from PIL import Image
-        r, g, b, a = original.split()
-        low = Image.merge('RGB', (r, g, b)).convert('L')
-        white = Image.eval(_darkest(r, g, b), lambda v: max(0, min(255, (v - 80) * 255 // 90)))
-        # the body's own shades stretched over the icon's opaque pixels, so a drawing in one
-        # colour on another (a skull on red, waves on a disc) keeps its lines
-        solid = a.point(lambda v: 255 if v > 128 else 0)
-        if solid.getbbox() is None:
-            lo, hi = 0, 255
-        else:
-            lo = Image.composite(low, Image.new('L', low.size, 255), solid).getextrema()[0]
-            hi = Image.composite(low, Image.new('L', low.size, 0), solid).getextrema()[1]
-        span = max(1, hi - lo)
-        body = low.point(lambda v: 95 + max(0, min(255, (v - lo) * 255 // span)) * 140 // 255)
-        red = Image.merge('RGB', (body, Image.new('L', image.size, 0), body))
-        out = Image.composite(Image.new('RGB', image.size, (255, 255, 255)), red, white)
-        out.putalpha(a)
-        return out
+class _Glyph:
+    """A badge's white sign drawn in unit coordinates (-1..1 across the badge, y down) on a big
+    mask; `cut` draws holes back into it (the eyes of a skull, the gaps of a sign)."""
+
+    def __init__(self, size):
+        from PIL import Image, ImageDraw
+        self.n = size
+        self.white = Image.new('L', (size, size), 0)
+        self.cuts = Image.new('L', (size, size), 0)
+        self._w, self._c = ImageDraw.Draw(self.white), ImageDraw.Draw(self.cuts)
+
+    def p(self, x, y):
+        return ((x + 1) / 2 * self.n, (y + 1) / 2 * self.n)
+
+    def d(self, cut):
+        return self._c if cut else self._w
+
+    def poly(self, points, cut=False):
+        self.d(cut).polygon([self.p(x, y) for x, y in points], fill=255)
+
+    def circle(self, x, y, r, cut=False):
+        (a, b), k = self.p(x, y), r * self.n / 2
+        self.d(cut).ellipse((a - k, b - k, a + k, b + k), fill=255)
+
+    def line(self, points, width, cut=False):
+        pts = [self.p(x, y) for x, y in points]
+        w = max(1, round(width * self.n / 2))
+        self.d(cut).line(pts, fill=255, width=w, joint='curve')
+        for x, y in pts[:1] + pts[-1:]:
+            self.d(cut).ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=255)
+
+    def mask(self):
+        from PIL import ImageChops
+        return ImageChops.subtract(self.white, self.cuts)
+
+
+def _star_points(cx, cy, r_out, r_in, n=5, turn=-90):
+    import math
+    out = []
+    for i in range(n * 2):
+        r = r_out if i % 2 == 0 else r_in
+        a = math.radians(turn + i * 180 / n)
+        out.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return out
+
+
+def _g_arrow(g):        # go to: a heavy arrow down
+    g.poly([(-0.17, -0.55), (0.17, -0.55), (0.17, 0.0), (0.42, 0.0), (0.0, 0.5), (-0.42, 0.0), (-0.17, 0.0)])
+
+
+def _g_star(g):         # a mission
+    g.poly(_star_points(0, 0.03, 0.58, 0.24))
+
+
+def _g_head(g):         # a target to consume: a hooded figure, its face in shadow
+    g.poly([(-0.58, 0.58), (-0.5, 0.26), (-0.26, 0.12), (0.26, 0.12), (0.5, 0.26), (0.58, 0.58)])
+    g.poly([(-0.32, 0.2), (-0.34, -0.12), (-0.22, -0.4), (0.0, -0.58), (0.22, -0.4), (0.34, -0.12), (0.32, 0.2)])
+    g.poly([(-0.17, 0.14), (-0.19, -0.1), (-0.09, -0.26), (0.09, -0.26), (0.19, -0.1), (0.17, 0.14), (0, 0.22)], cut=True)
+
+
+def _g_radio(g):        # a radio alert: a mast and its waves
+    g.circle(-0.05, 0.1, 0.12)
+    g.line([(-0.05, 0.1), (-0.05, 0.55)], 0.12)
+    for r in (0.3, 0.5):
+        import math
+        for side in (-1, 1):
+            pts = [(-0.05 + side * r * math.cos(math.radians(a)), 0.1 - r * math.sin(math.radians(a)))
+                   for a in range(-35, 40, 8)]
+            g.line(pts, 0.09)
+
+
+def _g_foot(g):         # running: a bare footprint
+    g.poly([(-0.16, -0.16), (0.2, -0.2), (0.28, 0.04), (0.2, 0.3), (0.08, 0.56), (-0.14, 0.56), (-0.1, 0.3), (-0.24, 0.06)])
+    for x, y, r in ((-0.17, -0.42, 0.12), (0.03, -0.48, 0.1), (0.18, -0.45, 0.085), (0.3, -0.36, 0.07), (0.38, -0.24, 0.06)):
+        g.circle(x, y, r)
+
+
+def _g_wing(g):         # gliding: a spread wing, its feathers' points along its trailing edge
+    g.poly([(-0.58, 0.12), (-0.44, -0.16), (-0.2, -0.38), (0.12, -0.5), (0.58, -0.5),
+            (0.36, -0.3), (0.5, -0.24), (0.24, -0.08), (0.36, 0.02), (0.06, 0.12),
+            (0.14, 0.26), (-0.14, 0.24), (-0.12, 0.42), (-0.36, 0.3)])
+    for a, b in (((0.3, -0.36), (-0.1, -0.2)), ((0.18, -0.16), (-0.2, -0.02)), ((0.0, 0.06), (-0.3, 0.14))):
+        g.line([a, b], 0.04, cut=True)
+
+
+def _g_blast(g):        # a war: a jagged burst
+    import random
+    rnd = random.Random(31)
+    pts = []
+    for i in range(14):
+        import math
+        a = math.radians(-90 + i * 360 / 14)
+        r = (0.6 if i % 2 == 0 else 0.26) * rnd.uniform(0.85, 1.1)
+        pts.append((r * math.cos(a), 0.03 + r * math.sin(a)))
+    g.poly(pts)
+    g.circle(0, 0.03, 0.12, cut=True)
+
+
+def _g_skull(g, bones=False):   # a kill: a skull (with crossed bones: a target to destroy)
+    if bones:
+        for a, b in (((-0.55, -0.45), (0.55, 0.55)), ((0.55, -0.45), (-0.55, 0.55))):
+            g.line([a, b], 0.12)
+            for x, y in (a, b):
+                g.circle(x, y, 0.09)
+    g.circle(0, -0.12, 0.42)
+    g.poly([(-0.25, 0.1), (0.25, 0.1), (0.22, 0.45), (-0.22, 0.45)])
+    g.circle(-0.16, -0.08, 0.12, cut=True)
+    g.circle(0.16, -0.08, 0.12, cut=True)
+    g.poly([(0, 0.08), (-0.06, 0.2), (0.06, 0.2)], cut=True)
+    for x in (-0.11, 0.0, 0.11):
+        g.line([(x, 0.3), (x, 0.47)], 0.045, cut=True)
+
+
+def _g_helmet(g):       # the military: a soldier's helmet
+    g.poly([(-0.55, 0.22), (-0.5, -0.05), (-0.36, -0.3), (-0.14, -0.44), (0.14, -0.44), (0.36, -0.3), (0.5, -0.05), (0.55, 0.22)])
+    g.poly([(-0.62, 0.22), (0.62, 0.22), (0.58, 0.36), (-0.58, 0.36)])
+    g.line([(-0.36, 0.04), (0.36, 0.04)], 0.06, cut=True)
+
+
+def _g_biohazard(g):    # the infected: three crescents about a ring
+    import math
+    for k in range(3):
+        a = math.radians(-90 + 120 * k)
+        c, sn = math.cos(a), math.sin(a)
+        g.circle(0.26 * c, 0.04 + 0.26 * sn, 0.29)
+        g.circle(0.38 * c, 0.04 + 0.38 * sn, 0.2, cut=True)
+        g.line([(0.04 * c, 0.04 + 0.04 * sn), (0.2 * c, 0.04 + 0.2 * sn)], 0.06, cut=True)
+    g.circle(0, 0.04, 0.1, cut=True)
+
+
+def _hexagon(cx, cy, r, turn=0):
+    import math
+    return [(cx + r * math.cos(math.radians(turn + 60 * i)), cy + r * math.sin(math.radians(turn + 60 * i)))
+            for i in range(6)]
+
+
+def _g_hive(g):         # a hive: its cells
+    import math
+    cells = [(0, 0)] + [(0.36 * math.cos(math.radians(30 + 60 * i)), 0.36 * math.sin(math.radians(30 + 60 * i)))
+                        for i in range(6)]
+    for x, y in cells:
+        g.poly(_hexagon(x, y + 0.02, 0.18))
+
+
+def _g_base(g):         # a military base: a star over two chevrons
+    g.poly(_star_points(0, -0.28, 0.3, 0.13))
+    for y in (0.08, 0.3):
+        g.poly([(-0.48, y), (0, y + 0.2), (0.48, y), (0.48, y + 0.13), (0, y + 0.33), (-0.48, y + 0.13)])
+
+
+def _g_protect(g):      # protect: a shield with a cross
+    g.poly([(-0.46, -0.48), (0.46, -0.48), (0.42, 0.08), (0.24, 0.36), (0, 0.55), (-0.24, 0.36), (-0.42, 0.08)])
+    g.line([(0, -0.34), (0, 0.32)], 0.14, cut=True)
+    g.line([(-0.28, -0.08), (0.28, -0.08)], 0.14, cut=True)
+
+
+def _g_dna(g):          # the Web of Intrigue: a twisted strand
+    import math
+    for phase in (0, math.pi):
+        g.line([(0.3 * math.sin(t * 2.4 * math.pi + phase), -0.55 + t * 1.1) for t in [k / 24 for k in range(25)]], 0.1)
+    for k in range(1, 9):
+        t = k / 9
+        x = 0.3 * math.sin(t * 2.4 * math.pi)
+        g.line([(-x, -0.55 + t * 1.1), (x, -0.55 + t * 1.1)], 0.05)
+
+
+# (plate, sign) of each map icon: the plate tells the kind (round: an event or target, square:
+# the military, hexagon: the infected, diamond: Alex's own), the sign what it is
+MAP_ICONS = {
+    'I10': ('round', _g_arrow), 'I13': ('diamond', _g_star), 'I16': ('round', _g_head),
+    'I24': ('round', _g_radio), 'I27': ('round', _g_foot), 'I2B': ('round', _g_wing),
+    'I2F': ('round', _g_blast), 'I33': ('round', _g_skull), 'I37': ('square', _g_helmet),
+    'I3B': ('hexagon', _g_biohazard), 'I41': ('round', _g_arrow), 'I45': ('hexagon', _g_hive),
+    'I48': ('square', _g_base), 'I4C': ('round', lambda g: _g_skull(g, bones=True)),
+    'IA': ('diamond', _g_protect), 'ID': ('diamond', _g_dna),
+}
+
+
+def _plate(g, kind, r):
+    """A plate's outline in unit coordinates."""
+    import math
+    if kind == 'square':
+        k = r * 0.86
+        return [(-k, -k), (k, -k), (k, k), (-k, k)]
+    if kind == 'hexagon':
+        return _hexagon(0, 0, r, 30)
+    if kind == 'diamond':
+        return [(0, -r), (r, 0), (0, r), (-r, 0)]
+    return [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(0, 360, 4)]
+
+
+def _map_icon(kind, sign, seed):
+    """A map icon drawn new, in ink, as the 2008 HUD's: a plate with a light rim, a rough black
+    ring and a field in the mark's colour (red after the film), a white sign brushed on it."""
+    def draw(size, box):
+        from PIL import Image, ImageChops
+        n = 512
+        g_rim, g_ring, g_field = _Glyph(n), _Glyph(n), _Glyph(n)
+        g_rim.poly(_plate(g_rim, kind, 0.97))
+        g_ring.poly(_plate(g_ring, kind, 0.88))
+        g_field.poly(_plate(g_field, kind, 0.72))
+        rim = _ink(g_rim.mask(), n * 0.008, 0.8, seed)
+        ring = _ink(g_ring.mask(), n * 0.012, 1.2, seed + 1)
+        field = _ink(g_field.mask(), n * 0.01, 1.0, seed + 2)
+        glyph = _Glyph(n)
+        sign(glyph)
+        white = _ink(glyph.mask(), n * 0.008, 0.7, seed + 3)
+        white = ImageChops.multiply(white, field)
+        out = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+        out.paste((214, 214, 208, 255), (0, 0), rim)
+        out.paste((12, 10, 10, 255), (0, 0), ring)
+        out.paste((MARK >> 16, (MARK >> 8) & 255, MARK & 255, 255), (0, 0), field)
+        out.paste((240, 240, 236, 255), (0, 0), white)
+        side = round(min(size) * 0.96)     # the game's icons fill their pictures
+        icon = out.resize((side, side), Image.LANCZOS)
+        canvas = Image.new('RGBA', size, (0, 0, 0, 0))
+        canvas.paste(icon, ((size[0] - side) // 2, (size[1] - side) // 2))
+        return canvas
     return draw
 
 
-def _darkest(r, g, b):
-    from PIL import ImageChops
-    return ImageChops.darker(ImageChops.darker(r, g), b)
-
-
-# The pause map's icons (the events, bases, hives and upgrades on the map and in its legend).
-MAP_BADGES = ('I10', 'I13', 'I16', 'I24', 'I27', 'I2B', 'I2F', 'I33', 'I37', 'I3B', 'I41', 'I45',
-              'I48', 'I4C', 'IA', 'ID')
-PAUSE_FILTERS = {'protopausevideo__I29.dds': _red_corner,
-                 **{f'protomap__{name}.dds': _red_badge for name in MAP_BADGES}}
+PAUSE_FILTERS = {'protopausevideo__I29.dds': _red_corner}
+MAP_PICTURES = {f'protomap__{name}.dds': _map_icon(kind, sign, 300 + i)
+                for i, (name, (kind, sign)) in enumerate(MAP_ICONS.items())}
 FRONT_CORNERS = {'protovideooption__ID.dds': _red_corner}
 
 
@@ -777,6 +966,7 @@ def pause_pictures(front=None):
     pictures = dict(PAUSE_PICTURES)
     pictures[PAUSE_TICKS] = _clear
     pictures[PAUSE_ROW] = _row_bar
+    pictures.update(MAP_PICTURES)
     logo = package_picture(front, FRONT_LOGO) if front else None
     if logo is not None:
         pictures[PAUSE_PLATE] = _title(logo)
