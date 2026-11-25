@@ -5,6 +5,12 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b47)
+- **Blood on the screen after a consume (Интерфейс 2008)**: as at 1:19 of the April 2008 video, when Alex starts to consume someone blood splashes the screen: big blots toward the edges and corners with drops about them, held a moment, then running down as they fade (about three seconds). The game's Lua tells it (`go_IsPlayerConsuming`, THEORDER_BETA flag `b`, on with the interface), the game side signals the picture (`theordergpu_beta_blood`, gpu/shim/port_beta.cpp) and the last pass draws it (post_process.frag, `blood`, `blood_seed`; another splash each time).
+
+### Changed (b47)
+- **Alex's print, closer to 1:19-1:24 of the video**: b46's was too big and too light. Now it is the game's emblem only a tenth bigger, in thinner strokes of a dull salmon with a lighter edge, with the pale grey dagger the video shows down its middle.
+
 ### Changed (b46)
 - **Alex as in the 2008 video, closer (Интерфейс 2008)**: at 1:20 of the video Alex's back fills the screen, and the print there is the game's own curling emblem, bigger and pink with pale edges, not b42's thorns: `proto_beta._jacket` now scales the emblem itself up by half (`PRINT_SCALE`) in pink (`PRINT_FILL`, `PRINT_EDGE`). The sleeves' two stripes are nearly white and the jeans a light grey, as the video shows them. Only the blocks over the yoke, the stripes and the jeans are written new, at every mip level.
 

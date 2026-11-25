@@ -51,7 +51,7 @@ class JacketTests(unittest.TestCase):
         printed = [(x, y) for y in range(y0, y1) for x in range(x0, x1)
                    if (lambda p: p[0] > 120 and p[1] > 60)(picture.getpixel((x, y)))]
         xs = [x for x, _ in printed]
-        self.assertGreater(max(xs) - min(xs), 100 * 1.3)   # the emblem (100 wide), half as big again
+        self.assertGreater(max(xs) - min(xs), 100 * 1.05)  # the emblem (100 wide), a little bigger
         self.assertAlmostEqual((max(xs) + min(xs)) / 2, 140, delta=6)
         for x in range(x0, x1, 3):                         # no bright pure red left: pink only
             for y in range(y0, y1, 3):

@@ -21,6 +21,9 @@ layout (push_constant) uniform settings {
     // The 2008 beta mod's menus (0..1): the picture as black and white film; seed moves its grain.
     float menu;
     float seed;
+    // The 2008 beta mod: blood on the screen after a consume (0..1) and which splash it is.
+    float blood;
+    float blood_seed;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -40,6 +43,53 @@ vec3 degamma(vec3 rgb) {
         rgb / d,
         lessThan(rgb, vec3(d * cutoff))
     );
+}
+
+float hash1(float n) {
+    return fract(sin(n) * 43758.5453);
+}
+
+// One blot of blood at `centre` (in screen units, x scaled by the aspect), `radius` across, its
+// edge wobbling: 1 inside, 0 outside; `core` how far in (1 at its middle).
+float blot(vec2 p, vec2 centre, float radius, float id, out float core) {
+    vec2 delta = p - centre;
+    float angle = atan(delta.y, delta.x);
+    float wobble = 1.0 + 0.13 * sin(angle * 3.0 + id * 3.1) + 0.08 * sin(angle * 7.0 + id * 7.7)
+                 + 0.05 * sin(angle * 13.0 + id * 1.9) + 0.03 * sin(angle * 23.0 + id * 5.3);
+    float dist = length(delta) / (radius * wobble);
+    core = clamp(1.0 - dist, 0.0, 1.0);
+    return 1.0 - smoothstep(0.9, 1.0, dist);
+}
+
+// The 2008 demo's blood on the screen (1:19): big blots toward the edges and corners, smaller
+// drops thrown about them, running down as they go. Returns the blood's cover, `shade` its depth.
+float blood_on_screen(vec2 uv_, float aspect, float seed, float age, out float shade) {
+    vec2 p = vec2(uv_.x * aspect, uv_.y);
+    float cover = 0.0;
+    shade = 0.0;
+    for (int i = 0; i < 12; i++) {
+        float id = float(i) + seed * 13.0;
+        vec2 c = vec2(hash1(id * 1.7 + 0.3), hash1(id * 2.3 + 1.1)) * 2.0 - 1.0;
+        c = sign(c) * pow(abs(c), vec2(0.5)) * 0.5 + 0.5;   // out toward the edges
+        c.x *= aspect;
+        c.y += age * 0.06 * hash1(id * 5.3);                // running down
+        float r = 0.05 + 0.11 * hash1(id * 3.1 + 2.0);
+        float core;
+        float spot = blot(p, c, r, id, core);
+        // its trail, where it ran
+        float trail = (1.0 - smoothstep(0.0, r * 0.35, abs(p.x - c.x))) * step(c.y - age * 0.06, p.y) * step(p.y, c.y);
+        cover = max(cover, max(spot, trail * 0.8));
+        shade = max(shade, core * spot);
+        for (int j = 0; j < 4; j++) {                       // its drops
+            float jd = id * 9.0 + float(j);
+            vec2 o = vec2(hash1(jd * 1.3), hash1(jd * 2.9)) * 2.0 - 1.0;
+            vec2 dc = c + o * r * 2.4;
+            float dcore;
+            float drop = blot(p, dc, r * (0.1 + 0.18 * hash1(jd * 4.1)), jd, dcore);
+            cover = max(cover, drop);
+        }
+    }
+    return cover;
 }
 
 void main() {
@@ -70,6 +120,13 @@ void main() {
             film += (n - 0.5) * 0.07;
             film *= 1.0 - 0.07 * step(0.5, fract(gl_FragCoord.y / 3.0));
             c = mix(c, film, pp.menu);
+        }
+        if (pp.blood > 0.0) {
+            vec2 size = vec2(textureSize(texSampler, 0));
+            float shade;
+            float cover = blood_on_screen(uv, size.x / size.y, pp.blood_seed, 1.0 - pp.blood, shade);
+            vec3 gore = vec3(0.40, 0.015, 0.02) * (0.6 + 0.55 * shade) + vec3(0.05, 0.0, 0.0) * (1.0 - cover);
+            c = mix(c, gore, cover * min(1.0, pp.blood * 1.4) * 0.92);
         }
         color = vec4(clamp(c, 0.0, 1.0), color_linear.a);
     }

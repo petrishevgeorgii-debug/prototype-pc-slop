@@ -102,6 +102,8 @@ void theordergpu_pointer_take(TheOrderPointer *out);
 /* Left clicks in the window since the last call (in game, in the menus, in a movie): the game
  * layer skips a playing movie with one, as the PC version did (game/p1/menu_mouse.cpp). */
 int theordergpu_pointer_clicks(void);
+/* The 2008 beta mod: blood on the screen, as Alex consumes someone (gpu/shim/port_beta.cpp). */
+void theordergpu_beta_blood(void);
 /* A save list for the game's own save screen (PROTOTYPE's storage.gfx, game/p1/save_menu.cpp):
  * the saves the system dialog was asked to list (src/runtime_services.c). */
 typedef struct TheOrderSaveRow {
@@ -157,6 +159,9 @@ typedef struct TheOrderGameMenu {
     void (*save_menu_ready)(void);
     int (*save_menu_take)(TheOrderSaveMenu *out);
     void (*save_menu_done)(int choice);
+    /* The 2008 beta mod: Alex started to consume someone: blood splashes the screen
+     * (theordergpu_beta_blood, gpu/shim/port_beta.cpp). */
+    void (*beta_blood)(void);
 } TheOrderGameMenu;
 const TheOrderGameMenu *theordergpu_game_menu(void);
 /* Number of symbols registered by the vendored libraries (diagnostics). */
