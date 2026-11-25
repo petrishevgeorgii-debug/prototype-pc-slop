@@ -924,28 +924,42 @@ def _plate(g, kind, r):
     return [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(0, 360, 4)]
 
 
+# how much of the plate a sign may take (its longer side, of the plate's width): what fits in
+# a circle, a square, a hexagon and a diamond alike
+SIGN_SPAN = {'round': 0.56, 'square': 0.6, 'hexagon': 0.54, 'diamond': 0.48}
+
+
+def _centred(mask, span):
+    """A sign's mask moved to the middle of the plate and scaled so its longer side is `span`
+    of the picture's width: the drawings are made by hand and are not all centred or alike."""
+    from PIL import Image
+    box = mask.getbbox()
+    if box is None:
+        return mask
+    art = mask.crop(box)
+    k = span * mask.width / max(art.width, art.height)
+    art = art.resize((max(1, round(art.width * k)), max(1, round(art.height * k))), Image.LANCZOS)
+    out = Image.new('L', mask.size, 0)
+    out.paste(art, ((mask.width - art.width) // 2, (mask.height - art.height) // 2))
+    return out
+
+
 def _map_icon(kind, sign, seed):
-    """A map icon drawn new, in ink, as the 2008 HUD's: a plate with a light rim, a rough black
-    ring and a field in the mark's colour (red after the film), a white sign brushed on it."""
+    """A map icon drawn new, as a warning tag: a black plate with a thin light edge, the sign on
+    it in the mark's colour (red after the film). The plate's shape tells the kind of thing."""
     def draw(size, box):
-        from PIL import Image, ImageChops
+        from PIL import Image, ImageChops, ImageFilter
         n = 512
-        g_rim, g_ring, g_field = _Glyph(n), _Glyph(n), _Glyph(n)
-        g_rim.poly(_plate(g_rim, kind, 0.97))
-        g_ring.poly(_plate(g_ring, kind, 0.88))
-        g_field.poly(_plate(g_field, kind, 0.72))
-        rim = _ink(g_rim.mask(), n * 0.008, 0.8, seed)
-        ring = _ink(g_ring.mask(), n * 0.012, 1.2, seed + 1)
-        field = _ink(g_field.mask(), n * 0.01, 1.0, seed + 2)
-        glyph = _Glyph(n)
+        edge, field, glyph = _Glyph(n), _Glyph(n), _Glyph(n)
+        edge.poly(_plate(edge, kind, 0.95))
+        field.poly(_plate(field, kind, 0.89))
         sign(glyph)
-        white = _ink(glyph.mask(), n * 0.008, 0.7, seed + 3)
-        white = ImageChops.multiply(white, field)
+        plate = field.mask()
+        mark = ImageChops.multiply(_centred(glyph.mask(), SIGN_SPAN[kind]), plate).filter(ImageFilter.GaussianBlur(1.2))
         out = Image.new('RGBA', (n, n), (0, 0, 0, 0))
-        out.paste((214, 214, 208, 255), (0, 0), rim)
-        out.paste((12, 10, 10, 255), (0, 0), ring)
-        out.paste((MARK >> 16, (MARK >> 8) & 255, MARK & 255, 255), (0, 0), field)
-        out.paste((240, 240, 236, 255), (0, 0), white)
+        out.paste((210, 210, 204, 255), (0, 0), edge.mask().filter(ImageFilter.GaussianBlur(1.0)))
+        out.paste((18, 16, 16, 255), (0, 0), plate.filter(ImageFilter.GaussianBlur(1.0)))
+        out.paste((MARK >> 16, (MARK >> 8) & 255, MARK & 255, 255), (0, 0), mark)
         side = round(min(size) * 0.96)     # the game's icons fill their pictures
         icon = out.resize((side, side), Image.LANCZOS)
         canvas = Image.new('RGBA', size, (0, 0, 0, 0))

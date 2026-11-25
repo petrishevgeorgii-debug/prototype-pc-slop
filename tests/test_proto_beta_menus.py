@@ -86,13 +86,21 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual(corner.getpixel((2, 4)), (255, 0, 255, 255))
         self.assertEqual(corner.getpixel((9, 6))[3], 0)
 
-    def test_a_map_icon_is_a_red_plate_with_a_white_sign(self):
+    def test_a_map_icon_is_a_black_tag_with_a_sign_in_the_mark(self):
         icon = pb.MAP_PICTURES['protomap__I33.dds']((128, 128), (0, 0, 128, 128))   # the skull
         self.assertEqual(icon.size, (128, 128))
         self.assertEqual(icon.getpixel((1, 1))[3], 0)                  # round: clear in the corner
-        r, g, b, a = icon.getpixel((64, 26))                           # the field above the skull
-        self.assertEqual((g < 40, abs(r - b) < 40, a), (True, True, 255))
-        self.assertGreater(min(icon.getpixel((64, 40))[:3]), 200)      # the skull's crown, white
+        r, g, b, a = icon.getpixel((64, 26))                           # the plate above the skull
+        self.assertEqual((max(r, g, b) < 40, a), (True, 255))
+        self.assertEqual(icon.getpixel((64, 40)), (255, 0, 255, 255))  # the skull's crown
+        for name in pb.MAP_PICTURES:                                  # every sign in the middle
+            sign = pb.MAP_PICTURES[name]((128, 128), (0, 0, 128, 128)).getchannel('G').point(lambda v: 255 if v < 10 else 0)
+            plate = pb.MAP_PICTURES[name]((128, 128), (0, 0, 128, 128))
+            red = [(x, y) for y in range(128) for x in range(128) if plate.getpixel((x, y))[:3] == (255, 0, 255)]
+            xs, ys = [p[0] for p in red], [p[1] for p in red]
+            self.assertAlmostEqual((min(xs) + max(xs)) / 2, 63.5, delta=2, msg=name)
+            self.assertAlmostEqual((min(ys) + max(ys)) / 2, 63.5, delta=2, msg=name)
+        self.assertGreater(min(icon.getpixel((64, 6))[:3]), 150)       # the light edge
         self.assertEqual(set(pb.MAP_ICONS), {n.split('__')[1][:-4] for n in pb.MAP_PICTURES})
 
     def test_the_pause_pictures_without_the_front_end(self):

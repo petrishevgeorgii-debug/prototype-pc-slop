@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b40)
+- **The pause map's icons as black warning tags (Интерфейс 2008)**: b39's ink plates were rough and the signs sat off centre. Now each is a crisp black plate with a thin light edge and its sign in the mark's colour (red after the film); every sign is moved to the plate's middle and scaled to fit its shape (`proto_beta._centred`, `SIGN_SPAN`). The plates' shapes and signs are b39's.
+
 ### Changed (b39)
 - **The pause map's icons drawn new (Интерфейс 2008)**: b38 only recoloured them. Each is now drawn in ink (`proto_beta.MAP_ICONS`, `_map_icon`): a plate with a light rim, a rough black ring and a field in the mark's colour (red after the film), a white sign brushed on it. The plate tells the kind (round: an event or a target, square: the military, hexagon: the infected, diamond: missions, protect and the Web of Intrigue), the sign what it is (arrow, star, hooded figure, radio mast, footprint, wing, burst, skull, skull and bones, helmet, biohazard, hive cells, star over chevrons, shield and cross, DNA strand).
 
