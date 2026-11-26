@@ -235,36 +235,52 @@ __port_beta = function(flags)
   -- front as Alex stands over what is left. Started from a timer of the game's script manager, as
   -- its scripts start theirs, and not over any camera the game runs itself (a special target's
   -- consume, a cutscene, a vehicle).
+  if not B.told_flags then
+    B.told_flags = true
+    errors[#errors + 1] = 'flags ' .. flags .. (string.find(flags, 'k', 1, true) and ' (consume shot on)' or ' (consume shot off)')
+  end
   if string.find(flags, 'k', 1, true) and go_IsPlayerConsuming and PLAYER_1 then
     try(function()
+      B.now = t
       local ok, v = pcall(go_IsPlayerConsuming)
       local now = ok and v and true or false
-      if now and not B.consuming and not B.shot and sm_StartTimer then
-        pcall(sm_StartTimer, 0.05, '__port_beta_shot()')
+      if now and not B.consuming and not B.shot then
+        B.want = t
+        B.note = 'consume seen'
+        if sm_StartTimer then pcall(sm_StartTimer, 0.05, '__port_beta_shot()') end
       end
+      -- The timer did not run it: start it from here (as b23's single framer shot did).
+      if B.want and not B.shot and t > B.want + 0.3 then __port_beta_shot() end
       B.consuming = now
       if B.shot and B.shot_until and t > B.shot_until + 1.0 then __port_beta_shot_end() end
-      B.now = t
     end)
+  end
+  if B.note then
+    errors[#errors + 1] = 'consume shot: ' .. B.note
+    B.note = nil
   end
   if #errors > 0 then return table.concat(errors, '; ') end
   return nil
 end
 
-local function busy()
-  for _, f in ipairs({ cm_IsFramerCamActive, cm_IsScriptedCameraActive, cm_IsDramaticCameraActive }) do
-    if f then
-      local ok, v = pcall(f)
-      if ok and v then return true end
-    end
+local function busy()   -- a framer shot the game runs itself (a special target's consume)
+  if cm_IsFramerCamActive then
+    local ok, v = pcall(cm_IsFramerCamActive)
+    if ok and v then return true end
   end
   return false
 end
 
 __port_beta_shot = function()
   local B = __port_beta_state
-  if not B or B.shot or not cm_CreateFramerCamSequence or not Vector or busy() then return end
-  if go_IsPlayerInDevastator and go_IsPlayerInDevastator() then return end
+  if not B or B.shot or not B.want then return end
+  B.want = nil
+  if not cm_CreateFramerCamSequence or not Vector then B.note = 'no framer camera in this build'; return end
+  if busy() then B.note = 'the game runs its own shot'; return end
+  if go_IsPlayerInDevastator then
+    local ok, v = pcall(go_IsPlayerInDevastator)
+    if ok and v then B.note = 'a devastator'; return end
+  end
   local victim = nil
   if go_GetGrabbedObject then
     local ok, v = pcall(go_GetGrabbedObject, PLAYER_1)
@@ -295,8 +311,12 @@ __port_beta_shot = function()
       shotTimes = times, transitionTimes = { 0.0, 0.0 },
     } },
   })
-  if not ok or not seq then return end
+  if not ok or not seq then
+    B.note = 'the framer camera refused: ' .. tostring(seq)
+    return
+  end
   B.shot = seq
+  B.note = 'started' .. (victim and ' on the victim' or ' (no victim found)')
   B.shot_until = (B.now or 0) + times[1] + times[2] + times[3]
   if sm_StartTimer then pcall(sm_StartTimer, times[1] + times[2] + times[3], '__port_beta_shot_end()') end
 end
