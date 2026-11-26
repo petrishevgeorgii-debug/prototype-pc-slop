@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Removed (b59)
+- **Cinematic consumes, for good**: none of b53-b58's shots worked in play (the framer and scripted cameras showed nothing, the dramatic camera's canned moves looked off at the buildings, the pointed chase camera stayed looking down). The shot, its Lua, the THEORDER_BETA flag `k` and the launcher's switch are gone; the 2008 camera (`c`) stays as it was.
+
 ### Fixed (b58)
 - **The camera stayed looking down from above after a consume (b57)**: the chase camera holds the way it was last pointed, and the end of the shot only turned it behind Alex (`cm_ResetChaseCamBehind`), which keeps that tilt. The shot now remembers how the player's camera looked when it began (from its place to Alex's chest, `cm_GetCurrentInGameCameraPosition`; else level behind him, a little down) and gives it back that way (`cm_ResetChaseCamFacing3D`, 0.4 s). The log says so (`ended (the camera looks as before ...)`).
 

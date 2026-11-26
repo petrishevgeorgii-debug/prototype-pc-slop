@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 58
+BETA = 59
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
@@ -143,7 +143,7 @@ DEFAULTS = {
     'game': 'p1', 'minimize_on_play': True, 'live_wallpaper': True, 'menu_music': True, 'menu_track': 'front_end_surround',
     'music_volume': 60, 'ui_sounds': True, 'player_name': '', 'splash': True, 'playlist': 'next', 'launcher_fullscreen': True, 'play_time': {},
     # The 2008 beta mod (Extras > Mods): each part on its own, all off at first.
-    'beta_hud': False, 'beta_camera': False, 'beta_consume': False, 'beta_look': False,
+    'beta_hud': False, 'beta_camera': False, 'beta_look': False,
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -286,9 +286,9 @@ def game_environment(values):
         'PYTHONIOENCODING': 'utf-8',
     })
     # The 2008 beta mod: the HUD (scripts/proto_beta.py), the camera (game/p1/console.cpp,
-    # THEORDER_BETA: c; k, the consume shot) and the picture (post_process.frag).
+    # THEORDER_BETA: c) and the picture (post_process.frag).
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
-    env['THEORDER_BETA'] = ('c' if values.get('beta_camera') else '') + ('k' if values.get('beta_consume') else '')
+    env['THEORDER_BETA'] = 'c' if values.get('beta_camera') else ''
     if values.get('beta_look'):
         env['THEORDER_LOOK'] = 'beta2008'
     else:
