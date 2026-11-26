@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b56)
+- **The consume shot on the game's dramatic camera again**: b55's log showed the scripted camera taking every call and showing nothing during a consume, as the framer camera did in b53-b54; of the game's cameras only the dramatic camera has shown during a consume (b26-b27). It now plays the grapple beatdown's camera animations (`alex_grap_beatdown_cam1`, `cam2`: made for Alex holding someone in front of him), not the stealth consumes' that went up and away with the claws in b26; the patch "Beta 2008 - Dramatic Camera Length" is back (run.py turns it on with THEORDER_BETA `k`), without which the script function gives each camera no length. Ended after the consume (4.5 s at most). The log says `started (n of 2 cameras added)`, then whether the dramatic camera is on a second in, or why it did not start.
+
 ### Changed (b55)
 - **The consume shot on the game's scripted camera**: b54's log showed the framer camera taking the shot (`started`) and showing nothing during a consume. The three cuts are now the game's scripted camera, set up as its cutscene scripts set their spline cameras (`sc_Clear`, `sc_StartSpline`, `sc_SetSplineCV`, `sc_SetCameraPositionSpline`, `sc_SetTargetPosition`, `sc_Start`, `cm_StartScriptedCamera`; `sc_Done` and `cm_EndScriptedCamera` at the end): each cut a short move between two points with a point to look at, laid out from Alex's feet along the player's view (the camera's place to Alex), cut to without a blend, and the chase camera back after the last. The log says `started (the scripted camera is on)` or which call failed.
 

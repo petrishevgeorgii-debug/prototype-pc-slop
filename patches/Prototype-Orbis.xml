@@ -130,4 +130,16 @@
             <Line Type="bytes" Address="0x0058f87b" Value="eb" Pattern="48 3b 05 cd dc db 00 75 39 48 8b 4b 20" At="7"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Prototype"
+              Name="Beta 2008 - Dramatic Camera Length"
+              Note="The 2008 beta mod's consume shot: the script function cm_AddDramaticCamera adds a camera with its whole animation (it gave an end frame of 0, a shot of no length). Turned on with the mod's cinematic consumes."
+              Author="prototype-port"
+              PatchVer="1.0"
+              AppVer="01.00"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0070d213" Value="c5f176c9" Pattern="41 0f b6 d7 41 0f b6 ce c5 f8 57 c0 c5 f0 57 c9 c5 e8 57 d2 48 89 c6" At="12"/>
+        </PatchList>
+    </Metadata>
 </Patch>

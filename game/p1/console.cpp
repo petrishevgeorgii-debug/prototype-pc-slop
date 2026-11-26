@@ -228,13 +228,13 @@ __port_beta = function(flags)
     end)
     B.set = nil
   end
-  -- The consume shot, as at 1:17-1:23 of the April 2008 demo: three cuts of the game's scripted
-  -- camera (sc_* and cm_StartScriptedCamera, set up as its cutscene scripts set their spline
-  -- cameras): close and low at Alex's side as he takes hold, straight down over the victim in
-  -- front of him as the tendrils take it, low on the ground in front as he stands over what is
-  -- left. The shots are laid out from where the player's camera looks (Alex faces the victim
-  -- along it). Started from a timer of the game's script manager, else from here; not over a
-  -- camera the game runs itself.
+  -- The consume shot, as at 1:17-1:23 of the April 2008 demo. Of the game's cameras only its
+  -- dramatic camera shows during a consume (b26-b27 did; the framer camera of b53-b54 and the
+  -- scripted camera of b55 started and showed nothing): the camera animations the game plays
+  -- around Alex and a held victim. These are the grapple beatdown's (Alex holding someone in front
+  -- of him, close and low around them), not the stealth consumes' that went up and away with
+  -- the claws in b26. Started from a timer of the game's script manager, else from here; ended
+  -- after the consume; not over a camera the game runs itself.
   if not B.told_flags then
     B.told_flags = true
     errors[#errors + 1] = 'flags ' .. flags .. (string.find(flags, 'k', 1, true) and ' (consume shot on)' or ' (consume shot off)')
@@ -244,14 +244,18 @@ __port_beta = function(flags)
       B.now = t
       local ok, v = pcall(go_IsPlayerConsuming)
       local now = ok and v and true or false
-      if now and not B.consuming and not B.cut then
+      if now and not B.consuming and not B.shot then
         B.want = t
-        B.note = 'consume seen'
         if sm_StartTimer then pcall(sm_StartTimer, 0.05, '__port_beta_shot()') end
       end
-      if B.want and not B.cut and t > B.want + 0.3 then __port_beta_shot() end
+      if B.want and not B.shot and t > B.want + 0.3 then __port_beta_shot() end
+      if B.shot and B.shot_check and t > B.shot_check then
+        B.shot_check = nil
+        local on = cm_IsDramaticCameraActive and select(2, pcall(cm_IsDramaticCameraActive))
+        B.note = 'a second in: the dramatic camera is ' .. (on and 'on' or 'off')
+      end
+      if B.shot and B.shot_until and t > B.shot_until then __port_beta_shot_end() end
       B.consuming = now
-      if B.cut and B.next_cut and t >= B.next_cut then __port_beta_cut(B.cut + 1) end
     end)
   end
   if B.note then
@@ -262,97 +266,40 @@ __port_beta = function(flags)
   return nil
 end
 
-local CUTS = {   -- seconds; the camera's place and where it looks: (forward, right, up) from Alex's feet
-  { time = 1.3, from = { -0.4, 1.4, 1.0 }, to = { -0.3, 1.35, 0.95 }, look = { 0.6, 0.0, 1.15 } },
-  { time = 1.6, from = { 0.9, 0.15, 3.3 }, to = { 0.9, 0.15, 2.9 }, look = { 0.9, 0.0, 0.15 } },
-  { time = 2.3, from = { 2.9, -1.3, 0.35 }, to = { 2.6, -1.15, 0.35 }, look = { 0.3, 0.0, 1.25 } },
-}
-
-local function place(B, o)
-  local f, r, p = B.fwd, B.right, B.feet
-  return Vector(p.x + f.x * o[1] + r.x * o[2], p.y + o[3], p.z + f.z * o[1] + r.z * o[2])
-end
-
-local function step(what, f, ...)
-  if not f then error('no ' .. what) end
-  local ok, err = pcall(f, ...)
-  if not ok then error(what .. ': ' .. tostring(err)) end
-end
-
-__port_beta_cut = function(i)
-  local B = __port_beta_state
-  if not B then return end
-  local cam = CAM_0 or 0
-  if i > #CUTS then
-    B.cut, B.next_cut = nil, nil
-    pcall(function()
-      if sc_Done then sc_Done(cam) end
-      if cm_EndScriptedCamera then cm_EndScriptedCamera(0.5) end
-    end)
-    return
-  end
-  local c = CUTS[i]
-  local ok, err = pcall(function()
-    step('sc_Clear', sc_Clear, cam)
-    step('sc_StartSpline', sc_StartSpline, 2)
-    step('sc_SetSplineCV', sc_SetSplineCV, 0.0, place(B, c.from), 0.0, 0.0, 0.0, true)
-    step('sc_SetSplineCV', sc_SetSplineCV, c.time, place(B, c.to), 0.0, 0.0, 0.0, true)
-    step('sc_SetCameraPositionSpline', sc_SetCameraPositionSpline, cam)
-    step('sc_SetTargetPosition', sc_SetTargetPosition, cam, place(B, c.look))
-    step('sc_Start', sc_Start, cam)
-    step('cm_StartScriptedCamera', cm_StartScriptedCamera, cam, 0.0)
-  end)
-  if not ok then
-    B.note = 'cut ' .. i .. ' failed: ' .. tostring(err)
-    B.cut, B.next_cut = nil, nil
-    pcall(function() if cm_EndScriptedCamera then cm_EndScriptedCamera(0.3) end end)
-    return
-  end
-  B.cut = i
-  B.next_cut = (B.now or 0) + c.time
-  if i == 1 then
-    local active = cm_IsScriptedCameraActive and select(2, pcall(cm_IsScriptedCameraActive))
-    B.note = 'started (the scripted camera ' .. (active and 'is on' or 'did not report on') .. ')'
-  end
-end
+local SHOTS = { 'alex_grap_beatdown_cam1', 'alex_grap_beatdown_cam2' }
 
 __port_beta_shot = function()
   local B = __port_beta_state
-  if not B or B.cut or not B.want then return end
+  if not B or B.shot or not B.want then return end
   B.want = nil
-  if not Vector or not go_GetPosition then B.note = 'no Vector or go_GetPosition'; return end
-  for _, f in ipairs({ cm_IsFramerCamActive, cm_IsScriptedCameraActive }) do
-    local ok, v = pcall(f or function() return false end)
-    if ok and v then B.note = 'the game runs its own camera'; return end
-  end
-  if go_IsPlayerInDevastator then
-    local ok, v = pcall(go_IsPlayerInDevastator)
-    if ok and v then B.note = 'a devastator'; return end
-  end
-  local p = go_GetPosition(PLAYER_1)
-  -- Alex faces along the player's view: the camera's place to Alex, on the ground.
-  local cp = nil
-  for _, f in ipairs({ cm_GetCurrentInGameCameraPosition, cm_GetCurrentCameraPosition, cm_GetCurrentRenderCameraPosition }) do
-    if not cp and f then
-      local ok, v = pcall(f)
-      if ok and v then cp = v end
+  local ok, err = pcall(function()
+    if not (cm_AddDramaticCamera and cm_StartDramaticCamera and Vector) then error('no dramatic camera in this build') end
+    for _, f in ipairs({ cm_IsDramaticCameraActive, cm_IsFramerCamActive, cm_IsScriptedCameraActive }) do
+      local ok2, v = pcall(f or function() return false end)
+      if ok2 and v then error('the game runs its own camera') end
     end
-  end
-  local fx, fz = 0, 1
-  if cp then
-    fx, fz = p.x - cp.x, p.z - cp.z
-    local n = math.sqrt(fx * fx + fz * fz)
-    if n > 0.01 then fx, fz = fx / n, fz / n else fx, fz = 0, 1 end
-  end
-  B.feet = { x = p.x, y = p.y, z = p.z }
-  B.fwd = { x = fx, z = fz }
-  B.right = { x = fz, z = -fx }
-  __port_beta_cut(1)
+    if cm_EnableDramaticCamera and not B.dramatic then cm_EnableDramaticCamera(true); B.dramatic = true end
+    local added = 0
+    for i = 1, #SHOTS do
+      if cm_AddDramaticCamera(SHOTS[i], true, false, 1) then added = added + 1 end
+    end
+    local started = cm_StartDramaticCamera(PLAYER_1, Vector(0, 0, 0), true, 0, 0.2, 0.5)
+    if not started then error('the dramatic camera did not start (' .. added .. ' of ' .. #SHOTS .. ' added)') end
+    B.shot = true
+    B.shot_check = (B.now or 0) + 1.0
+    B.shot_until = (B.now or 0) + 4.5
+    B.note = 'started (' .. added .. ' of ' .. #SHOTS .. ' cameras added)'
+  end)
+  if not ok then B.note = tostring(err) end
 end
 
-__port_beta_shot_end = function()   -- (b53's name, kept for a timer already set)
+__port_beta_shot_end = function()
   local B = __port_beta_state
-  if B and B.cut then __port_beta_cut(#CUTS + 1) end
+  if not B or not B.shot then return end
+  B.shot, B.shot_until, B.shot_check = nil, nil, nil
+  pcall(function()
+    if cm_EndDramaticCamera and cm_IsDramaticCameraActive and cm_IsDramaticCameraActive() then cm_EndDramaticCamera(0.5) end
+  end)
 end
 )LUA";
 
