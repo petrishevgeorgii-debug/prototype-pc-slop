@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed (b58)
+- **The camera stayed looking down from above after a consume (b57)**: the chase camera holds the way it was last pointed, and the end of the shot only turned it behind Alex (`cm_ResetChaseCamBehind`), which keeps that tilt. The shot now remembers how the player's camera looked when it began (from its place to Alex's chest, `cm_GetCurrentInGameCameraPosition`; else level behind him, a little down) and gives it back that way (`cm_ResetChaseCamFacing3D`, 0.4 s). The log says so (`ended (the camera looks as before ...)`).
+
 ### Changed (b57)
 - **The consume shot made with the chase camera itself**: b56's dramatic camera did take over, but its canned moves (made for the grapple beatdown) looked off at the buildings, tilted. The shot is now the game's own chase camera, pointed for three cuts (`cm_ResetChaseCamFacing3D` every frame, so the stick and the mouse do not take it), brought in or out (`cm_SetCameraBaseDist`) and let down low (`cm_SetCameraMinHeight`): close and low at Alex's right as he takes hold, drifting round toward the front (1.3 s); from above and behind, down on the victim in front of him, sinking (1.6 s); low on the ground in front, looking up at him, pushing in (2.2 s); then behind him again with the game's settings (or the 2008 camera's) back. The chase camera always frames Alex, so the shot follows the consume's animation. Laid out from Alex's facing (`go_GetOrientation`). The signatures come from the game's script bindings. The dramatic camera's patch is gone again.
 

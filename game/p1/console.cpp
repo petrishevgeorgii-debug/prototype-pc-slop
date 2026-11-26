@@ -307,6 +307,25 @@ __port_beta_shot_start = function(t)
   if cm_GetCameraAvatarOffset then pcall(function()
     local o = cm_GetCameraAvatarOffset(0); saved.offset = { x = o.x, y = o.y, z = o.z }
   end) end
+  -- How the player's camera looks now (to give it back that way): from its place to Alex's
+  -- chest; else level behind him, a little down.
+  saved.look = { x = fx, y = -0.25, z = fz }
+  if go_GetPosition then
+    for _, f in ipairs({ cm_GetCurrentInGameCameraPosition, cm_GetCurrentCameraPosition }) do
+      if f and not saved.from_camera then
+        local ok, cp = pcall(f)
+        local ok2, p = pcall(go_GetPosition, PLAYER_1)
+        if ok and ok2 and p and (type(cp) == 'userdata' or type(cp) == 'table') then
+          local lx, ly, lz = p.x - cp.x, p.y + 1.5 - cp.y, p.z - cp.z
+          local n = math.sqrt(lx * lx + ly * ly + lz * lz)
+          if n > 0.5 and n < 40 then
+            saved.look = { x = lx / n, y = ly / n, z = lz / n }
+            saved.from_camera = true
+          end
+        end
+      end
+    end
+  end
   B.shot = { start = t, fx = fx, fz = fz, saved = saved, cut = 0 }
   B.failed = nil
   B.note = 'started (Alex faces ' .. string.format('%.2f %.2f', fx, fz) .. ', distance ' .. tostring(saved.dist) ..
@@ -359,8 +378,15 @@ __port_beta_shot_end = function()
   if v.offset and cm_SetCameraAvatarOffset then
     call(B, 'cm_SetCameraAvatarOffset', cm_SetCameraAvatarOffset, 0, Vector(v.offset.x, v.offset.y, v.offset.z))
   end
-  call(B, 'cm_ResetChaseCamBehind', cm_ResetChaseCamBehind, 0.6)
-  if not B.failed then B.note = 'ended' end
+  -- The camera's way of looking is the facing last given, held (b57 left it looking down from
+  -- above): give it back the player's, level behind Alex as before the shot.
+  local l = v.look
+  local n = math.sqrt(l.x * l.x + l.y * l.y + l.z * l.z)
+  call(B, 'cm_ResetChaseCamFacing3D', cm_ResetChaseCamFacing3D, Vector(l.x / n, l.y / n, l.z / n), 0.4)
+  if not B.failed then
+    B.note = 'ended (the camera looks as before' .. (v.from_camera and ', from the camera' or ', level behind him') ..
+             string.format(': %.2f %.2f %.2f)', l.x / n, l.y / n, l.z / n)
+  end
 end
 )LUA";
 
