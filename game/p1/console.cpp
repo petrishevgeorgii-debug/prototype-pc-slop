@@ -186,7 +186,9 @@ __port_beta = function(flags)
     local ok, v = pcall(time_GetElapsedRealTime)
     if ok and type(v) == 'number' then t = v end
   elseif os and os.clock then t = os.clock() end
-  if string.find(flags, 'c', 1, true) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
+  if B.shot then
+    -- the consume shot has the chase camera (below)
+  elseif string.find(flags, 'c', 1, true) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
     try(function()
       local now = cm_GetCameraBaseDist(0)
       if not B.base then B.base = now end
@@ -228,34 +230,27 @@ __port_beta = function(flags)
     end)
     B.set = nil
   end
-  -- The consume shot, as at 1:17-1:23 of the April 2008 demo. Of the game's cameras only its
-  -- dramatic camera shows during a consume (b26-b27 did; the framer camera of b53-b54 and the
-  -- scripted camera of b55 started and showed nothing): the camera animations the game plays
-  -- around Alex and a held victim. These are the grapple beatdown's (Alex holding someone in front
-  -- of him, close and low around them), not the stealth consumes' that went up and away with
-  -- the claws in b26. Started from a timer of the game's script manager, else from here; ended
-  -- after the consume; not over a camera the game runs itself.
+  -- The consume shot, as at 1:17-1:23 of the April 2008 demo, made with the chase camera itself:
+  -- it always frames Alex, so it follows the consume's animation wherever it takes him, and it is
+  -- the camera the game shows during a consume (the framer and scripted cameras of b53-b55 took
+  -- their calls and showed nothing; the dramatic camera's canned moves, b56, looked off at the
+  -- buildings). For three cuts the camera is pointed (cm_ResetChaseCamFacing3D, every frame, so
+  -- the stick and mouse do not take it), brought in or out, its height limits set:
+  -- close and low at Alex's right as he takes hold, drifting round to the front; from above,
+  -- down on the victim in front of him, sinking; low on the ground in front, looking up at him,
+  -- pushing in. Laid out from Alex's own facing (go_GetOrientation). Then the camera behind him
+  -- again, and the game's (or the 2008 camera's) settings back.
   if not B.told_flags then
     B.told_flags = true
     errors[#errors + 1] = 'flags ' .. flags .. (string.find(flags, 'k', 1, true) and ' (consume shot on)' or ' (consume shot off)')
   end
   if string.find(flags, 'k', 1, true) and go_IsPlayerConsuming and PLAYER_1 then
     try(function()
-      B.now = t
       local ok, v = pcall(go_IsPlayerConsuming)
       local now = ok and v and true or false
-      if now and not B.consuming and not B.shot then
-        B.want = t
-        if sm_StartTimer then pcall(sm_StartTimer, 0.05, '__port_beta_shot()') end
-      end
-      if B.want and not B.shot and t > B.want + 0.3 then __port_beta_shot() end
-      if B.shot and B.shot_check and t > B.shot_check then
-        B.shot_check = nil
-        local on = cm_IsDramaticCameraActive and select(2, pcall(cm_IsDramaticCameraActive))
-        B.note = 'a second in: the dramatic camera is ' .. (on and 'on' or 'off')
-      end
-      if B.shot and B.shot_until and t > B.shot_until then __port_beta_shot_end() end
+      if now and not B.consuming and not B.shot then __port_beta_shot_start(t) end
       B.consuming = now
+      if B.shot then __port_beta_shot_frame(t) end
     end)
   end
   if B.note then
@@ -266,40 +261,106 @@ __port_beta = function(flags)
   return nil
 end
 
-local SHOTS = { 'alex_grap_beatdown_cam1', 'alex_grap_beatdown_cam2' }
+-- Each cut: seconds; where the camera stands round Alex at its start and end (degrees round him
+-- from behind: 90 his right, 180 in front of him) and how much it looks up
+-- (negative: down); its distance (times the game's); the lowest the camera may go.
+local CUTS = {
+  { time = 1.3, round = { 105, 135 }, up = { 0.22, 0.20 }, dist = { 0.42, 0.38 }, low = 0.6 },
+  { time = 1.6, round = { 10, 25 },   up = { -1.6, -1.8 }, dist = { 0.62, 0.50 }, low = 0.6 },
+  { time = 2.2, round = { 200, 190 }, up = { 0.32, 0.28 }, dist = { 0.85, 0.70 }, low = 0.3 },
+}
 
-__port_beta_shot = function()
+local function lerp(a, b, k) return a + (b - a) * k end
+
+local function call(B, what, f, ...)
+  if not f then return end
+  local ok, err = pcall(f, ...)
+  if not ok and not B.failed then B.failed = true; B.note = what .. ': ' .. tostring(err) end
+end
+
+__port_beta_shot_start = function(t)
   local B = __port_beta_state
-  if not B or B.shot or not B.want then return end
-  B.want = nil
-  local ok, err = pcall(function()
-    if not (cm_AddDramaticCamera and cm_StartDramaticCamera and Vector) then error('no dramatic camera in this build') end
-    for _, f in ipairs({ cm_IsDramaticCameraActive, cm_IsFramerCamActive, cm_IsScriptedCameraActive }) do
-      local ok2, v = pcall(f or function() return false end)
-      if ok2 and v then error('the game runs its own camera') end
+  if not (cm_ResetChaseCamFacing3D and cm_GetCameraBaseDist and cm_SetCameraBaseDist and Vector) then
+    B.note = 'no chase camera calls in this build'; return
+  end
+  for _, f in ipairs({ cm_IsDramaticCameraActive, cm_IsFramerCamActive, cm_IsScriptedCameraActive }) do
+    local ok, v = pcall(f or function() return false end)
+    if ok and v then B.note = 'the game runs its own camera'; return end
+  end
+  if go_IsPlayerInDevastator then
+    local ok, v = pcall(go_IsPlayerInDevastator)
+    if ok and v then B.note = 'a devastator'; return end
+  end
+  -- Alex's facing on the ground.
+  local fx, fz = 0, 1
+  if go_GetOrientation then
+    local ok, o = pcall(go_GetOrientation, PLAYER_1)
+    if ok and o then
+      local n = math.sqrt(o.x * o.x + o.z * o.z)
+      if n > 0.01 then fx, fz = o.x / n, o.z / n end
     end
-    if cm_EnableDramaticCamera and not B.dramatic then cm_EnableDramaticCamera(true); B.dramatic = true end
-    local added = 0
-    for i = 1, #SHOTS do
-      if cm_AddDramaticCamera(SHOTS[i], true, false, 1) then added = added + 1 end
+  end
+  local saved = {}
+  saved.dist = B.set and B.base or cm_GetCameraBaseDist(0)
+  if cm_GetCameraMinHeight then pcall(function() saved.low = cm_GetCameraMinHeight(0) end) end
+  if cm_GetCameraMaxHeight then pcall(function() saved.high = cm_GetCameraMaxHeight(0) end) end
+  if cm_GetCameraAvatarOffset then pcall(function()
+    local o = cm_GetCameraAvatarOffset(0); saved.offset = { x = o.x, y = o.y, z = o.z }
+  end) end
+  B.shot = { start = t, fx = fx, fz = fz, saved = saved, cut = 0 }
+  B.failed = nil
+  B.note = 'started (Alex faces ' .. string.format('%.2f %.2f', fx, fz) .. ', distance ' .. tostring(saved.dist) ..
+           ', heights ' .. tostring(saved.low) .. '-' .. tostring(saved.high) .. ')'
+end
+
+__port_beta_shot_frame = function(t)
+  local B = __port_beta_state
+  local S = B.shot
+  local at = t - S.start
+  local i, k = nil, 0
+  local from = 0
+  for n = 1, #CUTS do
+    if at < from + CUTS[n].time then i = n; k = (at - from) / CUTS[n].time; break end
+    from = from + CUTS[n].time
+  end
+  if not i then __port_beta_shot_end(); return end
+  local c = CUTS[i]
+  -- The camera's place round Alex, and the way it looks: from there to him.
+  local a = math.rad(lerp(c.round[1], c.round[2], k))
+  local fx, fz = S.fx, S.fz
+  local rx, rz = fz, -fx                     -- his right
+  local px = -fx * math.cos(a) + rx * math.sin(a)   -- 0 behind him, 90 his right, 180 in front
+  local pz = -fz * math.cos(a) + rz * math.sin(a)
+  local up = lerp(c.up[1], c.up[2], k)
+  local lx, ly, lz = -px, up, -pz
+  local n = math.sqrt(lx * lx + ly * ly + lz * lz)
+  local d = S.saved.dist or 5
+  if i ~= S.cut then   -- a cut: the lens and the height limits once
+    S.cut = i
+    call(B, 'cm_SetCameraMinHeight', cm_SetCameraMinHeight, c.low)
+    if S.saved.high then call(B, 'cm_SetCameraMaxHeight', cm_SetCameraMaxHeight, math.max(S.saved.high, 12)) end
+    if S.saved.offset and cm_SetCameraAvatarOffset then
+      call(B, 'cm_SetCameraAvatarOffset', cm_SetCameraAvatarOffset, 0, Vector(S.saved.offset.x, S.saved.offset.y, S.saved.offset.z))
     end
-    local started = cm_StartDramaticCamera(PLAYER_1, Vector(0, 0, 0), true, 0, 0.2, 0.5)
-    if not started then error('the dramatic camera did not start (' .. added .. ' of ' .. #SHOTS .. ' added)') end
-    B.shot = true
-    B.shot_check = (B.now or 0) + 1.0
-    B.shot_until = (B.now or 0) + 4.5
-    B.note = 'started (' .. added .. ' of ' .. #SHOTS .. ' cameras added)'
-  end)
-  if not ok then B.note = tostring(err) end
+  end
+  call(B, 'cm_SetCameraBaseDist', cm_SetCameraBaseDist, 0, d * lerp(c.dist[1], c.dist[2], k))
+  call(B, 'cm_ResetChaseCamFacing3D', cm_ResetChaseCamFacing3D, Vector(lx / n, ly / n, lz / n), 0.0)
 end
 
 __port_beta_shot_end = function()
   local B = __port_beta_state
-  if not B or not B.shot then return end
-  B.shot, B.shot_until, B.shot_check = nil, nil, nil
-  pcall(function()
-    if cm_EndDramaticCamera and cm_IsDramaticCameraActive and cm_IsDramaticCameraActive() then cm_EndDramaticCamera(0.5) end
-  end)
+  local S = B and B.shot
+  if not S then return end
+  B.shot = nil
+  local v = S.saved
+  if v.dist then call(B, 'cm_SetCameraBaseDist', cm_SetCameraBaseDist, 0, v.dist) end
+  call(B, 'cm_SetCameraMinHeight', cm_SetCameraMinHeight, v.low or 3.4)   -- the game's own is 3.4
+  if v.high then call(B, 'cm_SetCameraMaxHeight', cm_SetCameraMaxHeight, v.high) end
+  if v.offset and cm_SetCameraAvatarOffset then
+    call(B, 'cm_SetCameraAvatarOffset', cm_SetCameraAvatarOffset, 0, Vector(v.offset.x, v.offset.y, v.offset.z))
+  end
+  call(B, 'cm_ResetChaseCamBehind', cm_ResetChaseCamBehind, 0.6)
+  if not B.failed then B.note = 'ended' end
 end
 )LUA";
 

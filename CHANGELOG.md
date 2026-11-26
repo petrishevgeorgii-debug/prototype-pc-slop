@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b57)
+- **The consume shot made with the chase camera itself**: b56's dramatic camera did take over, but its canned moves (made for the grapple beatdown) looked off at the buildings, tilted. The shot is now the game's own chase camera, pointed for three cuts (`cm_ResetChaseCamFacing3D` every frame, so the stick and the mouse do not take it), brought in or out (`cm_SetCameraBaseDist`) and let down low (`cm_SetCameraMinHeight`): close and low at Alex's right as he takes hold, drifting round toward the front (1.3 s); from above and behind, down on the victim in front of him, sinking (1.6 s); low on the ground in front, looking up at him, pushing in (2.2 s); then behind him again with the game's settings (or the 2008 camera's) back. The chase camera always frames Alex, so the shot follows the consume's animation. Laid out from Alex's facing (`go_GetOrientation`). The signatures come from the game's script bindings. The dramatic camera's patch is gone again.
+
 ### Changed (b56)
 - **The consume shot on the game's dramatic camera again**: b55's log showed the scripted camera taking every call and showing nothing during a consume, as the framer camera did in b53-b54; of the game's cameras only the dramatic camera has shown during a consume (b26-b27). It now plays the grapple beatdown's camera animations (`alex_grap_beatdown_cam1`, `cam2`: made for Alex holding someone in front of him), not the stealth consumes' that went up and away with the claws in b26; the patch "Beta 2008 - Dramatic Camera Length" is back (run.py turns it on with THEORDER_BETA `k`), without which the script function gives each camera no length. Ended after the consume (4.5 s at most). The log says `started (n of 2 cameras added)`, then whether the dramatic camera is on a second in, or why it did not start.
 
