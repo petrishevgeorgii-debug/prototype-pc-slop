@@ -166,10 +166,10 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 
 // ---------------------------------------------------------------- the 2008 beta mod
 // THEORDER_BETA (run.py, from the launcher's Extras > Mods): 'c' the camera a little farther from
-// Alex and farther still at speed, as in the April 2008 build; 'k' a cinematic camera when Alex
-// consumes anyone (the final game keeps those for Web of Intrigue targets). Both are the game's
-// own camera calls (cm_*), made from Lua every frame of the HUD screen; each guarded, so a
-// build without one of them just goes without.
+// Alex and farther still at speed, as in the April 2008 build; 'k' the consume shot of 1:14-1:23 of
+// that build's demo on every ordinary consume (the final game frames only special targets'). Both
+// are the game's own camera calls (cm_*), made from Lua every frame of the HUD screen; each
+// guarded, so a build without one of them just goes without.
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -228,8 +228,86 @@ __port_beta = function(flags)
     end)
     B.set = nil
   end
+  -- The consume shot, as at 1:17-1:23 of the April 2008 demo: three cuts of the game's framer
+  -- camera (set up as its own scripts do: one view, a locator, an offset and a time per shot,
+  -- focus objects with a mask of the shots that look at them). Close and low at Alex's side as
+  -- he takes hold; straight down over the victim as the tendrils take him; low on the ground in
+  -- front as Alex stands over what is left. Started from a timer of the game's script manager, as
+  -- its scripts start theirs, and not over any camera the game runs itself (a special target's
+  -- consume, a cutscene, a vehicle).
+  if string.find(flags, 'k', 1, true) and go_IsPlayerConsuming and PLAYER_1 then
+    try(function()
+      local ok, v = pcall(go_IsPlayerConsuming)
+      local now = ok and v and true or false
+      if now and not B.consuming and not B.shot and sm_StartTimer then
+        pcall(sm_StartTimer, 0.05, '__port_beta_shot()')
+      end
+      B.consuming = now
+      if B.shot and B.shot_until and t > B.shot_until + 1.0 then __port_beta_shot_end() end
+      B.now = t
+    end)
+  end
   if #errors > 0 then return table.concat(errors, '; ') end
   return nil
+end
+
+local function busy()
+  for _, f in ipairs({ cm_IsFramerCamActive, cm_IsScriptedCameraActive, cm_IsDramaticCameraActive }) do
+    if f then
+      local ok, v = pcall(f)
+      if ok and v then return true end
+    end
+  end
+  return false
+end
+
+__port_beta_shot = function()
+  local B = __port_beta_state
+  if not B or B.shot or not cm_CreateFramerCamSequence or not Vector or busy() then return end
+  if go_IsPlayerInDevastator and go_IsPlayerInDevastator() then return end
+  local victim = nil
+  if go_GetGrabbedObject then
+    local ok, v = pcall(go_GetGrabbedObject, PLAYER_1)
+    if ok and v and (not go_IsValid or go_IsValid(v)) then victim = v end
+  end
+  local times = { 1.3, 1.6, 2.3 }
+  local locators, offsets, focus, masks
+  if victim then
+    locators = { PLAYER_1, victim, PLAYER_1 }
+    offsets = { Vector(1.25, -0.1, -0.55), Vector(0.25, 2.5, 0.2), Vector(-1.5, -0.55, 2.7) }
+    focus, masks = { PLAYER_1, victim }, { 5.0, 3.0 }
+  else
+    locators = { PLAYER_1, PLAYER_1, PLAYER_1 }
+    offsets = { Vector(1.25, -0.1, -0.55), Vector(0.25, 2.6, 1.1), Vector(-1.5, -0.55, 2.7) }
+    focus, masks = { PLAYER_1 }, { 7.0 }
+  end
+  local hud = 0
+  if HUD_ELEMENT and HUD_ELEMENT.MARKERS and HUD_ELEMENT.BUTTON_HINT then
+    hud = HUD_ELEMENT.MARKERS + HUD_ELEMENT.BUTTON_HINT
+  end
+  local ok, seq = pcall(cm_CreateFramerCamSequence, {
+    name = 'portConsumeShot', freezePlayer = false, fadeOnStart = false, dampeningFactor = 0.2,
+    isRealtime = true, blendOutTime = 0.6, letterBox = false, ignoreHUDElements = hud,
+    viewDefs = { {
+      name = 'view1', viewTransitionTime = 0.0,
+      posLocators = locators, posOffsets = offsets, posOffsetsInWorldSpace = false,
+      focusObjects = focus, focusObjectMasks = masks, framingHeights = { 1.9, 1.4, 2.4 },
+      shotTimes = times, transitionTimes = { 0.0, 0.0 },
+    } },
+  })
+  if not ok or not seq then return end
+  B.shot = seq
+  B.shot_until = (B.now or 0) + times[1] + times[2] + times[3]
+  if sm_StartTimer then pcall(sm_StartTimer, times[1] + times[2] + times[3], '__port_beta_shot_end()') end
+end
+
+__port_beta_shot_end = function()
+  local B = __port_beta_state
+  if not B or not B.shot then return end
+  local seq = B.shot
+  B.shot = nil
+  B.shot_until = nil
+  if cm_CancelFramerCamSequence then pcall(cm_CancelFramerCamSequence, seq) end
 end
 )LUA";
 

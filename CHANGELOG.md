@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Added (b53)
+- **Cinematic consumes again, as at 1:17-1:23 of the April 2008 demo (Бета 2008 › Кинокамера при поглощении)**: consuming anyone plays three cuts of the game's framer camera, set up as the game's own scripts set theirs (one view; a locator, an offset and a time per shot; focus objects with a mask of the shots that look at them): close and low at Alex's side as he takes hold (1.3 s), straight down over the victim as the tendrils take it (1.6 s), low on the ground in front as Alex stands over what is left (2.3 s), then back to the chase camera. The victim is the game's grabbed object (`go_GetGrabbedObject`). The shot starts and ends from timers of the game's script manager (`sm_StartTimer`, as b27 found safe), and never over a camera the game runs itself (a special target's consume, a cutscene; `cm_IsFramerCamActive`, `cm_IsScriptedCameraActive`, `cm_IsDramaticCameraActive`) or in a devastator. THEORDER_BETA flag `k`; the launcher's switch is back.
+
 ### Fixed (b52)
 - **Military bases (and hives) black on the minimap (Интерфейс 2008)**: the game also draws their icons large over the ground they hold, and b40's black tag blacked the map out there. Their minimap icons are light now, with the sign in black, as the game's are (`proto_beta.MINIMAP_LIGHT`); the other minimap icons stay black tags with a red sign.
 

@@ -1035,6 +1035,9 @@ Content extras(const std::string &cat) {
         beta("beta_camera", "Камера 2008", "2008 camera",
              "Камера как в демо 2008 года: чуть сбоку из-за правого плеча, выше и дальше, а на бегу и в полёте отъезжает ещё.",
              "The camera as in the 2008 demo: a little to the side over the right shoulder, higher and farther, and farther still at speed.");
+        beta("beta_consume", "Кинокамера при поглощении", "Cinematic consumes",
+             "Как в демо 2008 года (1:17–1:23): при поглощении любого прохожего камера самой игры даёт три склейки — вплотную сбоку, когда Алекс хватает жертву, сверху над жертвой, пока её затягивает, и снизу спереди, когда Алекс стоит над останками. У особых целей игра оставляет свою камеру.",
+             "As in the 2008 demo (1:17-1:23): consuming anyone plays three cuts of the game's own camera: close at the side as Alex takes hold, straight down over the victim as it is taken in, low in front as Alex stands over what is left. Special targets keep the game's own camera.");
         beta("beta_look", "Картинка 2008", "2008 picture",
              "Плоский серый город с лёгкой дымкой: меньше насыщенности и контраста, чуть холоднее; заражённые зоны без красной цветокоррекции игры, как в 2008 году.",
              "A flat grey city with a light haze: less saturation and contrast, a little cooler; the infected zones without the game's red colour correction, as in 2008.");
