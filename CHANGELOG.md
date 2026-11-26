@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Changed (b55)
+- **The consume shot on the game's scripted camera**: b54's log showed the framer camera taking the shot (`started`) and showing nothing during a consume. The three cuts are now the game's scripted camera, set up as its cutscene scripts set their spline cameras (`sc_Clear`, `sc_StartSpline`, `sc_SetSplineCV`, `sc_SetCameraPositionSpline`, `sc_SetTargetPosition`, `sc_Start`, `cm_StartScriptedCamera`; `sc_Done` and `cm_EndScriptedCamera` at the end): each cut a short move between two points with a point to look at, laid out from Alex's feet along the player's view (the camera's place to Alex), cut to without a blend, and the chase camera back after the last. The log says `started (the scripted camera is on)` or which call failed.
+
 ### Fixed (b54)
 - **The consume shot did not show (b53)**: it now also starts from the frame's own script when the game's timer has not run it within 0.3 s (as b23's single framer shot did), and it is held back only by a framer shot the game runs itself (no longer by its scripted or dramatic cameras, which an ordinary consume may use). The log says what the mod does: `Beta 2008: flags ...` once, then `consume shot: consume seen`, `started`, or why not (no framer camera, the game's own shot, a devastator, the camera's refusal with its error).
 

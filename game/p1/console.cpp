@@ -228,13 +228,13 @@ __port_beta = function(flags)
     end)
     B.set = nil
   end
-  -- The consume shot, as at 1:17-1:23 of the April 2008 demo: three cuts of the game's framer
-  -- camera (set up as its own scripts do: one view, a locator, an offset and a time per shot,
-  -- focus objects with a mask of the shots that look at them). Close and low at Alex's side as
-  -- he takes hold; straight down over the victim as the tendrils take him; low on the ground in
-  -- front as Alex stands over what is left. Started from a timer of the game's script manager, as
-  -- its scripts start theirs, and not over any camera the game runs itself (a special target's
-  -- consume, a cutscene, a vehicle).
+  -- The consume shot, as at 1:17-1:23 of the April 2008 demo: three cuts of the game's scripted
+  -- camera (sc_* and cm_StartScriptedCamera, set up as its cutscene scripts set their spline
+  -- cameras): close and low at Alex's side as he takes hold, straight down over the victim in
+  -- front of him as the tendrils take it, low on the ground in front as he stands over what is
+  -- left. The shots are laid out from where the player's camera looks (Alex faces the victim
+  -- along it). Started from a timer of the game's script manager, else from here; not over a
+  -- camera the game runs itself.
   if not B.told_flags then
     B.told_flags = true
     errors[#errors + 1] = 'flags ' .. flags .. (string.find(flags, 'k', 1, true) and ' (consume shot on)' or ' (consume shot off)')
@@ -244,15 +244,14 @@ __port_beta = function(flags)
       B.now = t
       local ok, v = pcall(go_IsPlayerConsuming)
       local now = ok and v and true or false
-      if now and not B.consuming and not B.shot then
+      if now and not B.consuming and not B.cut then
         B.want = t
         B.note = 'consume seen'
         if sm_StartTimer then pcall(sm_StartTimer, 0.05, '__port_beta_shot()') end
       end
-      -- The timer did not run it: start it from here (as b23's single framer shot did).
-      if B.want and not B.shot and t > B.want + 0.3 then __port_beta_shot() end
+      if B.want and not B.cut and t > B.want + 0.3 then __port_beta_shot() end
       B.consuming = now
-      if B.shot and B.shot_until and t > B.shot_until + 1.0 then __port_beta_shot_end() end
+      if B.cut and B.next_cut and t >= B.next_cut then __port_beta_cut(B.cut + 1) end
     end)
   end
   if B.note then
@@ -263,71 +262,97 @@ __port_beta = function(flags)
   return nil
 end
 
-local function busy()   -- a framer shot the game runs itself (a special target's consume)
-  if cm_IsFramerCamActive then
-    local ok, v = pcall(cm_IsFramerCamActive)
-    if ok and v then return true end
+local CUTS = {   -- seconds; the camera's place and where it looks: (forward, right, up) from Alex's feet
+  { time = 1.3, from = { -0.4, 1.4, 1.0 }, to = { -0.3, 1.35, 0.95 }, look = { 0.6, 0.0, 1.15 } },
+  { time = 1.6, from = { 0.9, 0.15, 3.3 }, to = { 0.9, 0.15, 2.9 }, look = { 0.9, 0.0, 0.15 } },
+  { time = 2.3, from = { 2.9, -1.3, 0.35 }, to = { 2.6, -1.15, 0.35 }, look = { 0.3, 0.0, 1.25 } },
+}
+
+local function place(B, o)
+  local f, r, p = B.fwd, B.right, B.feet
+  return Vector(p.x + f.x * o[1] + r.x * o[2], p.y + o[3], p.z + f.z * o[1] + r.z * o[2])
+end
+
+local function step(what, f, ...)
+  if not f then error('no ' .. what) end
+  local ok, err = pcall(f, ...)
+  if not ok then error(what .. ': ' .. tostring(err)) end
+end
+
+__port_beta_cut = function(i)
+  local B = __port_beta_state
+  if not B then return end
+  local cam = CAM_0 or 0
+  if i > #CUTS then
+    B.cut, B.next_cut = nil, nil
+    pcall(function()
+      if sc_Done then sc_Done(cam) end
+      if cm_EndScriptedCamera then cm_EndScriptedCamera(0.5) end
+    end)
+    return
   end
-  return false
+  local c = CUTS[i]
+  local ok, err = pcall(function()
+    step('sc_Clear', sc_Clear, cam)
+    step('sc_StartSpline', sc_StartSpline, 2)
+    step('sc_SetSplineCV', sc_SetSplineCV, 0.0, place(B, c.from), 0.0, 0.0, 0.0, true)
+    step('sc_SetSplineCV', sc_SetSplineCV, c.time, place(B, c.to), 0.0, 0.0, 0.0, true)
+    step('sc_SetCameraPositionSpline', sc_SetCameraPositionSpline, cam)
+    step('sc_SetTargetPosition', sc_SetTargetPosition, cam, place(B, c.look))
+    step('sc_Start', sc_Start, cam)
+    step('cm_StartScriptedCamera', cm_StartScriptedCamera, cam, 0.0)
+  end)
+  if not ok then
+    B.note = 'cut ' .. i .. ' failed: ' .. tostring(err)
+    B.cut, B.next_cut = nil, nil
+    pcall(function() if cm_EndScriptedCamera then cm_EndScriptedCamera(0.3) end end)
+    return
+  end
+  B.cut = i
+  B.next_cut = (B.now or 0) + c.time
+  if i == 1 then
+    local active = cm_IsScriptedCameraActive and select(2, pcall(cm_IsScriptedCameraActive))
+    B.note = 'started (the scripted camera ' .. (active and 'is on' or 'did not report on') .. ')'
+  end
 end
 
 __port_beta_shot = function()
   local B = __port_beta_state
-  if not B or B.shot or not B.want then return end
+  if not B or B.cut or not B.want then return end
   B.want = nil
-  if not cm_CreateFramerCamSequence or not Vector then B.note = 'no framer camera in this build'; return end
-  if busy() then B.note = 'the game runs its own shot'; return end
+  if not Vector or not go_GetPosition then B.note = 'no Vector or go_GetPosition'; return end
+  for _, f in ipairs({ cm_IsFramerCamActive, cm_IsScriptedCameraActive }) do
+    local ok, v = pcall(f or function() return false end)
+    if ok and v then B.note = 'the game runs its own camera'; return end
+  end
   if go_IsPlayerInDevastator then
     local ok, v = pcall(go_IsPlayerInDevastator)
     if ok and v then B.note = 'a devastator'; return end
   end
-  local victim = nil
-  if go_GetGrabbedObject then
-    local ok, v = pcall(go_GetGrabbedObject, PLAYER_1)
-    if ok and v and (not go_IsValid or go_IsValid(v)) then victim = v end
+  local p = go_GetPosition(PLAYER_1)
+  -- Alex faces along the player's view: the camera's place to Alex, on the ground.
+  local cp = nil
+  for _, f in ipairs({ cm_GetCurrentInGameCameraPosition, cm_GetCurrentCameraPosition, cm_GetCurrentRenderCameraPosition }) do
+    if not cp and f then
+      local ok, v = pcall(f)
+      if ok and v then cp = v end
+    end
   end
-  local times = { 1.3, 1.6, 2.3 }
-  local locators, offsets, focus, masks
-  if victim then
-    locators = { PLAYER_1, victim, PLAYER_1 }
-    offsets = { Vector(1.25, -0.1, -0.55), Vector(0.25, 2.5, 0.2), Vector(-1.5, -0.55, 2.7) }
-    focus, masks = { PLAYER_1, victim }, { 5.0, 3.0 }
-  else
-    locators = { PLAYER_1, PLAYER_1, PLAYER_1 }
-    offsets = { Vector(1.25, -0.1, -0.55), Vector(0.25, 2.6, 1.1), Vector(-1.5, -0.55, 2.7) }
-    focus, masks = { PLAYER_1 }, { 7.0 }
+  local fx, fz = 0, 1
+  if cp then
+    fx, fz = p.x - cp.x, p.z - cp.z
+    local n = math.sqrt(fx * fx + fz * fz)
+    if n > 0.01 then fx, fz = fx / n, fz / n else fx, fz = 0, 1 end
   end
-  local hud = 0
-  if HUD_ELEMENT and HUD_ELEMENT.MARKERS and HUD_ELEMENT.BUTTON_HINT then
-    hud = HUD_ELEMENT.MARKERS + HUD_ELEMENT.BUTTON_HINT
-  end
-  local ok, seq = pcall(cm_CreateFramerCamSequence, {
-    name = 'portConsumeShot', freezePlayer = false, fadeOnStart = false, dampeningFactor = 0.2,
-    isRealtime = true, blendOutTime = 0.6, letterBox = false, ignoreHUDElements = hud,
-    viewDefs = { {
-      name = 'view1', viewTransitionTime = 0.0,
-      posLocators = locators, posOffsets = offsets, posOffsetsInWorldSpace = false,
-      focusObjects = focus, focusObjectMasks = masks, framingHeights = { 1.9, 1.4, 2.4 },
-      shotTimes = times, transitionTimes = { 0.0, 0.0 },
-    } },
-  })
-  if not ok or not seq then
-    B.note = 'the framer camera refused: ' .. tostring(seq)
-    return
-  end
-  B.shot = seq
-  B.note = 'started' .. (victim and ' on the victim' or ' (no victim found)')
-  B.shot_until = (B.now or 0) + times[1] + times[2] + times[3]
-  if sm_StartTimer then pcall(sm_StartTimer, times[1] + times[2] + times[3], '__port_beta_shot_end()') end
+  B.feet = { x = p.x, y = p.y, z = p.z }
+  B.fwd = { x = fx, z = fz }
+  B.right = { x = fz, z = -fx }
+  __port_beta_cut(1)
 end
 
-__port_beta_shot_end = function()
+__port_beta_shot_end = function()   -- (b53's name, kept for a timer already set)
   local B = __port_beta_state
-  if not B or not B.shot then return end
-  local seq = B.shot
-  B.shot = nil
-  B.shot_until = nil
-  if cm_CancelFramerCamSequence then pcall(cm_CancelFramerCamSequence, seq) end
+  if B and B.cut then __port_beta_cut(#CUTS + 1) end
 end
 )LUA";
 
