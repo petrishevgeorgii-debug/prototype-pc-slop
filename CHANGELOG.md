@@ -5,6 +5,9 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## Unreleased (1.2.0 test builds)
 
+### Fixed (b52)
+- **Military bases (and hives) black on the minimap (Интерфейс 2008)**: the game also draws their icons large over the ground they hold, and b40's black tag blacked the map out there. Their minimap icons are light now, with the sign in black, as the game's are (`proto_beta.MINIMAP_LIGHT`); the other minimap icons stay black tags with a red sign.
+
 ### Changed (b51)
 - **The front end's lists in the main menu's slant (Интерфейс 2008)**: Options' tabs (Graphics, Sound, Controls, Display) on every options screen, the difficulties, Extras, the save and load lists and the credits' buttons are turned to the wire's slant about the start of their text, through their intros (`proto_beta.tilt_buttons`: every protoButton but the main menu's own).
 - **The main menu's logo under the screen's frame**: b50's [PROTOTYPE] was cut by the frame's top band; it sits lower, and the profile's name under the screen's name.

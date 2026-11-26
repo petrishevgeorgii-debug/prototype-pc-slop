@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 43        # of this script's output (part of the cache key)
+VERSION = 44        # of this script's output (part of the cache key)
 
 
 class Page:

@@ -1075,12 +1075,13 @@ def _centred(mask, span):
     return out
 
 
-def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True):
+def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True, plate_colour=(18, 16, 16)):
     """A map icon drawn new, as a warning tag: a black plate with a thin light edge, the sign on
     it in `colour` (the mark's by default: red after the menus' film; the minimap, out of the
     menus, takes plain red). The plate's shape tells the kind of thing. Without `edge` the plate
     has no light edge: at 32 pixels a 4 x 4 block of the compressed picture cannot hold white,
-    black and red at once."""
+    black and red at once. `plate_colour`: the plate's (a light one for the minimap's bases and
+    hives, which the game also draws large over their ground)."""
     with_edge = edge
 
     def draw(size, box):
@@ -1095,7 +1096,7 @@ def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True):
         out = Image.new('RGBA', (n, n), (0, 0, 0, 0))
         if with_edge:
             out.paste((210, 210, 204, 255), (0, 0), edge.mask().filter(ImageFilter.GaussianBlur(1.0)))
-        out.paste((18, 16, 16, 255), (0, 0), plate.filter(ImageFilter.GaussianBlur(1.0)))
+        out.paste(tuple(plate_colour) + (255,), (0, 0), plate.filter(ImageFilter.GaussianBlur(1.0)))
         c = MARK if colour is None else colour
         out.paste((c >> 16, (c >> 8) & 255, c & 255, 255), (0, 0), mark)
         side = round(min(size) * 0.96)     # the game's icons fill their pictures
@@ -1120,7 +1121,14 @@ MINIMAP_ICONS = {
     'objective_kill': ('diamond', _g_skull), 'objective_kill_large': ('diamond', lambda g: _g_skull(g, bones=True)),
     'objective_mission': ('diamond', _g_star), 'objective_protect': ('diamond', _g_protect),
 }
-MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds': _map_icon(kind, sign, 400 + i, MINIMAP_RED, 0.96, edge=False)
+# The bases and hives the game also draws large, over the ground they hold: a black plate there
+# blacks the map out (b40-b51), so theirs are as the game's, light with a black sign.
+MINIMAP_LIGHT = ('base', 'base_upgrades', 'hive', 'hive_upgrades')
+MINIMAP_LIGHT_PLATE = (210, 210, 204)
+MINIMAP_INK = 0x121010
+MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds':
+                    _map_icon(kind, sign, 400 + i, MINIMAP_INK, 0.96, edge=False, plate_colour=MINIMAP_LIGHT_PLATE)
+                    if name in MINIMAP_LIGHT else _map_icon(kind, sign, 400 + i, MINIMAP_RED, 0.96, edge=False)
                     for i, (name, (kind, sign)) in enumerate(MINIMAP_ICONS.items())}
 PERMANENT_PICTURES.update(MINIMAP_PICTURES)
 

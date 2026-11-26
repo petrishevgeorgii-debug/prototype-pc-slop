@@ -112,6 +112,17 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS))
         self.assertTrue(set(pb.MINIMAP_PICTURES) <= set(pb.PERMANENT_PICTURES))
 
+    def test_the_minimap_bases_and_hives_are_light_with_a_black_sign(self):
+        # the game also draws them large over their ground: a black plate there blacks the map out
+        for name in pb.MINIMAP_LIGHT:
+            icon = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
+            solid = [px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] > 250]
+            light = [c for c in solid if min(c) > 150]
+            dark = [c for c in solid if max(c) < 60]
+            self.assertGreater(len(light), len(dark), name)
+            self.assertTrue(dark, name)
+            self.assertFalse([c for c in solid if c[0] > 150 and c[1] < 80], name)    # no red
+
     def test_the_city_map_has_light_flat_streets_on_dark_see_through_blocks(self):
         city = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
         city.paste((0, 0, 0, 255), (8, 8, 56, 56))            # a block ...
