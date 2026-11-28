@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 69
+BETA = 70
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
@@ -148,9 +148,6 @@ DEFAULTS = {
     # 'beta_films', off at first, is not read any more)
     'beta_menu_films': True, 'beta_bloom': False, 'beta_light': False,
     'beta_font': True,   # (the 2008 font, as the films: with the HUD unless switched off)
-    # How far the game keeps its detail (0 the game's; 1, 2: objects twice, four times as far;
-    # 3: and the city's cells about the player, a trial). game/p1/console.cpp, THEORDER_BETA d<n>.
-    'detail_distance': 0,
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -297,12 +294,6 @@ def game_environment(values):
     # the Web of Intrigue's films in the main menu (scripts/proto_films.py).
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
     env['THEORDER_BETA'] = ('c' if values.get('beta_camera') else '') + ('l' if values.get('beta_light') else '')
-    try:
-        detail = max(0, min(3, int(values.get('detail_distance') or 0)))
-    except (TypeError, ValueError):
-        detail = 0
-    if detail:
-        env['THEORDER_BETA'] += f'd{detail}'
     env['THEORDER_BETA_FILMS'] = '1' if values.get('beta_hud') and values.get('beta_menu_films', True) else '0'
     env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') else '0'
     env['THEORDER_BETA_FONT'] = '1' if values.get('beta_hud') and values.get('beta_font', True) else '0'

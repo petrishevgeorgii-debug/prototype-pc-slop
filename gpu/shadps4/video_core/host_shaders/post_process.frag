@@ -28,6 +28,9 @@ layout (push_constant) uniform settings {
     float haze;
     // The 2008 glow (0: none): what is bright spreads a soft light round itself.
     float bloom;
+    // The tone curve (identity at 1): a power on the shown picture. Above 1 the mid tones go
+    // darker and white stays white, where a lower exposure turns white to grey.
+    float tone;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -61,9 +64,14 @@ vec3 look(vec3 c) {
         c = mix(c, (luma * 0.55 + 0.45) * vec3(0.97, 0.975, 0.98), w);
         luma = dot(c, weights);
     }
-    c = mix(vec3(luma), c, pp.saturation);
+    // Above 1 the saturation is a vibrance: the greyer a colour, the more it gains, so a pale
+    // street gets its colour back and the HUD's full red is not pushed out of range.
+    float spread = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    float sat = pp.saturation > 1.0 ? 1.0 + (pp.saturation - 1.0) * (1.0 - clamp(spread, 0.0, 1.0)) : pp.saturation;
+    c = mix(vec3(luma), c, sat);
     c *= pp.exposure;
     c = (c - 0.5) * pp.contrast + 0.5;
+    if (pp.tone != 1.0) c = pow(max(c, vec3(0.0)), vec3(pp.tone));
     // A haze on the mid tones only: black stays black (the menus), white stays white.
     c += pp.lift * 4.0 * c * (1.0 - c);
     // ... and on the highlights, toward a pale grey-white.

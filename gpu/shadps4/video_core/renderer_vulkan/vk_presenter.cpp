@@ -594,12 +594,19 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         if (light_beta2008) {
             // The game's second day profile (b63's trial) is pale, foggy and twice as bright: with
             // the look's own brightening and the glow over it a frame came out with a mean of 0.56
-            // against the game's 0.27 and a ninth of it white (b66, seen in the game). It is taken
-            // down to a flat grey day, and the look adds no brightness or haze of its own to it.
+            // against the game's 0.27 and a ninth of it white (b66, seen in the game). b67-b69
+            // took it down with a lower exposure (to 0.74) and more contrast, which also took
+            // white down to 0.77: the sky, the road's paint and the HUD all went grey ("all quite
+            // grey", b69 in the game). It is now taken down by a tone curve, which leaves white
+            // (nearly) white and darkens the mid tones as much as before, and the profile's pale
+            // colours get some of their colour back; the look adds no brightness or haze to it.
             static float dim = 0.0f;
             dim += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - dim) * 0.12f;
-            pp_settings.exposure = 1.0f - 0.26f * dim; // (0.20 and 0.08 in b67: still pale in the game)
-            pp_settings.contrast = 1.0f + 0.14f * dim;
+            pp_settings.exposure = 1.0f - 0.027f * dim; // white to 0.96 after the curve
+            pp_settings.contrast = 1.0f;
+            pp_settings.tone = 1.0f + 0.5f * dim;
+            pp_settings.saturation = 1.0f + 0.6f * dim; // a vibrance: grey colours gain most
+            pp_settings.warmth = 0.045f * dim;
             pp_settings.lift = 0.0f;
             pp_settings.haze = 0.0f;
         }

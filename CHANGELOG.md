@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b69 that led to it, newest first:
+The test builds b1-b70 that led to it, newest first:
+
+### Fixed (b70)
+- **The 2008 light left the picture grey (b69, seen in the game: "all quite grey")**: the pale second day profile was taken down with a lower exposure (0.74) and more contrast, which took white itself down to 0.77, so the sky, the road's paint and the HUD had no white left, and the profile's colours are pale to begin with. It is now taken down by a tone curve (a power of 1.5 on the shown picture, `tone` in `post_process.frag`): the mid tones are as dark as before and white stays at 0.96. The colours get a vibrance of 1.6 (the greyer a colour the more it gains, so the HUD's red is not pushed out of range) and a little more warmth. Worked out on three of b68's and b69's frames with the old grade undone (means 0.28 to 0.34, the brightest hundredth 0.85 to 0.94 where it was 0.71 to 0.76, saturation up by a fifth to a third); not yet seen in the game.
+
+### Removed (b70)
+- **The detail distance setting (b69)**: it did nothing to be seen in the game with its script having run (`detail 4 times as far, 260 city cells grown by 150 m` in the log), and the grown city cells put a cell's far model over its detailed street (a flat sheet through the pavement, people standing in it). The setting, its launcher row and its part of the mod's script are gone; the game's own distances are as they were.
 
 ### Added (b69)
 - **Detail distance (the launcher's Graphics page, PROTOTYPE; the game's own at first)**: how far the game keeps its detail.
