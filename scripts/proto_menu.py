@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 52        # of this script's output (part of the cache key)
+VERSION = 53        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -549,6 +549,7 @@ MARKERS = {
     'protoquit.gfx': (b'QuitToDesktop', b'DetermineQuitOptions'),
     LEGAL: (b'InitializeLauncher', b'LauncherContinue', b'fe_LaunchP2'),
     BETA_HUD: (b'SetAwarenessWatched', b'minimapHUD', b'mWatchedStateLabels'),
+    BETA_PAUSE: (b'woi_GetIsWebInterfaceAvailable', b'fe_GetIsUpgradesStoreAvailable', b'mc_inPauseTransition'),
     CONTROLS: (b'StdTypeWriter', b'protoPlainListButton', b'UpdateTypeWriter'),
     TRAINER_FILE: (b'$PROMOCODE', b'CODE_LENGTH', b'mcEntry'),
     OVERLAY: (b'VideoOptionsOverlay', b'ControllerOptionsOverlay', b'tglResolution'),
@@ -1087,9 +1088,11 @@ def unpack(member):
     return (member, packed) if member[:3] in (b'GFX', b'FWS') else (None, False)
 
 
-def archive_movies(archives):
+def archive_movies(archives, others=False):
     """{name: [(archive, entry offset, movie, packed)]} of the movies this script patches in
-    `archives` (a movie can be in more than one)."""
+    `archives` (a movie can be in more than one). With `others`, every other movie too, under a
+    name of its place ('@art.rcf:1234'): an archive's members have no names, and the 2008 mod
+    marks the chosen control of every menu movie (patch_all tries each and keeps what changed)."""
     found = {}
     for path in archives:
         size = path.stat().st_size
@@ -1105,9 +1108,77 @@ def archive_movies(archives):
                 data, packed = unpack(f.read(length))
                 if data is None:
                     continue
-                name = identify(data)
+                name = identify(data) or (f'@{path.name}:{entry_at}' if others else None)
                 if name:
                     found.setdefault(name, []).append((path, entry_at, data, packed))
+    return found
+
+
+# The packages the 2008 mod draws pictures into, told among an archive's unnamed members by a
+# picture each one holds, and the first picture of each (a member's first bytes say whether it
+# is worth unpacking: an archive has thousands of members). CUSA06545 1.00.
+PACKAGE_MARKS = {
+    'fe_ingame': b'protohud__I109.dds', 'fe_pause': b'protomap__I33.dds',
+    'fe_frontend': b'protomainmenu__I28.dds', 'fe_permanent': b'hud_minimap_event_kill_diffuse.dds',
+    'alex': b'alex_body_dm.dds',
+}
+PACKAGE_FIRST = (b'__I', b'hud_', b'alex_')
+
+
+def archive_view(path, base_patch):
+    """(entries, read) of archive `path` as the game will see it under `base_patch` (another
+    override's patch of it, the keyboard prompts': a member that patch replaced is read from
+    the patch). entries: [(entry offset, hash, offset, length)]; read(offset, length): bytes."""
+    size = path.stat().st_size
+    regions, _ = read_patch(base_patch, size) if base_patch else ([], 0)
+    moved = {offset - 4: struct.unpack('<II', data) for offset, length, data in regions if length == 8}
+    added = {offset: data for offset, length, data in regions if length != 8}
+    with open(path, 'rb') as f:
+        entries = [(at, h, *moved.get(at, (offset, length))) for at, h, offset, length in rcf_entries(f)]
+
+    handle = []
+
+    def read(offset, length):
+        if offset in added:
+            return added[offset][:length]
+        if offset >= size:
+            return b''
+        if not handle:
+            handle.append(open(path, 'rb'))     # one for the whole scan: thousands of members
+        handle[0].seek(offset)
+        return handle[0].read(min(length, size - offset))
+    return entries, read
+
+
+def archive_packages(archives, bases):
+    """{kind: [(archive, entry offset, package bytes, packed)]} of the PACKAGE_MARKS packages in
+    `archives`, each as the game will see it under the other overrides' patches (`bases`)."""
+    found = {}
+    for path in archives:
+        entries, read = archive_view(path, bases.get(path.name))
+        for entry_at, _, offset, length in entries:
+            if length < 64:
+                continue
+            head = read(offset, 2048)
+            packed = head.startswith(b'RZ\0\0')
+            try:
+                start = zlib.decompressobj().decompress(head[16:], 256) if packed else head[:256]
+            except zlib.error:
+                continue
+            if not start.startswith(b'P3D\xff') or len(start) < 40 or struct.unpack_from('<I', start, 12)[0] != 0x19000:
+                continue
+            first = start[25:25 + start[24]]
+            if not any(mark in first for mark in PACKAGE_FIRST):
+                continue
+            member = read(offset, length)
+            try:
+                data = zlib.decompress(member[16:]) if packed else member
+            except zlib.error:
+                continue
+            for kind, mark in PACKAGE_MARKS.items():
+                if mark in data:
+                    found.setdefault(kind, []).append((path, entry_at, data, packed))
+                    break
     return found
 
 
@@ -1116,6 +1187,11 @@ def write_archive_patch(path, target, base_patch, patched):
     its end, with `base_patch`'s regions."""
     size = path.stat().st_size
     regions, vsize = read_patch(base_patch, size) if base_patch else ([], 0)
+    # A member replaced here that the base patch replaced too (the HUD package: the prompts'
+    # button pictures, then the 2008 mod's): the base's entry and its bytes are left out.
+    again = {entry_at + 4 for entry_at, _ in patched}
+    gone = {struct.unpack('<II', data)[0] for offset, length, data in regions if length == 8 and offset in again}
+    regions = [r for r in regions if not (r[1] == 8 and r[0] in again) and not (r[1] != 8 and r[0] in gone)]
     end = (max(size, vsize) + 0x7ff) & ~0x7ff
     for entry_at, data in patched:
         if end + len(data) > 0xffffffff:
@@ -1306,7 +1382,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                     proto_prompts.write_rz(target / 'fe_permanent.p3d.rz', package)
                     log('Beta 2008: the 2008 emblem behind the pause screens, the minimap\'s icons as the 2008 build\'s marks')
         else:
-            found = archive_movies(archives)
+            found = archive_movies(archives, others=beta_hud)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]
             if missing:
                 log(f'Menu: {", ".join(missing)} not found in the archives: the game\'s options screens stay')
@@ -1319,13 +1395,52 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             trainer = patched.pop('.trainer', None)
             pause_bar = patched.pop('.pause', None)
             per_archive = {}
+
+            def member_of(path, entry_at, data, packed):
+                member = b'RZ\0\0' + struct.pack('<III', 0, len(data), 0) + zlib.compress(data, 6) if packed else data
+                per_archive.setdefault(path, []).append((entry_at, member))
+            # The 2008 mod's pictures: the packages are members of the archives as the movies
+            # are (b22-b77 drew them for loose files only: with the game in archives the HUD
+            # had the 2008 layout over the game's own pictures, seen in a player's game).
+            if beta_hud:
+                import proto_beta
+                packages = archive_packages(archives, bases)
+                fronts = packages.get('fe_frontend', [])
+                front = fronts[0][2] if fronts else None
+                made = {}
+                for kind, pictures, filters in (
+                        ('fe_ingame', None, None),
+                        ('fe_pause', proto_beta.pause_pictures(front), proto_beta.PAUSE_FILTERS) if pause_bar else ('', None, None),
+                        ('fe_frontend', proto_beta.FRONT_PICTURES, proto_beta.front_filters(front) if front else None),
+                        ('fe_permanent', proto_beta.PERMANENT_PICTURES, None)):
+                    for path, entry_at, data, packed in packages.get(kind, []):
+                        package, count = proto_beta.patch_pictures(data, pictures, filters)
+                        if count:
+                            member_of(path, entry_at, package, packed)
+                            made[kind] = made.get(kind, 0) + count
+                for path, entry_at, data, packed in packages.get('alex', []):
+                    model, changed = proto_beta.patch_alex(data)
+                    if changed:
+                        member_of(path, entry_at, model, packed)
+                        made['alex'] = 1
+                if pause_bar and not made.get('fe_pause'):   # without the bar's picture the list stays the game's
+                    patched.pop(BETA_PAUSE, None)
+                log(f'Beta 2008: {made.get("fe_ingame", 0)} HUD pictures in the 2008 style' if made.get('fe_ingame') else
+                    'Beta 2008: the HUD keeps the game\'s pictures (its package was not found in the archives)')
+                if made.get('fe_pause'):
+                    log('Beta 2008: the pause menu\'s list, its chosen button on a bar of barbed wire')
+                if made.get('fe_frontend'):
+                    log('Beta 2008: barbed wire down the front end\'s menus')
+                if made.get('fe_permanent'):
+                    log('Beta 2008: the 2008 emblem behind the pause screens, the minimap\'s icons as the 2008 build\'s marks')
+                log('Beta 2008: Alex\'s jacket with the 2008 print across the shoulders' if made.get('alex') else
+                    'Beta 2008: Alex\'s jacket stays (its picture was not found or not recognised)')
             for name, data in patched.items():
                 for path, entry_at, _, packed in found[name]:
-                    member = b'RZ\0\0' + struct.pack('<III', 0, len(data), 0) + zlib.compress(data, 6) if packed else data
-                    per_archive.setdefault(path, []).append((entry_at, member))
+                    member_of(path, entry_at, data, packed)
             for path, members in per_archive.items():
                 write_archive_patch(path, out / 'p1' / (path.name.lower() + '.patch'), bases.get(path.name), members)
-                log(f'Menu: {path.name}: {len(members)} menu movies')
+                log(f'Menu: {path.name}: {len(members)} menu movies and packages')
     except (ValueError, OSError, struct.error, StopIteration, IndexError, KeyError, zlib.error) as error:
         log(f'Menu: the game\'s options screens stay ({error})')
         clean()

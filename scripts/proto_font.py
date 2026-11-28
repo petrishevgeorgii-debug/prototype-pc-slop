@@ -20,12 +20,13 @@ import json
 from pathlib import Path
 import struct
 import sys
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_menu  # noqa: E402  (SWF tags)
 import proto_xbox as px  # noqa: E402  (Flash fonts: read_font, write_font, glyph shapes)
 
-VERSION = 1  # of this script's output (part of the cache key)
+VERSION = 2  # of this script's output (part of the cache key)
 HUD = px.HUD
 FONT_FILES = px.FONT_FILES
 FONTS = ('PrototypeTitlePS4', 'PrototypeSubtitle', 'PrototypeBodyPS4')
@@ -175,6 +176,65 @@ def _fingerprint(path):
     return [str(path), s.st_size, s.st_mtime_ns]
 
 
+def _generate_archives(archives, out, stamp, base_roots, log):
+    """generate() for a game in archives (p1/*.rcf): the font movies are members of them, told by
+    the fonts they hold. Each archive with one gets a patch in `out`, which includes the patch of
+    the same archive in the first of `base_roots` that has one (the menus', which includes the
+    prompts'): the runtime reads one patch an archive, the first override's."""
+    bases = {}
+    for archive in archives:
+        for root in base_roots:
+            candidate = Path(root) / 'p1' / (archive.name.lower() + '.patch')
+            if candidate.is_file():
+                bases[archive.name] = candidate
+                break
+    key = hashlib.sha256(json.dumps({'v': VERSION, 'outlines': _fingerprint(OUTLINES),
+                                     'archives': [_fingerprint(a) for a in archives],
+                                     'bases': {n: _fingerprint(p) for n, p in sorted(bases.items())}},
+                                    sort_keys=True).encode()).hexdigest()
+    try:
+        if json.loads(stamp.read_text(encoding='utf-8')).get('key') == key:
+            return str(out)
+    except (OSError, ValueError):
+        pass
+    stamp.unlink(missing_ok=True)
+    for old in (out / 'p1').glob('*.rcf.patch'):
+        old.unlink(missing_ok=True)
+    new = load()
+    names = [name.encode('latin-1') for name in FONTS]
+    made = 0
+    for archive in archives:
+        entries, read = proto_menu.archive_view(archive, bases.get(archive.name))
+        members = []
+        for entry_at, _, offset, length in entries:
+            if length < 64:
+                continue
+            head = read(offset, 16)
+            if not (head.startswith(b'RZ\0\0') or head[:3] in (b'GFX', b'FWS', b'CFX', b'CWS')):
+                continue
+            data, packed = proto_menu.unpack(read(offset, length))
+            if data is None or not any(name in data for name in names):
+                continue
+            try:
+                styled = patch_fonts(data, new, log)
+            except (ValueError, struct.error, IndexError) as error:
+                log(f'Beta 2008: a font movie in {archive.name} keeps its font ({error})')
+                continue
+            if styled != data:
+                members.append((entry_at, b'RZ\0\0' + struct.pack('<III', 0, len(styled), 0) + zlib.compress(styled, 6)
+                                if packed else styled))
+        if members:
+            proto_menu.write_archive_patch(archive, out / 'p1' / (archive.name.lower() + '.patch'),
+                                           bases.get(archive.name), members)
+            made += len(members)
+    if not made:
+        log('Beta 2008: the game\'s own font (no font movies found in the archives)')
+        return None
+    stamp.write_text(json.dumps({'key': key}), encoding='utf-8')
+    log(f'Beta 2008: the game\'s texts in the 2008 font ({new["name"]}, {made} font movies in the archives)')
+    return str(out)
+
+
 def generate(game, out, base_roots=(), log=print):
     """Writes the restyled font movies into `out` (cached) and returns it, or None when the game
     folder has no loose font movies (an archive dump) or nothing could be changed. A font movie
@@ -190,6 +250,11 @@ def generate(game, out, base_roots=(), log=print):
                               if (Path(r) / relative / name.lower()).is_file()), own)
     out = Path(out)
     stamp = out / 'font.json'
+    archives = [] if sources else sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
+    if archives and OUTLINES.is_file():
+        return _generate_archives(archives, out, stamp, base_roots, log)
+    for old in (out / 'p1').glob('*.rcf.patch'):
+        old.unlink(missing_ok=True)
     if not sources or not OUTLINES.is_file():
         stamp.unlink(missing_ok=True)
         for name in FONT_FILES:

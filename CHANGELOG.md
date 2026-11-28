@@ -5,7 +5,16 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b77 that led to it, newest first:
+The test builds b1-b78 that led to it, newest first:
+
+### Fixed (b78)
+- **The 2008 mod in a game kept in archives (seen in another player's game: the 2008 layout over the game's own pictures: a flat orange health bar, the game's hooded emblem, a plain minimap ring, the game's icons)**: the mod's pictures, its font and the jacket's print were made for loose game files only (`p1/art/hud/...`); with the game in `p1/*.rcf` only the movies were patched, so the HUD moved and kept every picture of the game's. The packages are members of the archives as the movies are, and are now patched there:
+  - the HUD's, the pause menu's, the front end's and the permanent package (the minimap's and the map's icons, the emblem) and Alex's model are found among an archive's unnamed members by a picture each holds (`archive_packages`), drawn into as for loose files, and added to the archive's patch;
+  - a member another override already replaced (the HUD package with the keyboard prompts' button pictures) is read from that override's patch (`archive_view`), so both changes are in it, and that override's copy is left out of the new patch;
+  - the pause menu's list is told by its contents (it had no mark, so in an archive it kept the game's layout), and every other menu movie is tried for the mod's red choice, as for loose files;
+  - the 2008 font: the font movies are found in the archives by the fonts they hold, and the font's patch includes the menus' (the runtime reads one patch an archive, the first override's).
+  Checked on an archive made here of the game's own HUD files, with the keyboard prompts: all 38 changed members come out byte for byte as the loose files' pipeline makes them. Not seen in a game kept in archives.
+- **Not in archives yet**: the Web of Intrigue's films behind the main menu need loose `p1/movies/woi` films; a game in archives keeps the game's own film there.
 
 ### Added (b77)
 - **The Remaster mod, its first part: the picture** (the launcher's Extras, Mods, Remaster, "Remaster picture"; off at first). The port's second mod is the game as a remaster of it might look, to be built part by part; the picture was approved on a concept made over a frame of the game. The game's own light and colours stay, and the post process pass adds: more contrast about the middle with the blacks a little deeper (`curve` 0.38), cooler shadows and warmer lights (`split`), a vibrance of 1.3, the glow at 0.32, the fine detail raised against its four neighbours (`sharp` 0.5), the corners down by an eighth (`vignette` 0.44). In play only. It is a look of its own (`THEORDER_LOOK=remaster`): with it on, the 2008 mod's picture, light and glow are not used. The shader's result was checked against the approved concept on the same frame (a mean difference of 0.009); not yet seen in the game.
