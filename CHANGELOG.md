@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b66 that led to it, newest first:
+The test builds b1-b67 that led to it, newest first:
+
+### Fixed (b67)
+- **The picture was washed out to white with the 2008 light and the glow on**: a frame from the game (b66) had a mean brightness of 0.56 against 0.27 without them, with a ninth of it pure white.
+  - **The light**: the game's second day profile turned out pale, foggy and about twice as bright as its day. With Свет 2008 on, the picture is now taken down for it (exposure 0.80, contrast 1.08) and the 2008 picture adds no brightness or haze of its own on top. Worked out on that frame outside the game (its mean comes to about 0.37, a flat grey day); what was already white before the port's pass stays without detail.
+  - **The glow** lights only what is darker than it: a bright part spills on to its darker surroundings and a bright surface is no longer made brighter by itself (it was laid over everything as a screen). On a frame of the game's ordinary day the old glow raised the mean by 6% and doubled the white; the new one by 1.5% with no more white.
+- (b66's films: the frame was taken in play, so the game did get through the main menu.)
 
 ### Fixed (b66)
 - **The game crashed on entering the main menu with the films on (b64, b65)**: the log shows the first film opened (`fe_ambientMovie_1.bik is /p1/movies/woi/woi_node_072.bik this time`) and, on its first frame, the game's render thread reading through a null pointer in its movie player's loop over the film's sound tracks. b63 had given the tracks numbers nobody asks for, to keep the film silent: the player has nothing to play a track with in the menu and walked them all the same.

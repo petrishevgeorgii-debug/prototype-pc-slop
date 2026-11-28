@@ -1042,8 +1042,8 @@ Content extras(const std::string &cat) {
              "Мягкое свечение вокруг неба, окон, огня и всего яркого, как в демо 2008 года. Только во время игры; работает и без «Картинки 2008».",
              "A soft glow round the sky, windows, fire and anything bright, as in the 2008 demo. In play only; works with or without the 2008 picture.");
         beta("beta_light", "Свет 2008 (проба)", "2008 light (trial)",
-             "Освещение города переключается на второй дневной профиль самой игры (тот, что она включает позже по сюжету). Проба: как это выглядит, зависит от места; в заражённых зонах свет остаётся своим.",
-             "The city's light switched to the game's own second day profile (the one it turns to later in the story). A trial: how it looks depends on the place; the infected zones keep their own light.");
+             "Освещение города переключается на второй дневной профиль самой игры: бледный, туманный и очень яркий день. Картинка при этом приглушается до ровного серого дня. Проба: в заражённых зонах свет остаётся своим.",
+             "The city's light switched to the game's own second day profile: a pale, foggy and very bright day, with the picture taken down to a flat grey day for it. A trial: the infected zones keep their own light.");
         beta("beta_font", "Шрифт 2008", "2008 font",
              "Вместе с «Интерфейсом 2008»: все тексты игры (меню, задания, подсказки, субтитры) набраны широким жирным гротеском, как в демо 2008 года (Montserrat ExtraBold). Значки кнопок остаются прежними. Выключите, чтобы вернуть шрифты игры.",
              "With the 2008 HUD: all the game's texts (menus, objectives, hints, subtitles) are set in a wide, heavy grotesque, as in the 2008 demo (Montserrat ExtraBold). The button symbols stay. Switch this off for the game's own fonts.");

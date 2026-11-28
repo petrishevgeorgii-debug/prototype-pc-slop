@@ -103,8 +103,10 @@ void main() {
         // ... and on the highlights, toward a pale grey-white.
         c += pp.haze * smoothstep(0.45, 0.95, dot(c, weights)) * (vec3(0.93, 0.94, 0.95) - c);
         c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
-        // The glow, laid over as light is (a screen): white stays white.
-        if (pp.bloom > 0.0) c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(glow() * pp.bloom, 0.0, 1.0));
+        // The glow lights only what is darker than it: the light of a bright part spills on to
+        // its darker surroundings, and a bright surface is not made brighter by itself (b63-b66
+        // laid the glow over everything as a screen, which washed a bright scene out to white).
+        if (pp.bloom > 0.0) c += pp.bloom * max(glow() - clamp(c, 0.0, 1.0), vec3(0.0));
         if (pp.menu > 0.0) {
             // The 2008 menus: the game's menus, and the game behind the pause, in black and white
             // with grain and scan lines. A red glow reads as bright as white (the menus are red

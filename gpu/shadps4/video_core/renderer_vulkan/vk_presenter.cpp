@@ -177,6 +177,12 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         look_beta2008 = true;
         LOG_INFO(Render_Vulkan, "Look: the 2008 beta's (THEORDER_LOOK=beta2008), in play only");
     }
+    // port: the 2008 beta mod's light (THEORDER_BETA with l: the game's second day profile, set by
+    // game/p1/console.cpp) is far brighter than the game's day: the picture is brought down for it.
+    if (const char* beta = std::getenv("THEORDER_BETA"); beta && std::strchr(beta, 'l')) {
+        light_beta2008 = true;
+        LOG_INFO(Render_Vulkan, "Light: the 2008 beta mod's (THEORDER_BETA has l): the picture darker in play");
+    }
     // port: the 2008 beta mod's glow (THEORDER_BLOOM=1), with or without its look.
     if (const char* bloom = std::getenv("THEORDER_BLOOM"); bloom && std::strcmp(bloom, "1") == 0) {
         bloom_beta2008 = true;
@@ -584,6 +590,18 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.sky = mix;
             pp_settings.exposure = 1.0f + 0.08f * mix;
             pp_settings.haze = 0.35f * mix;
+        }
+        if (light_beta2008) {
+            // The game's second day profile (b63's trial) is pale, foggy and twice as bright: with
+            // the look's own brightening and the glow over it a frame came out with a mean of 0.56
+            // against the game's 0.27 and a ninth of it white (b66, seen in the game). It is taken
+            // down to a flat grey day, and the look adds no brightness or haze of its own to it.
+            static float dim = 0.0f;
+            dim += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - dim) * 0.12f;
+            pp_settings.exposure = 1.0f - 0.20f * dim;
+            pp_settings.contrast = 1.0f + 0.08f * dim;
+            pp_settings.lift = 0.0f;
+            pp_settings.haze = 0.0f;
         }
         if (bloom_beta2008) {  // in play only, as the look
             static float glow = 0.0f;
