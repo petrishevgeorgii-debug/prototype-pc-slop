@@ -3,7 +3,9 @@
 All releases of the PROTOTYPE native PC port. Each version's full notes are in
 [docs/releases](docs/releases) and on the [Releases page](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases).
 
-## Unreleased (1.2.0 test builds)
+## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
+
+The test builds b1-b59 that led to it, newest first:
 
 ### Removed (b59)
 - **Cinematic consumes, for good**: none of b53-b58's shots worked in play (the framer and scripted cameras showed nothing, the dramatic camera's canned moves looked off at the buildings, the pointed chase camera stayed looking down). The shot, its Lua, the THEORDER_BETA flag `k` and the launcher's switch are gone; the 2008 camera (`c`) stays as it was.
