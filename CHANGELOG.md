@@ -5,7 +5,14 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b64 that led to it, newest first:
+The test builds b1-b65 that led to it, newest first:
+
+### Added (b65)
+- **The 2008 font (Extras › Mods › Beta 2008 › Шрифт 2008; on with Интерфейс 2008 unless switched off)**: all the game's texts (menus, objectives, hints, subtitles) in a wide, heavy grotesque, as the April 2008 build's objective texts were. The font is Montserrat ExtraBold (SIL Open Font License), chosen from six drawn on the main menu.
+  - How: the game's three text fonts (`PrototypeTitlePS4`, `PrototypeSubtitle`, `PrototypeBodyPS4`, Flash fonts in `fonts_latin.gfx` and `gfxfontlib.gfx`) keep their names, line heights and every symbol the game draws as a button; their letters, digits and punctuation (Latin, accented Latin, Cyrillic) take new outlines (`scripts/proto_font.py`, into an overrides folder of its own; the prompts' copy of a font movie, with the Xbox or keyboard buttons, is the one changed). The kerning of the old letters goes.
+  - The size: Montserrat is 6% to 43% wider than the game's narrow fonts at the same capitals' height, so each font is set a little smaller (0.89 to 0.98 of its capitals) and narrower (0.89 to 0.98), and its texts come out 2% to 8% longer than they were, measured on the game's own font movies.
+  - The outlines (`data/fonts/montserrat-extrabold.json.gz`, 399 letters) are traced from the font drawn large (`tools/make_font_outlines.py`): the weight-800 cut of the variable font keeps the overlapping parts of its letters, which a Flash glyph would show as holes.
+  - Checked by drawing texts from the changed font movies beside the game's. Not seen in the game yet: a text that just fitted its place may now be cut or wrap.
 
 ### Changed (b64)
 - **The films in the main menu come with the 2008 HUD**: b63 added them as a part of the mod that was off until switched on, and the first run of b63 showed the game's own film behind the new menu (the log had no line about the films: the switch was off). They are on whenever Интерфейс 2008 is, unless Фильмы в главном меню is switched off (a new setting, `beta_menu_films`, on at first; b63's `beta_films` is not read any more). The main menu's layout itself was seen in the game and is as drawn.

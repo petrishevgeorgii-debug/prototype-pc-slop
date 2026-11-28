@@ -315,6 +315,29 @@ def prototype_films(env, game, out, derived):
             derived.append(key)
 
 
+def prototype_font(env, game, out, derived):
+    """PROTOTYPE, the 2008 beta mod's font (THEORDER_BETA_FONT=1): the game's texts in a wide,
+    heavy grotesque (scripts/proto_font.py: the game's font movies with the port's outlines for
+    their letters; the prompts' copy of a font movie, with its buttons, is the one changed)."""
+    if get_env(env, 'BETA_FONT') != '1':
+        return
+    import proto_font
+    roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
+    own = str((out / 'font').resolve())
+    others = [r for r in roots if r != own]
+    try:
+        root = proto_font.generate(game, out / 'font', base_roots=others, log=lambda m: print(m, flush=True))
+    except (OSError, ValueError, ImportError) as error:
+        print(f'Beta 2008: the game\'s own font ({error})', flush=True)
+        return
+    if not root:
+        return
+    # First: its font movies are the prompts' with the letters changed.
+    env['THEORDER_FILE_OVERRIDES'] = ';'.join([own, *others])
+    if 'THEORDER_FILE_OVERRIDES' not in derived:
+        derived.append('THEORDER_FILE_OVERRIDES')
+
+
 # The Discord application whose name ("PROTOTYPE") the Discord status shows, with its "logo" image
 # (theorder.ini discord_app_id overrides it; discord=0 turns the status off).
 DISCORD_APP_ID = '1564496546521808986'
@@ -572,6 +595,7 @@ def main():
             if not is_prototype2:
                 prototype_menu(env, game, out, derived)
                 prototype_films(env, game, out, derived)
+                prototype_font(env, game, out, derived)
                 prototype_discord(env, game, out, derived)
         elif get_env(env, 'EXPERIMENTAL_UPSCALER') != '1':
             env.setdefault('THEORDER_UPSCALER', 'none')

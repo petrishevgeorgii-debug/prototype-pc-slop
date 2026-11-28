@@ -1044,6 +1044,9 @@ Content extras(const std::string &cat) {
         beta("beta_light", "Свет 2008 (проба)", "2008 light (trial)",
              "Освещение города переключается на второй дневной профиль самой игры (тот, что она включает позже по сюжету). Проба: как это выглядит, зависит от места; в заражённых зонах свет остаётся своим.",
              "The city's light switched to the game's own second day profile (the one it turns to later in the story). A trial: how it looks depends on the place; the infected zones keep their own light.");
+        beta("beta_font", "Шрифт 2008", "2008 font",
+             "Вместе с «Интерфейсом 2008»: все тексты игры (меню, задания, подсказки, субтитры) набраны широким жирным гротеском, как в демо 2008 года (Montserrat ExtraBold). Значки кнопок остаются прежними. Выключите, чтобы вернуть шрифты игры.",
+             "With the 2008 HUD: all the game's texts (menus, objectives, hints, subtitles) are set in a wide, heavy grotesque, as in the 2008 demo (Montserrat ExtraBold). The button symbols stay. Switch this off for the game's own fonts.");
         beta("beta_menu_films", "Фильмы в главном меню", "Films in the main menu",
              "Вместе с «Интерфейсом 2008»: фоном главного меню идут фильмы Паутины интриг из вашей папки игры, каждый раз другой, без звука. Фильмы не копируются и не изменяются. Это кадры сюжета — спойлеры; выключите, если не хотите их видеть.",
              "With the 2008 HUD: the Web of Intrigue's films from your game folder play behind the main menu, another each time, without sound. No film is copied or changed. They are the story's own footage, with spoilers: switch this off to keep the game's own film.");
