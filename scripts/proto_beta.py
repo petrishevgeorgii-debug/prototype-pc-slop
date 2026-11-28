@@ -229,7 +229,25 @@ def patch_minimap(data):
         mul, add = f.get('cx') or ((256, 256, 256, 256), None)
         f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
         return True
-    return edit_places(data, awareness, eye)
+    data = edit_places(data, awareness, eye)
+
+    # The map itself denser, and the player's mark red, as on the 2008 frames (the mark's own
+    # picture is made white by its sprite: the place's colour turns that white red).
+    def inside(f):
+        if f['move']:
+            return False
+        if f.get('name') == b'map':
+            f['cx'] = ((256, 256, 256, MINIMAP_MAP_ALPHA), None)
+            return True
+        if f.get('name') == b'player':
+            c = MINIMAP_RED
+            f['cx'] = ((c >> 16) + 1, ((c >> 8) & 255) + 1, (c & 255) + 1, 256), None
+            return True
+        return False
+    return edit_places(data, found[b'minimapHUD']['char'], inside)
+
+
+MINIMAP_MAP_ALPHA = 236    # the map under the ring (the game's is 192 of 256)
 
 
 # ---- the 2008 HUD's pictures (p1/art/hud/fe_ingame.p3d.rz)
@@ -242,41 +260,31 @@ HUD_PACKAGE = 'fe_ingame.p3d.rz'
 
 
 def _ring(size, box):
-    """The minimap's ring: a thick light ring with black thorns, as the 2008 one (its colour is
-    the alert's, set by the movie: grey, yellow, red)."""
-    from PIL import Image, ImageDraw, ImageFilter
-    import math
-    import random
-    w, h = size
-    im = Image.new('RGBA', size, (0, 0, 0, 0))
-    dr = ImageDraw.Draw(im)
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    outer = (box[2] - box[0]) / 2
-    inner = outer * 0.80
-    dr.ellipse((cx - outer, cy - outer, cx + outer, cy + outer), fill=(232, 232, 232, 255))
-    dr.ellipse((cx - inner, cy - inner, cx + inner, cy + inner), fill=(0, 0, 0, 0))
-    # A thin dark edge inside and out.
-    dr.ellipse((cx - outer, cy - outer, cx + outer, cy + outer), outline=(20, 20, 20, 255), width=max(2, int(outer * 0.025)))
-    dr.ellipse((cx - inner, cy - inner, cx + inner, cy + inner), outline=(20, 20, 20, 255), width=max(2, int(outer * 0.02)))
-    # Thorns: short black strokes along the ring, denser on one side (the 2008 ring's splatter).
-    rnd = random.Random(2008)
-    for _ in range(140):
-        a = rnd.uniform(0, 2 * math.pi)
-        if rnd.random() < 0.45 and not (math.pi * 0.9 < a < math.pi * 1.9):
-            continue
-        r0 = rnd.uniform(inner, outer)
-        length = rnd.uniform(0.05, 0.16) * outer
-        turn = a + rnd.uniform(-1.2, 1.2) + math.pi / 2
-        x0, y0 = cx + r0 * math.cos(a), cy + r0 * math.sin(a)
-        x1, y1 = x0 + length * math.cos(turn), y0 + length * math.sin(turn)
-        dr.line((x0, y0, x1, y1), fill=(10, 10, 10, 255), width=max(1, int(outer * rnd.uniform(0.012, 0.03))))
-    # Keep the strokes inside the ring.
-    mask = Image.new('L', size, 0)
-    md = ImageDraw.Draw(mask)
-    md.ellipse((cx - outer - 2, cy - outer - 2, cx + outer + 2, cy + outer + 2), fill=255)
-    md.ellipse((cx - inner + 2, cy - inner + 2, cx + inner - 2, cy + inner - 2), fill=0)
-    im.putalpha(Image.composite(im.getchannel('A'), Image.new('L', size, 0), mask))
-    return im.filter(ImageFilter.SMOOTH)
+    """The minimap's ring as the April 2008 frames show it: a thin light ring (about a tenth of
+    its radius) with a fine dark line inside and out and a little wear; the black thorns sit by
+    the N and turn with it (_north). Its colour is the alert's, set by the movie: grey, yellow,
+    red."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    k = 3
+    W, H = size[0] * k, size[1] * k
+    cx, cy = (box[0] + box[2]) / 2 * k, (box[1] + box[3]) / 2 * k
+    outer = (box[2] - box[0]) / 2 * k
+    inner = outer * RING_INNER
+    def disc(r):
+        m = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(m).ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
+        return m
+    band = ImageChops.subtract(disc(outer), disc(inner))
+    line = max(2.0, outer * 0.022)
+    light = ImageChops.subtract(disc(outer - line), disc(inner + line))
+    wear = _noise((W, H), 2008, outer * 0.02).point(lambda v: 232 - (v - 128) // 6)
+    im = Image.new('RGBA', (W, H), (24, 24, 24, 0))
+    im.paste(Image.merge('RGB', (wear, wear, wear)), (0, 0), light)
+    im.putalpha(band)
+    return im.resize(size, Image.LANCZOS)
+
+
+RING_INNER = 0.865    # the ring's inner radius (0.80 in b21-b59: twice as thick as the 2008 one)
 
 
 def _clear(size, box):
@@ -285,20 +293,43 @@ def _clear(size, box):
 
 
 def _north(size, box):
-    """The ring's N: a plain white letter with a black edge, no badge."""
+    """The ring's N as in 2008: a white letter on a blot of black thorns that lies along the
+    ring and turns with it."""
     from PIL import Image, ImageDraw, ImageFont
-    im = Image.new('RGBA', size, (0, 0, 0, 0))
+    import math
+    import random
+    k = 6
+    w, h = size
+    W, H = w * k, h * k
+    x0, y0, x1, y1 = (v * k for v in box)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    side = min(W, H) * 0.92          # the whole picture, not only the game's letter's box
+    cx, cy = W / 2, (y0 + y1) / 2
+    blot = Image.new('L', (W, H), 0)
+    db = ImageDraw.Draw(blot)
+    rnd = random.Random(1908)
+    db.ellipse((cx - side * 0.25, cy - side * 0.22, cx + side * 0.25, cy + side * 0.22), fill=255)
+    for i in range(18):      # thorns: strokes out of the blot, longer along the ring (sideways)
+        a = rnd.uniform(0, 2 * math.pi)
+        reach = side * (0.22 + 0.27 * abs(math.cos(a)) ** 2 * rnd.uniform(0.6, 1.0))
+        bend = rnd.uniform(-0.5, 0.5)
+        pts = [(cx + math.cos(a + bend * t / 12) * reach * t / 12, cy + math.sin(a + bend * t / 12) * reach * 0.8 * t / 12)
+               for t in range(13)]
+        thick = side * rnd.uniform(0.05, 0.09)
+        _stroke(db, pts, lambda t, thick=thick: thick * (1.0 - 0.75 * t))
+    blot = _ink(blot, 2.2, 1.3, 31)
+    im = Image.new('RGBA', (W, H), (10, 8, 8, 0))
+    im.putalpha(blot)
     dr = ImageDraw.Draw(im)
-    h = int((box[3] - box[1]) * 0.95)
+    size_px = int(side * 0.44)
     try:
         import proto_prompts
-        font = ImageFont.truetype(str(proto_prompts.find_font()), h)
+        font = ImageFont.truetype(str(proto_prompts.find_font()), size_px)
     except (OSError, ImportError, TypeError):
         font = ImageFont.load_default()
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    dr.text((cx, cy), 'N', font=font, fill=(255, 255, 255, 255), anchor='mm', stroke_width=max(2, h // 10),
-            stroke_fill=(0, 0, 0, 255))
-    return im
+    dr.text((cx, cy), 'N', font=font, fill=(255, 255, 255, 255), anchor='mm', stroke_width=max(1, size_px // 16),
+            stroke_fill=(255, 255, 255, 255))
+    return im.resize(size, Image.LANCZOS)
 
 
 def _alert(size, box):
@@ -397,51 +428,58 @@ def _health_atlas(size, box):
         """A wave that closes over the picture's width: (cycles, amplitude, phase) summed."""
         return lambda x: sum(a * math.sin(2 * math.pi * n * x / W + ph) for n, a, ph in parts)
 
-    # ---- the fill
+    # ---- the fill (measured on the April 2008 frames at eight times their size): pure, bright
+    # red cells in two rough rows, in a web of black that is heavy along the bar's edges and
+    # sticks out past them here and there. Not a flat bar with a wire drawn over it (b26-b59).
     y0, bh = ATLAS_FILL[0] * k, ATLAS_FILL[1] * k
     yc = y0 + bh / 2
-    top = wave([(3, bh * 0.030, 0.3), (7, bh * 0.022, 1.9), (13, bh * 0.012, 4.0)])
-    bottom = wave([(2, bh * 0.030, 2.2), (5, bh * 0.024, 0.7), (11, bh * 0.012, 3.1)])
+    top, bottom = y0 + bh * 0.10, y0 + bh * 0.90
     body = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(body).polygon([(x, y0 + bh * 0.13 + top(x)) for x in range(0, W + 1, 4)] +
-                                 [(x, y0 + bh * 0.87 + bottom(x)) for x in range(W, -1, -4)], fill=255)
-    body = _ink(body, 2.2, 1.2, 21)
-    # The red: bright along the upper middle, dark at the lower edge, mottled.
-    shade = Image.new('RGB', (W, H), (0, 0, 0))
-    ds = ImageDraw.Draw(shade)
-    for y in range(int(y0), int(y0 + bh)):
-        t = (y - y0) / bh
-        light = max(0.0, 1 - abs(t - 0.36) * 2.4)
-        dark = max(0.0, (t - 0.55) * 1.7)
-        ds.line((0, y, W, y), fill=(int(214 + 41 * light - 90 * dark), int(22 + 44 * light - 18 * dark),
-                                    int(24 + 30 * light - 18 * dark)))
-    mottle = _noise((W, H), 22, 9).point(lambda v: 150 + v * 105 // 255).convert('RGB')
-    shade = ImageChops.multiply(shade, mottle)
-    out.paste(shade, (0, 0), body)
-    # The wire: two strands that wander and cross, heavier where they turn, and barbs.
-    wire = Image.new('L', (W, H), 0)
-    dw = ImageDraw.Draw(wire)
-    for parts, base in (([(3, bh * 0.32, 0.4), (7, bh * 0.07, 2.0), (1, bh * 0.05, 5.0)], bh * 0.10),
-                        ([(4, bh * 0.31, 3.3), (9, bh * 0.06, 0.9), (2, bh * 0.05, 1.4)], bh * 0.08)):
-        f = wave(parts)
-        pts = [(x, yc + f(x)) for x in range(0, W + 1, 2)]
-        pulse = wave([(17, 0.22, rnd.uniform(0, 6)), (29, 0.14, rnd.uniform(0, 6))])
-        for x, y in pts:
-            r = base * (1 + pulse(x)) / 2
-            dw.ellipse((x - r, y - r, x + r, y + r), fill=255)
-    for i in range(6):  # barbs: a short heavy stroke across the bar, past its edges
-        x = W * (i + rnd.uniform(0.15, 0.85)) / 6
-        lean = rnd.uniform(0.25, 0.6) * rnd.choice((-1, 1)) * bh
-        up, down = bh * rnd.uniform(0.38, 0.5), bh * rnd.uniform(0.30, 0.5)
-        n = 24
-        pts = [(x - lean / 2 + lean * t / n + bh * 0.04 * math.sin(t * 0.6), yc - up + (up + down) * t / n) for t in range(n + 1)]
-        thick = bh * rnd.uniform(0.07, 0.12)
-        _stroke(dw, pts, lambda t: thick * (0.45 + 0.9 * math.sin(math.pi * t)))
-    # keep the fill's wire in its band
+    ImageDraw.Draw(body).rectangle((0, top, W, bottom), fill=255)
+    flesh = Image.new('L', (W, H), 0)              # the cells; the web is what is left between
+    dc = ImageDraw.Draw(flesh)
+    cell_w = bh * 0.78
+    n = max(4, round(W / cell_w))
+    cells = []
+    for row, (ry, rh) in enumerate(((top + (bottom - top) * 0.29, (bottom - top) * 0.50),
+                                    (top + (bottom - top) * 0.73, (bottom - top) * 0.46))):
+        for i in range(n):
+            cx = (i + (0.5 if row else 0.0) + rnd.uniform(-0.14, 0.14)) * W / n
+            cy = ry + rnd.uniform(-0.06, 0.06) * bh
+            rx = (W / n) * rnd.uniform(0.42, 0.50)
+            ryy = rh * rnd.uniform(0.45, 0.54)
+            for dx in (-W, 0, W):                   # closes over the picture's width
+                dc.ellipse((cx + dx - rx, cy - ryy, cx + dx + rx, cy + ryy), fill=255)
+            cells.append((cx, cy, rx, ryy))
+    flesh = _ink(flesh, 2.4, 1.5, 21)              # ragged, the cells run into each other
+    web = flesh.point(lambda v: 255 - v)
+    # The red: pure and bright in the cells' middles, darker toward the web.
+    red = Image.new('RGB', (W, H), (226, 8, 22))
+    glow = Image.new('L', (W, H), 0)
+    dg = ImageDraw.Draw(glow)
+    for cx, cy, rx, ryy in cells:
+        for dx in (-W, 0, W):
+            dg.ellipse((cx + dx - rx * 0.6, cy - ryy * 0.6, cx + dx + rx * 0.6, cy + ryy * 0.6), fill=255)
+    glow = glow.filter(ImageFilter.GaussianBlur(bh * 0.05))
+    red = Image.composite(Image.new('RGB', (W, H), (255, 24, 30)), Image.new('RGB', (W, H), (176, 4, 14)), glow)
+    out.paste(red, (0, 0), body)
+    ink = ImageChops.multiply(web, body)
+    # Along the edges the web is a rough black line with barbs past the bar.
+    edge = Image.new('L', (W, H), 0)
+    de = ImageDraw.Draw(edge)
+    for ye, sign in ((top, -1), (bottom, 1)):
+        f = wave([(5, bh * 0.025, rnd.uniform(0, 6)), (11, bh * 0.018, rnd.uniform(0, 6))])
+        _stroke(de, [(x, ye + f(x)) for x in range(0, W + 1, 2)], lambda t: bh * 0.10)
+        for i in range(7):
+            x = W * (i + rnd.uniform(0.2, 0.8)) / 7
+            lean = rnd.uniform(-0.25, 0.25) * bh
+            reach = bh * rnd.uniform(0.05, 0.10)
+            pts = [(x + lean * t / 10, ye + sign * reach * t / 10) for t in range(11)]
+            _stroke(de, pts, lambda t: bh * 0.07 * (1.0 - 0.7 * t))
     band = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(band).rectangle((0, y0 - 2 * k, W, y0 + bh + 2 * k), fill=255)
-    wire = ImageChops.multiply(_ink(wire, 2.0, 1.5, 23), band)
-    out.paste((12, 5, 5, 255), (0, 0), wire)
+    ImageDraw.Draw(band).rectangle((0, y0, W, y0 + bh), fill=255)
+    edge = ImageChops.multiply(_ink(edge, 1.6, 1.3, 23), band)
+    out.paste((10, 4, 5, 255), (0, 0), ImageChops.lighter(ink, edge))
 
     # ---- the wire over the empty bar
     y0, bh = ATLAS_WIRE[0] * k, ATLAS_WIRE[1] * k
@@ -465,8 +503,8 @@ def _health_atlas(size, box):
     dk = ImageDraw.Draw(knots)
     hair = wave([(4, bh * 0.05, 1.0), (9, bh * 0.03, 2.5)])
     _stroke(dk, [(x, yc + bh * 0.06 + hair(x)) for x in range(0, W + 1, 2)], lambda t: 3.2 * k * 0.5 + 1.0)
-    for i in range(5):
-        cx = W * (i + rnd.uniform(0.25, 0.75)) / 5
+    for i in range(3):       # (five in b26-b59: the 2008 bar's knots stand further apart)
+        cx = W * (i + rnd.uniform(0.25, 0.75)) / 3
         for j in range(rnd.choice((2, 3, 3, 4))):
             lean = rnd.uniform(0.18, 0.5) * rnd.choice((-1, 1)) * bh
             up, down = bh * rnd.uniform(0.18, 0.46), bh * rnd.uniform(0.12, 0.36)
@@ -1130,6 +1168,10 @@ MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds':
                     _map_icon(kind, sign, 400 + i, MINIMAP_INK, 0.96, edge=False, plate_colour=MINIMAP_LIGHT_PLATE)
                     if name in MINIMAP_LIGHT else _map_icon(kind, sign, 400 + i, MINIMAP_RED, 0.96, edge=False)
                     for i, (name, (kind, sign)) in enumerate(MINIMAP_ICONS.items())}
+# The areas the minimap lays over its map (the zones' colour over whole districts, the events' discs
+# and rings): the 2008 minimap is its grey streets alone. The pause map keeps its own.
+MINIMAP_AREAS = ('areacircle', 'arearectangle', 'arearing')
+MINIMAP_PICTURES.update({f'hud_minimap_{name}_diffuse.dds': _clear for name in MINIMAP_AREAS})
 PERMANENT_PICTURES.update(MINIMAP_PICTURES)
 
 

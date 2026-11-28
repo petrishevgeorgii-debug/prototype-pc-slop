@@ -109,7 +109,11 @@ class MenuPictureTests(unittest.TestCase):
         self.assertIn((0xC4, 0x16, 0x18), colours)                 # red out of the menus' film
         self.assertNotIn((255, 0, 255), colours)
         self.assertFalse([c for c in colours if min(c) > 150])     # nothing white: no light edge
-        self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS))
+        self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS) + len(pb.MINIMAP_AREAS))
+        # the areas laid over the map (the zones' colour, the events' discs and rings): none in 2008
+        for name in pb.MINIMAP_AREAS:
+            area = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
+            self.assertEqual(area.getchannel('A').getextrema(), (0, 0), name)
         self.assertTrue(set(pb.MINIMAP_PICTURES) <= set(pb.PERMANENT_PICTURES))
 
     def test_the_minimap_bases_and_hives_are_light_with_a_black_sign(self):
@@ -122,6 +126,29 @@ class MenuPictureTests(unittest.TestCase):
             self.assertGreater(len(light), len(dark), name)
             self.assertTrue(dark, name)
             self.assertFalse([c for c in solid if c[0] > 150 and c[1] < 80], name)    # no red
+
+    def test_the_health_fill_is_red_cells_in_a_black_web(self):
+        atlas = pb._health_atlas((512, 256), (0, 0, 512, 256))
+        row, rows = pb.ATLAS_FILL
+        band = [atlas.getpixel((x, y)) for y in range(row + rows // 5, row + rows * 4 // 5) for x in range(0, 512, 2)]
+        red = [p for p in band if p[3] > 250 and p[0] > 170 and p[1] < 50 and p[2] < 60]
+        black = [p for p in band if p[3] > 250 and max(p[:3]) < 40]
+        self.assertGreater(len(red), len(band) * 0.40)        # mostly bright, pure red ...
+        self.assertGreater(len(black), len(band) * 0.12)      # ... in a web of black
+        self.assertFalse([p for p in band if p[3] > 250 and p[1] > 90])   # no orange, no cream
+
+    def test_the_ring_is_thin_and_plain_and_the_n_sits_on_thorns(self):
+        ring = pb._ring((256, 256), (0, 0, 256, 256))
+        alpha = ring.getchannel('A')
+        self.assertEqual(alpha.getpixel((128, 128)), 0)
+        self.assertEqual(alpha.getpixel((128, 128 - int(128 * (pb.RING_INNER - 0.04)))), 0)   # thin
+        self.assertGreater(alpha.getpixel((128, 6)), 200)
+        r, g, b, _ = ring.getpixel((128, 9))
+        self.assertGreater(min(r, g, b), 190)                 # light, no thorns of its own
+        north = pb._north((64, 64), (17, 12, 47, 49))
+        solid = [north.getpixel((x, y)) for y in range(64) for x in range(64)]
+        self.assertTrue([p for p in solid if p[3] > 250 and min(p[:3]) > 230])    # the white letter
+        self.assertGreater(len([p for p in solid if p[3] > 250 and max(p[:3]) < 40]), 200)   # on black
 
     def test_the_city_map_has_light_flat_streets_on_dark_see_through_blocks(self):
         city = Image.new('RGBA', (64, 64), (0, 0, 0, 0))

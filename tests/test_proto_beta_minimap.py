@@ -32,7 +32,8 @@ def movie():
     body = (sprite(10) + sprite(11, place(1, 10, b'mcAwareness', -503, -153)) +
             sprite(12, place(1, 10, b'mcDisguise1', 335, 753, 39321, ((256, 256, 256, 128), None)),
                    place(23, 10, b'mcDisguise0', 3011, 862, 49152)) +
-            sprite(13) +
+            sprite(13, place(5, 10, b'map', 6, -4, cx=((256, 256, 256, 192), None)),
+                   place(24, 10, b'player', 6, -4, 6554, ((256, 256, 256, 128), None))) +
             place(373, 13, b'minimapHUD', 3389, 11840, 65547) +
             place(398, 11, b'awarenessHUD', 5322, 10663) +
             place(400, 12, b'perceptionHUD', 2036, 9265))
@@ -61,6 +62,11 @@ class MinimapTests(unittest.TestCase):
         self.assertAlmostEqual(463.25 + dy / 20, pb.DISGUISE_CENTRE[1], delta=0.1)
         self.assertEqual(discs[b'mcDisguise1']['cx'][0][3], 0)
         self.assertEqual(named(out, 11)[b'mcAwareness']['cx'][0][3], 0)
+        # the map denser under the ring, the player's mark red
+        inside = named(out, 13)
+        self.assertEqual(inside[b'map']['cx'][0][3], pb.MINIMAP_MAP_ALPHA)
+        r, g, b, a = inside[b'player']['cx'][0]
+        self.assertEqual((r > 180, g < 40, b < 40, a), (True, True, True, 256))
         self.assertEqual(struct.unpack_from('<I', out, 4)[0], len(out))
 
     def test_another_layout_stays(self):

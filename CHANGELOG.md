@@ -5,7 +5,15 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b60 that led to it, newest first:
+The test builds b1-b61 that led to it, newest first:
+
+### Changed (b61)
+- **The health bar and the minimap redrawn against the April 2008 frames at eight times their size (Интерфейс 2008)**:
+  - **The health bar's fill** is pure, bright red cells in two rough rows in a web of black, heavy along the bar's edges with barbs past them, as the frames show; b26-b59 drew a paler, orange-red flat bar with a thin wire looped over it. The knots over the empty bar stand further apart (three a tile, not five).
+  - **The minimap's ring** is thin (its inner radius 0.865 of the outer, not 0.80) and plain light grey with a fine dark line inside and out; the black thorns are the N's, which is a white letter on a blot of black thorns that turns round the ring with it (drawn over the whole of its picture), not scattered all round the ring.
+  - **The map under the ring** is denser (236 of 256, the game's is 192), and **the player's mark is red**.
+  - **No areas over the map**: the zones' colour over whole districts (the blue or pink cast of the minimap), the events' discs and rings (`hud_minimap_areacircle`, `arearectangle`, `arearing`) are cleared; the 2008 minimap is its grey streets alone. The pause map keeps its own.
+  Checked by drawing the minimap from the movie and the new pictures beside the demo's frames (`_health_atlas`, `_ring`, `_north`, `patch_minimap`, `MINIMAP_AREAS`).
 
 ### Changed (b60)
 - **The 2008 picture fitted to the April 2008 demo (Картинка 2008)**: measured on its frames against the game's (brightness, contrast, colour balance, saturation, away from the HUD), the demo's day is brighter, a touch more contrasted and warmer under a white overcast sky, not the flat, cool, greyed city b18-b59 made. The grade now turns what is bright and leans blue (the sky, its clouds, the glass that shows it) a pale grey-white (`sky`), brightens the picture (`exposure` 1.08), adds a little contrast (1.08), a mid-tone lift (0.06), a haze on the highlights toward a pale grey-white (`haze` 0.35) and a little warmth (0.04), at full saturation (post_process.frag; vk_presenter.cpp). Checked on screenshots of the game against the demo's frames before building.
