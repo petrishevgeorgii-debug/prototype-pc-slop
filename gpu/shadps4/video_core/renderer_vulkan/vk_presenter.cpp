@@ -598,15 +598,15 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             // down to a flat grey day, and the look adds no brightness or haze of its own to it.
             static float dim = 0.0f;
             dim += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - dim) * 0.12f;
-            pp_settings.exposure = 1.0f - 0.20f * dim;
-            pp_settings.contrast = 1.0f + 0.08f * dim;
+            pp_settings.exposure = 1.0f - 0.26f * dim; // (0.20 and 0.08 in b67: still pale in the game)
+            pp_settings.contrast = 1.0f + 0.14f * dim;
             pp_settings.lift = 0.0f;
             pp_settings.haze = 0.0f;
         }
         if (bloom_beta2008) {  // in play only, as the look
             static float glow = 0.0f;
             glow += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - glow) * 0.12f;
-            pp_settings.bloom = glow < 0.01f ? 0.0f : 0.9f * glow;
+            pp_settings.bloom = glow < 0.01f ? 0.0f : 0.45f * glow; // (0.9 in b63-b67: dark things on a bright ground faded into it)
         }
         if (menus_beta2008) {
             static float menu = 0.0f, seed = 0.0f;

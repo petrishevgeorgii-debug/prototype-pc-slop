@@ -49,17 +49,42 @@ vec3 degamma(vec3 rgb) {
     );
 }
 
-// The display-encoded picture at a place, as main() has it before the look.
+const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+
+// The look, on the display-encoded picture as a grade would be.
+vec3 look(vec3 c) {
+    float luma = dot(c, weights);
+    if (pp.sky > 0.0) {
+        // The 2008 build's overcast: what is bright and leans blue (the sky, its clouds, glass
+        // that shows it) goes a pale grey-white.
+        float w = smoothstep(-0.01, 0.08, c.b - c.r) * smoothstep(0.30, 0.55, luma) * pp.sky;
+        c = mix(c, (luma * 0.55 + 0.45) * vec3(0.97, 0.975, 0.98), w);
+        luma = dot(c, weights);
+    }
+    c = mix(vec3(luma), c, pp.saturation);
+    c *= pp.exposure;
+    c = (c - 0.5) * pp.contrast + 0.5;
+    // A haze on the mid tones only: black stays black (the menus), white stays white.
+    c += pp.lift * 4.0 * c * (1.0 - c);
+    // ... and on the highlights, toward a pale grey-white.
+    c += pp.haze * smoothstep(0.45, 0.95, dot(c, weights)) * (vec3(0.93, 0.94, 0.95) - c);
+    c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
+    return c;
+}
+
+// The picture at a place as it is shown: display encoded, with the look.
 vec3 shown(vec2 at) {
     vec3 rgb = texture(texSampler, at).rgb;
     if (pp.srgb_input) rgb = degamma(rgb);
-    return gamma(rgb);
+    return clamp(look(gamma(rgb)), 0.0, 1.0);
 }
 
-// The glow at this pixel: the bright parts of the picture around it (what is brighter than 0.62,
-// by its brightest channel, so fire counts as the sky does), from 24 places on a spiral of 4% of
-// the picture's height, nearer ones more. The spiral is turned by another angle at each pixel
-// (interleaved gradient noise): the few samples show as a fine dither, not as rings.
+// The glow at this pixel: the bright parts of the shown picture around it (what is brighter
+// than 0.70, by its brightest channel, so fire counts as a lamp does), from 24 places on a
+// spiral of 4% of the picture's height, nearer ones more. The spiral is turned by another angle
+// at each pixel (interleaved gradient noise): the few samples show as a fine dither, not as
+// rings. (b63-b67 took the picture before the look: with the look darkening it, the glow put the
+// undarkened sky back over everything, the HUD too, in blotches.)
 vec3 glow() {
     const int taps = 24;
     vec2 size = vec2(textureSize(texSampler, 0));
@@ -72,7 +97,7 @@ vec3 glow() {
         float angle = float(i) * 2.39996323 + turn;
         vec3 s = shown(uv + vec2(cos(angle), sin(angle)) * sqrt(t) * reach);
         float w = 1.0 - 0.6 * t;
-        sum += s * smoothstep(0.62, 0.97, max(s.r, max(s.g, s.b))) * w;
+        sum += s * smoothstep(0.70, 1.0, max(s.r, max(s.g, s.b))) * w;
         total += w;
     }
     return sum / total;
@@ -85,24 +110,7 @@ void main() {
     } else {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
         vec3 c = gamma(color_linear.rgb);
-        // The look, on the display-encoded picture as a grade would be.
-        const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
-        float luma = dot(c, weights);
-        if (pp.sky > 0.0) {
-            // The 2008 build's overcast: what is bright and leans blue (the sky, its clouds, glass
-            // that shows it) goes a pale grey-white.
-            float w = smoothstep(-0.01, 0.08, c.b - c.r) * smoothstep(0.30, 0.55, luma) * pp.sky;
-            c = mix(c, (luma * 0.55 + 0.45) * vec3(0.97, 0.975, 0.98), w);
-            luma = dot(c, weights);
-        }
-        c = mix(vec3(luma), c, pp.saturation);
-        c *= pp.exposure;
-        c = (c - 0.5) * pp.contrast + 0.5;
-        // A haze on the mid tones only: black stays black (the menus), white stays white.
-        c += pp.lift * 4.0 * c * (1.0 - c);
-        // ... and on the highlights, toward a pale grey-white.
-        c += pp.haze * smoothstep(0.45, 0.95, dot(c, weights)) * (vec3(0.93, 0.94, 0.95) - c);
-        c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
+        c = look(c);
         // The glow lights only what is darker than it: the light of a bright part spills on to
         // its darker surroundings, and a bright surface is not made brighter by itself (b63-b66
         // laid the glow over everything as a screen, which washed a bright scene out to white).

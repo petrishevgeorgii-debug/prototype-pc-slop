@@ -5,7 +5,11 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b67 that led to it, newest first:
+The test builds b1-b68 that led to it, newest first:
+
+### Fixed (b68)
+- **The glow washed the picture and the HUD out (b67, seen in the game: blue and pink blotches over the sky, the health bar pale, its wire nearly gone against the sky)**: the glow was taken from the picture before the look, so with the look or the light darkening the picture it laid the undarkened sky back over everything darker than it, the HUD too. It is now taken from the picture as it is shown (`look()` in `post_process.frag`, used for the pixel and for the glow's samples alike), from what is brighter than 0.70 (was 0.62), at half the strength (0.45).
+- **The 2008 light is taken down further** (exposure 0.74, contrast 1.14; 0.80 and 1.08 in b67): b67's frames were still pale beside the 2008 demo's (a mean of 0.36 to 0.44 against 0.32). Worked out on those frames, which still carry b67's glow: without it the picture will be darker than the estimate.
 
 ### Fixed (b67)
 - **The picture was washed out to white with the 2008 light and the glow on**: a frame from the game (b66) had a mean brightness of 0.56 against 0.27 without them, with a ninth of it pure white.
