@@ -21,6 +21,11 @@ layout (push_constant) uniform settings {
     // The 2008 beta mod's menus (0..1): the picture as black and white film; seed moves its grain.
     float menu;
     float seed;
+    // The 2008 look (identity at 0, 1, 0): the sky to an overcast white, the picture brighter, the
+    // highlights hazy, as the April 2008 build's flat overcast day.
+    float sky;
+    float exposure;
+    float haze;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -50,11 +55,22 @@ void main() {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
         vec3 c = gamma(color_linear.rgb);
         // The look, on the display-encoded picture as a grade would be.
-        float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+        float luma = dot(c, weights);
+        if (pp.sky > 0.0) {
+            // The 2008 build's overcast: what is bright and leans blue (the sky, its clouds, glass
+            // that shows it) goes a pale grey-white.
+            float w = smoothstep(-0.01, 0.08, c.b - c.r) * smoothstep(0.30, 0.55, luma) * pp.sky;
+            c = mix(c, (luma * 0.55 + 0.45) * vec3(0.97, 0.975, 0.98), w);
+            luma = dot(c, weights);
+        }
         c = mix(vec3(luma), c, pp.saturation);
+        c *= pp.exposure;
         c = (c - 0.5) * pp.contrast + 0.5;
         // A haze on the mid tones only: black stays black (the menus), white stays white.
         c += pp.lift * 4.0 * c * (1.0 - c);
+        // ... and on the highlights, toward a pale grey-white.
+        c += pp.haze * smoothstep(0.45, 0.95, dot(c, weights)) * (vec3(0.93, 0.94, 0.95) - c);
         c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
         if (pp.menu > 0.0) {
             // The 2008 menus: the game's menus, and the game behind the pause, in black and white

@@ -570,10 +570,15 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         if (look_beta2008) {
             static float mix = 0.0f;
             mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
-            pp_settings.saturation = 1.0f - 0.24f * mix;
-            pp_settings.contrast = 1.0f - 0.06f * mix;
-            pp_settings.lift = 0.05f * mix;
-            pp_settings.warmth = -0.03f * mix;
+            // Fitted to the April 2008 demo's frames against the game's: brighter, a touch more
+            // contrast, warmer, the sky an overcast white, hazy highlights (b60).
+            pp_settings.saturation = 1.0f;
+            pp_settings.contrast = 1.0f + 0.08f * mix;
+            pp_settings.lift = 0.06f * mix;
+            pp_settings.warmth = 0.04f * mix;
+            pp_settings.sky = mix;
+            pp_settings.exposure = 1.0f + 0.08f * mix;
+            pp_settings.haze = 0.35f * mix;
         }
         if (menus_beta2008) {
             static float menu = 0.0f, seed = 0.0f;

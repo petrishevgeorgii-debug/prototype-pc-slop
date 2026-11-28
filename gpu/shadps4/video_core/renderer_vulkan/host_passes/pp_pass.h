@@ -25,6 +25,9 @@ public:
         float warmth = 0.0f;
         float menu = 0.0f; ///< the 2008 beta mod's menus: black and white film (0..1)
         float seed = 0.0f; ///< ... its grain's seed, another each frame
+        float sky = 0.0f;      ///< the 2008 look: bright blue-leaning pixels (the sky) to overcast white (0..1)
+        float exposure = 1.0f; ///< ... the picture brighter
+        float haze = 0.0f;     ///< ... the highlights eased toward a pale grey-white
     };
 
     void Create(vk::Device device, vk::Format surface_format);

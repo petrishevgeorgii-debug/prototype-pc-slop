@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b59 that led to it, newest first:
+The test builds b1-b60 that led to it, newest first:
+
+### Changed (b60)
+- **The 2008 picture fitted to the April 2008 demo (Картинка 2008)**: measured on its frames against the game's (brightness, contrast, colour balance, saturation, away from the HUD), the demo's day is brighter, a touch more contrasted and warmer under a white overcast sky, not the flat, cool, greyed city b18-b59 made. The grade now turns what is bright and leans blue (the sky, its clouds, the glass that shows it) a pale grey-white (`sky`), brightens the picture (`exposure` 1.08), adds a little contrast (1.08), a mid-tone lift (0.06), a haze on the highlights toward a pale grey-white (`haze` 0.35) and a little warmth (0.04), at full saturation (post_process.frag; vk_presenter.cpp). Checked on screenshots of the game against the demo's frames before building.
 
 ### Removed (b59)
 - **Cinematic consumes, for good**: none of b53-b58's shots worked in play (the framer and scripted cameras showed nothing, the dramatic camera's canned moves looked off at the buildings, the pointed chase camera stayed looking down). The shot, its Lua, the THEORDER_BETA flag `k` and the launcher's switch are gone; the 2008 camera (`c`) stays as it was.
