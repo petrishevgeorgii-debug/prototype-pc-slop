@@ -1087,7 +1087,7 @@ def _emblem_mark(size, box):
 
 
 PERMANENT_PACKAGE = 'fe_permanent.p3d.rz'
-PERMANENT_PICTURES = {'protoblackfade__I9.dds': _emblem_mark}   # (and the minimap's icons: below)
+PERMANENT_PICTURES = {'protoblackfade__I9.dds': _emblem_mark}   # (and the minimap's areas: below)
 
 
 def _red_corner(original):
@@ -1173,6 +1173,33 @@ def _g_radio(g):        # a radio alert: a mast and its waves
             g.line(pts, 0.09)
 
 
+def _g_foot(g):         # running: a bare footprint
+    g.poly([(-0.16, -0.16), (0.2, -0.2), (0.28, 0.04), (0.2, 0.3), (0.08, 0.56), (-0.14, 0.56), (-0.1, 0.3), (-0.24, 0.06)])
+    for x, y, r in ((-0.17, -0.42, 0.12), (0.03, -0.48, 0.1), (0.18, -0.45, 0.085), (0.3, -0.36, 0.07), (0.38, -0.24, 0.06)):
+        g.circle(x, y, r)
+
+
+def _g_wing(g):         # gliding: a spread wing, its feathers' points along its trailing edge
+    g.poly([(-0.58, 0.12), (-0.44, -0.16), (-0.2, -0.38), (0.12, -0.5), (0.58, -0.5),
+            (0.36, -0.3), (0.5, -0.24), (0.24, -0.08), (0.36, 0.02), (0.06, 0.12),
+            (0.14, 0.26), (-0.14, 0.24), (-0.12, 0.42), (-0.36, 0.3)])
+    for a, b in (((0.3, -0.36), (-0.1, -0.2)), ((0.18, -0.16), (-0.2, -0.02)), ((0.0, 0.06), (-0.3, 0.14))):
+        g.line([a, b], 0.04, cut=True)
+
+
+def _g_blast(g):        # a war: a jagged burst
+    import random
+    rnd = random.Random(31)
+    pts = []
+    for i in range(14):
+        import math
+        a = math.radians(-90 + i * 360 / 14)
+        r = (0.6 if i % 2 == 0 else 0.26) * rnd.uniform(0.85, 1.1)
+        pts.append((r * math.cos(a), 0.03 + r * math.sin(a)))
+    g.poly(pts)
+    g.circle(0, 0.03, 0.12, cut=True)
+
+
 def _g_skull(g, bones=False):   # a kill: a skull (with crossed bones: a target to destroy)
     if bones:
         for a, b in (((-0.55, -0.45), (0.55, 0.55)), ((0.55, -0.45), (-0.55, 0.55))):
@@ -1192,6 +1219,17 @@ def _g_helmet(g):       # the military: a soldier's helmet
     g.poly([(-0.55, 0.22), (-0.5, -0.05), (-0.36, -0.3), (-0.14, -0.44), (0.14, -0.44), (0.36, -0.3), (0.5, -0.05), (0.55, 0.22)])
     g.poly([(-0.62, 0.22), (0.62, 0.22), (0.58, 0.36), (-0.58, 0.36)])
     g.line([(-0.36, 0.04), (0.36, 0.04)], 0.06, cut=True)
+
+
+def _g_biohazard(g):    # the infected: three crescents about a ring
+    import math
+    for k in range(3):
+        a = math.radians(-90 + 120 * k)
+        c, sn = math.cos(a), math.sin(a)
+        g.circle(0.26 * c, 0.04 + 0.26 * sn, 0.29)
+        g.circle(0.38 * c, 0.04 + 0.38 * sn, 0.2, cut=True)
+        g.line([(0.04 * c, 0.04 + 0.04 * sn), (0.2 * c, 0.04 + 0.2 * sn)], 0.06, cut=True)
+    g.circle(0, 0.04, 0.1, cut=True)
 
 
 def _hexagon(cx, cy, r, turn=0):
@@ -1220,95 +1258,25 @@ def _g_protect(g):      # protect: a shield with a cross
     g.line([(-0.28, -0.08), (0.28, -0.08)], 0.14, cut=True)
 
 
-def _g_bird(g):         # gliding: a bird with its wings spread, seen from the front
-    def wing(s):
-        return [(0.0, -0.08), (s * 0.22, -0.36), (s * 0.56, -0.46), (s * 0.92, -0.26), (s * 0.62, -0.2),
-                (s * 0.4, -0.04), (s * 0.24, 0.3), (0.0, 0.46)]
-    g.poly(wing(1))
-    g.poly(wing(-1))
-
-
-def _g_run(g):          # running: two chevrons
-    for x in (-0.42, 0.06):
-        g.poly([(x, -0.5), (x + 0.2, -0.5), (x + 0.56, 0.0), (x + 0.2, 0.5), (x, 0.5), (x + 0.36, 0.0)])
-
-
-def _g_burst(g):        # a war: a burst of eight points
+def _g_dna(g):          # the Web of Intrigue: a twisted strand
     import math
-    g.poly([((0.62 if i % 2 == 0 else 0.3) * math.cos(math.radians(-90 + i * 22.5)),
-             (0.62 if i % 2 == 0 else 0.3) * math.sin(math.radians(-90 + i * 22.5))) for i in range(16)])
-
-
-def _g_helix(g):        # consuming: a strand of two threads leaning over, its rungs between them
-    import math
-    n, lean = 32, math.radians(38)
-
-    def at(u, v):       # along the strand, across it
-        return (u * math.sin(lean) + v * math.cos(lean), -u * math.cos(lean) + v * math.sin(lean))
     for phase in (0, math.pi):
-        g.line([at(-0.75 + k / n * 1.5, 0.3 * math.sin(k / n * 3 * math.pi + phase)) for k in range(n + 1)], 0.13)
-    for t in (1 / 6, 0.5, 5 / 6):
-        v = abs(0.3 * math.sin(t * 3 * math.pi)) * 0.75
-        g.line([at(-0.75 + t * 1.5, -v), at(-0.75 + t * 1.5, v)], 0.09)
-
-
-def _g_trefoil(g):      # the infected: three open rings about a middle
-    import math
-    arms = [(math.cos(math.radians(-90 + 120 * k)), math.sin(math.radians(-90 + 120 * k))) for k in range(3)]
-    for c, sn in arms:
-        g.circle(0.3 * c, 0.3 * sn, 0.36)
-    for c, sn in arms:
-        g.circle(0.4 * c, 0.4 * sn, 0.2, cut=True)
-        g.line([(0.52 * c, 0.52 * sn), (0.9 * c, 0.9 * sn)], 0.18, cut=True)
-    g.circle(0, 0, 0.13, cut=True)
-
-
-def _g_skull_small(g, bones=False):     # the minimap's skull: big eyes, two gaps for teeth
-    if bones:
-        for a, b in (((-0.6, -0.5), (0.6, 0.56)), ((0.6, -0.5), (-0.6, 0.56))):
-            g.line([a, b], 0.16)
-            for x, y in (a, b):
-                g.circle(x, y, 0.12)
-        g.circle(0, -0.1, 0.36)
-        g.poly([(-0.2, 0.08), (0.2, 0.08), (0.18, 0.38), (-0.18, 0.38)])
-        g.circle(-0.14, -0.08, 0.11, cut=True)
-        g.circle(0.14, -0.08, 0.11, cut=True)
-        return
-    g.circle(0, -0.14, 0.46)
-    g.poly([(-0.27, 0.1), (0.27, 0.1), (0.24, 0.52), (-0.24, 0.52)])
-    g.circle(-0.19, -0.1, 0.15, cut=True)
-    g.circle(0.19, -0.1, 0.15, cut=True)
-    g.poly([(0, 0.1), (-0.07, 0.24), (0.07, 0.24)], cut=True)
-    for x in (-0.09, 0.09):
-        g.line([(x, 0.38), (x, 0.56)], 0.06, cut=True)
-
-
-def _g_hood(g):         # the Web of Intrigue: a hooded head, as the disguise badge's
-    g.poly([(-0.6, 0.6), (-0.52, 0.28), (-0.3, 0.14), (0.3, 0.14), (0.52, 0.28), (0.6, 0.6)])
-    g.poly([(-0.36, 0.22), (-0.38, -0.14), (-0.24, -0.44), (0.0, -0.62), (0.24, -0.44), (0.38, -0.14), (0.36, 0.22)])
-    g.poly([(-0.2, 0.12), (-0.21, -0.1), (-0.1, -0.28), (0.1, -0.28), (0.21, -0.1), (0.2, 0.12), (0, 0.24)], cut=True)
-
-
-def _g_helmet_small(g):  # the military: a helmet with no line across it
-    g.poly([(-0.56, 0.2), (-0.5, -0.08), (-0.36, -0.32), (-0.14, -0.46), (0.14, -0.46), (0.36, -0.32), (0.5, -0.08), (0.56, 0.2)])
-    g.poly([(-0.66, 0.2), (0.66, 0.2), (0.6, 0.4), (-0.6, 0.4)])
-
-
-def _g_shield(g):       # protect: a shield, its cross heavy
-    g.poly([(-0.5, -0.52), (0.5, -0.52), (0.46, 0.08), (0.26, 0.38), (0, 0.6), (-0.26, 0.38), (-0.46, 0.08)])
-    g.line([(0, -0.3), (0, 0.3)], 0.18, cut=True)
-    g.line([(-0.26, -0.06), (0.26, -0.06)], 0.18, cut=True)
+        g.line([(0.3 * math.sin(t * 2.4 * math.pi + phase), -0.55 + t * 1.1) for t in [k / 24 for k in range(25)]], 0.1)
+    for k in range(1, 9):
+        t = k / 9
+        x = 0.3 * math.sin(t * 2.4 * math.pi)
+        g.line([(-x, -0.55 + t * 1.1), (x, -0.55 + t * 1.1)], 0.05)
 
 
 # (plate, sign) of each map icon: the plate tells the kind (round: an event or target, square:
 # the military, hexagon: the infected, diamond: Alex's own), the sign what it is
 MAP_ICONS = {
     'I10': ('round', _g_arrow), 'I13': ('diamond', _g_star), 'I16': ('round', _g_head),
-    'I24': ('round', _g_radio), 'I27': ('round', _g_run), 'I2B': ('round', _g_bird),
-    'I2F': ('round', _g_burst), 'I33': ('round', _g_skull), 'I37': ('square', _g_helmet),
-    'I3B': ('hexagon', _g_trefoil), 'I41': ('round', _g_arrow), 'I45': ('hexagon', _g_hive),
+    'I24': ('round', _g_radio), 'I27': ('round', _g_foot), 'I2B': ('round', _g_wing),
+    'I2F': ('round', _g_blast), 'I33': ('round', _g_skull), 'I37': ('square', _g_helmet),
+    'I3B': ('hexagon', _g_biohazard), 'I41': ('round', _g_arrow), 'I45': ('hexagon', _g_hive),
     'I48': ('square', _g_base), 'I4C': ('round', lambda g: _g_skull(g, bones=True)),
-    'IA': ('diamond', _g_protect), 'ID': ('diamond', _g_helix),
+    'IA': ('diamond', _g_protect), 'ID': ('diamond', _g_dna),
 }
 
 
@@ -1377,78 +1345,43 @@ def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True, plate_c
     return draw
 
 
-# The minimap's icons (fe_permanent, 32 x 32): (plate, sign, style) by name. The enemies' dots
-# and the strike team's sight stay the game's.
-#   b40-b71 drew them as the pause map's tags, a black plate with a small red sign: on the ring
-#   they were black blobs with a sign too small to read, and the compressed picture, which holds
-#   two colours to a 4 x 4 block, smeared red squares about the sign ("strange", in the game).
-#   b72: as the 2008 HUD's own badge beside the minimap, flat red with a pale sign filling it.
-#   'red': a red plate, a pale sign (the events; its shape tells whose: round, the military's
-#          square, the infected's hexagon).
-#   'goal': a pale disc in a red ring, a red sign (the mission's objectives: the other way round,
-#          so they stand out among the events).
-#   'light': a light plate, a black sign (the bases and hives, which the game also draws large
-#          over the ground they hold: a dark or red plate there covers the map, b40-b51).
-# Each style has two colours and no more, and the clear pixels about a plate carry its colour,
-# so no block of the compressed picture has to mix a third in.
+# The minimap's icons (fe_permanent, 32 x 32) are the game's own drawings, changed a little.
+#   b40-b71 drew them new as the pause map's tags, a black plate with a small red sign: black
+#   blobs on the ring, the sign too small to read, red squares about it from the compression
+#   ("somehow strange", in the game). b72 drew flat red discs with a pale sign ("not in the style
+#   at all"). Asked for: the game's icons, changed a little.
+# The events' icons (a white outline and sign on black) get the HUD's red for their white: red
+# and black, as the player's arrow and the health bar. The objectives' stay white, so the
+# mission's goals stand out among them; the bases, the hives, the enemies' dots and the strike
+# team's sight are the game's too.
 MINIMAP_RED = 0xC41618
-MINIMAP_PALE = (240, 228, 220)
-MINIMAP_ICONS = {
-    'event_consume': ('round', _g_helix, 'red'), 'event_glide': ('round', _g_bird, 'red'),
-    'event_goto': ('round', _g_arrow, 'red'), 'event_infected': ('hexagon', _g_trefoil, 'red'),
-    'event_kill': ('round', _g_skull_small, 'red'), 'event_locomotion': ('round', _g_run, 'red'),
-    'event_military': ('square', _g_helmet_small, 'red'), 'event_war': ('round', _g_burst, 'red'),
-    'event_woi': ('round', _g_hood, 'red'),
-    'hive': ('hexagon', _g_hive, 'light'), 'hive_upgrades': ('hexagon', _g_hive, 'light'),
-    'base': ('square', _g_base, 'light'), 'base_upgrades': ('square', _g_base, 'light'),
-    'objective_consume': ('round', _g_helix, 'goal'), 'objective_goto': ('round', _g_arrow, 'goal'),
-    'objective_kill': ('round', _g_skull_small, 'goal'),
-    'objective_kill_large': ('round', lambda g: _g_skull_small(g, bones=True), 'goal'),
-    'objective_mission': ('round', _g_star, 'goal'), 'objective_protect': ('round', _g_shield, 'goal'),
-}
-MINIMAP_LIGHT = tuple(name for name, (_, _, style) in MINIMAP_ICONS.items() if style == 'light')
-MINIMAP_LIGHT_PLATE = (210, 210, 204)
-MINIMAP_INK = 0x121010
-MINIMAP_SIGN_SPAN = {'round': 0.60, 'square': 0.62, 'hexagon': 0.58}
-MINIMAP_GOAL_RING = 0.14      # the red ring about an objective's disc, of the icon's half width
+MINIMAP_INK = 0x100E0E
+MINIMAP_EVENTS = ('consume', 'glide', 'goto', 'infected', 'kill', 'locomotion', 'military', 'war', 'woi')
 
 
-def _minimap_icon(kind, sign, style):
-    """A minimap icon (above): the plate, the sign in its middle as large as the plate holds."""
-    def rgb(c):
-        return (c >> 16, (c >> 8) & 255, c & 255)
-    edge, field, mark = {'red': (rgb(MINIMAP_RED), rgb(MINIMAP_RED), MINIMAP_PALE),
-                         'goal': (rgb(MINIMAP_RED), MINIMAP_PALE, rgb(MINIMAP_RED)),
-                         'light': (MINIMAP_LIGHT_PLATE, MINIMAP_LIGHT_PLATE, rgb(MINIMAP_INK))}[style]
+def _minimap_red(original):
+    """An event's icon with the HUD's red for its white; its black a shade off black, its shape
+    (the alpha) as it is. The clear pixels take the black, so the compressed picture has only
+    the two colours to hold."""
+    red = (MINIMAP_RED >> 16, (MINIMAP_RED >> 8) & 255, MINIMAP_RED & 255)
+    ink = (MINIMAP_INK >> 16, (MINIMAP_INK >> 8) & 255, MINIMAP_INK & 255)
 
-    def draw(size, box):
-        from PIL import Image, ImageChops
-        n = 512
-        outer, inner, glyph = _Glyph(n), _Glyph(n), _Glyph(n)
-        outer.poly(_plate(outer, kind, 0.97))
-        inner.poly(_plate(inner, kind, 0.97 - (MINIMAP_GOAL_RING if style == 'goal' else 0)))
-        sign(glyph)
-        inside = inner.mask()
-        picture = Image.new('RGB', (n, n), edge)
-        picture.paste(field, (0, 0), inside)
-        picture.paste(mark, (0, 0), ImageChops.multiply(_centred(glyph.mask(), MINIMAP_SIGN_SPAN[kind]), inside))
-        side = round(min(size) * 0.97)
-        at = ((size[0] - side) // 2, (size[1] - side) // 2)
-        out = Image.new('RGB', size, edge)
-        out.paste(picture.resize((side, side), Image.LANCZOS), at)
-        alpha = Image.new('L', size, 0)
-        alpha.paste(outer.mask().resize((side, side), Image.LANCZOS), at)
-        out.putalpha(alpha)
-        return out
-    return draw
+    def f(image):
+        px = image.load()
+        for y in range(image.size[1]):
+            for x in range(image.size[0]):
+                r, g, b, a = px[x, y]
+                light = (r + g + b) / 765 if a else 0
+                px[x, y] = tuple(round(d + (c - d) * light) for c, d in zip(red, ink)) + (a,)
+        return image
+    return f
 
 
-MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds': _minimap_icon(kind, sign, style)
-                    for name, (kind, sign, style) in MINIMAP_ICONS.items()}
+PERMANENT_FILTERS = {f'hud_minimap_event_{name}_diffuse.dds': _minimap_red for name in MINIMAP_EVENTS}
 # The areas the minimap lays over its map (the zones' colour over whole districts, the events' discs
 # and rings): the 2008 minimap is its grey streets alone. The pause map keeps its own.
 MINIMAP_AREAS = ('areacircle', 'arearectangle', 'arearing')
-MINIMAP_PICTURES.update({f'hud_minimap_{name}_diffuse.dds': _clear for name in MINIMAP_AREAS})
+MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds': _clear for name in MINIMAP_AREAS}
 PERMANENT_PICTURES.update(MINIMAP_PICTURES)
 
 
@@ -1629,6 +1562,48 @@ def _decode_stored(gnf):
         return image.convert('RGBA').crop((0, 0, width, height)).transpose(Image.FLIP_TOP_BOTTOM)
 
 
+SMALL_PICTURE = 64 * 64    # up to this many pixels a picture is compressed with care (_bc3_small)
+
+
+def _bc3_small(image):
+    """BC3 blocks (linear, as proto_prompts.encode_bc3's) of a small RGBA picture, each block's two
+    colours chosen as the two of its visible pixels furthest apart and every pixel given the
+    nearest of the four the block then holds. Pillow's writer, which the larger pictures go
+    through, takes a block's colours from its corners' range: a 32 x 32 icon of two colours came
+    out with its black a dark red and stray squares about it (b73's first try, on a sheet)."""
+    px = image.convert('RGBA').load()
+    out = bytearray()
+    for by in range(0, image.height, 4):
+        for bx in range(0, image.width, 4):
+            block = [px[bx + i % 4, by + i // 4] for i in range(16)]
+            # alpha: the block's highest and lowest, and six steps between them
+            high, low = max(p[3] for p in block), min(p[3] for p in block)
+            steps = [high, low] + [((7 - k) * high + k * low) // 7 for k in range(1, 7)]
+            bits = 0
+            for i, p in enumerate(block):
+                bits |= (0 if high == low else min(range(8), key=lambda k: abs(steps[k] - p[3]))) << (3 * i)
+            out += bytes((high, low)) + bits.to_bytes(6, 'little')
+            # colour: the two visible pixels furthest apart, as 5:6:5
+            seen = [p[:3] for p in block if p[3] > 8] or [p[:3] for p in block]
+            first, second = max(((a, b) for a in seen for b in seen),
+                                key=lambda ab: sum((u - v) ** 2 for u, v in zip(*ab)))
+
+            def packed(c):
+                return ((c[0] * 31 + 127) // 255) << 11 | ((c[1] * 63 + 127) // 255) << 5 | (c[2] * 31 + 127) // 255
+
+            def spread(v):
+                r, g, b = v >> 11, (v >> 5) & 63, v & 31
+                return (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2)
+            c0, c1 = packed(first), packed(second)
+            e0, e1 = spread(c0), spread(c1)
+            four = [e0, e1, tuple((2 * u + v) // 3 for u, v in zip(e0, e1)), tuple((u + 2 * v) // 3 for u, v in zip(e0, e1))]
+            bits = 0
+            for i, p in enumerate(block):
+                bits |= min(range(4), key=lambda k: sum((u - v) ** 2 for u, v in zip(four[k], p[:3]))) << (2 * i)
+            out += c0.to_bytes(2, 'little') + c1.to_bytes(2, 'little') + bits.to_bytes(4, 'little')
+    return bytes(out)
+
+
 def patch_pictures(data, pictures=None, filters=None):
     """fe_ingame (bytes) with the 2008 HUD's pictures, or another package with `pictures` (name:
     how it is drawn) and `filters` (name: how it is made from the game's); returns (data,
@@ -1675,7 +1650,8 @@ def patch_pictures(data, pictures=None, filters=None):
             image = pictures[name]((width, height), box)
         stored = Image.new('RGBA', (wide, padded), (0, 0, 0, 0))
         stored.paste(image.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
-        blocks = proto_prompts.tile_bc(proto_prompts.encode_bc3(stored), wide // 4, padded // 4, 16)
+        encode = _bc3_small if wide * padded <= SMALL_PICTURE else proto_prompts.encode_bc3
+        blocks = proto_prompts.tile_bc(encode(stored), wide // 4, padded // 4, 16)
         at = pos + 16 + gheader
         if at + len(blocks) > pos + total:
             continue

@@ -103,58 +103,52 @@ class MenuPictureTests(unittest.TestCase):
         self.assertGreater(min(icon.getpixel((64, 6))[:3]), 150)       # the light edge
         self.assertEqual(set(pb.MAP_ICONS), {n.split('__')[1][:-4] for n in pb.MAP_PICTURES})
 
-    def test_a_minimap_icon_is_a_red_plate_with_a_pale_sign(self):
-        def solid(name):
-            icon = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
-            self.assertEqual(icon.getpixel((0, 0))[3], 0, name)        # round: clear in the corner
-            return icon, [px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] > 250]
-        red = (0xC4, 0x16, 0x18)
-        icon, colours = solid('event_kill')
-        self.assertIn(red, colours)                                # red out of the menus' film
-        self.assertNotIn((255, 0, 255), colours)
-        self.assertFalse([c for c in colours if max(c) < 80])      # no black plate (b40-b71)
-        self.assertGreater(sum(c == red for c in colours), sum(min(c) > 150 for c in colours))   # more plate than sign
-        self.assertGreater(min(icon.getpixel((16, 9))[:3]), 150)   # the skull's crown, pale
-        # an objective is the other way round: a pale disc, a red ring and sign
-        icon, colours = solid('objective_mission')
-        r, g, b = icon.getpixel((16, 1))[:3]                       # the ring (the scaling rings a little)
-        self.assertTrue(r > 170 and g < 60 and b < 60, (r, g, b))
-        self.assertGreater(min(icon.getpixel((16, 6))[:3]), 150)   # the disc inside it
-        r, g, b = icon.getpixel((16, 16))[:3]                      # the star
-        self.assertTrue(r > 170 and g < 60 and b < 60, (r, g, b))
-        # two colours to a style, and the clear pixels carry the plate's edge: the compressed
-        # picture holds two colours to a block (b40-b71: red squares about the signs)
-        for name, (_, _, style) in pb.MINIMAP_ICONS.items():
-            icon = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
-            clear = {px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] == 0}
-            self.assertEqual(clear, {pb.MINIMAP_LIGHT_PLATE if style == 'light' else red}, name)
-            sign = icon.getchannel('G').point(lambda v: 255 if (v > 150) == (style == 'red') else 0)
-            sign.paste(0, (0, 0), icon.getchannel('A').point(lambda a: 255 if a < 250 else 0))
-            if style == 'goal':                                    # its ring is red as its sign: the middle only
-                box = sign.crop((7, 7, 25, 25)).getbbox()
-                box = tuple(v + 7 for v in box)
-            else:
-                box = sign.getbbox()
-            self.assertAlmostEqual((box[0] + box[2]) / 2, 16, delta=1.5, msg=name)
-            self.assertAlmostEqual((box[1] + box[3]) / 2, 16, delta=1.5, msg=name)
-            self.assertGreater(max(box[2] - box[0], box[3] - box[1]), 15, name)    # the sign fills its plate
-        self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS) + len(pb.MINIMAP_AREAS))
+    def test_a_minimap_event_icon_is_the_games_with_red_for_its_white(self):
+        from PIL import Image
+        game = Image.new('RGBA', (32, 32), (0, 0, 0, 0))             # as the game's: white on black
+        game.paste((0, 0, 0, 255), (4, 4, 28, 28))
+        game.paste((255, 255, 255, 255), (4, 4, 28, 8))
+        game.paste((128, 128, 128, 200), (10, 12, 14, 16))
+        name = 'hud_minimap_event_kill_diffuse.dds'
+        icon = pb.PERMANENT_FILTERS[name](game)(game.copy())
+        self.assertEqual(icon.getpixel((16, 5)), (0xC4, 0x16, 0x18, 255))      # its white: the HUD's red
+        self.assertEqual(icon.getpixel((16, 20)), (0x10, 0x0E, 0x0E, 255))     # its black stays
+        r, g, b, a = icon.getpixel((12, 14))                                   # between them, its alpha kept
+        self.assertTrue(0x10 < r < 0xC4 and g < 0x16 and a == 200, (r, g, b, a))
+        self.assertEqual(icon.getchannel('A').tobytes(), game.getchannel('A').tobytes())   # its shape as it is
+        self.assertEqual(icon.getpixel((0, 0)), (0x10, 0x0E, 0x0E, 0))         # clear: the black under it
+        self.assertEqual(set(pb.PERMANENT_FILTERS), {f'hud_minimap_event_{n}_diffuse.dds' for n in pb.MINIMAP_EVENTS})
+        # the objectives', the bases' and the hives' icons are the game's own: neither drawn nor changed
+        changed = set(pb.PERMANENT_FILTERS) | set(pb.PERMANENT_PICTURES)
+        for kind in ('objective_mission', 'objective_goto', 'base', 'hive', 'enemysmall'):
+            self.assertNotIn(f'hud_minimap_{kind}_diffuse.dds', changed)
         # the areas laid over the map (the zones' colour, the events' discs and rings): none in 2008
+        self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_AREAS))
         for name in pb.MINIMAP_AREAS:
             area = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
             self.assertEqual(area.getchannel('A').getextrema(), (0, 0), name)
         self.assertTrue(set(pb.MINIMAP_PICTURES) <= set(pb.PERMANENT_PICTURES))
 
-    def test_the_minimap_bases_and_hives_are_light_with_a_black_sign(self):
-        # the game also draws them large over their ground: a black plate there blacks the map out
-        for name in pb.MINIMAP_LIGHT:
-            icon = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
-            solid = [px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] > 250]
-            light = [c for c in solid if min(c) > 150]
-            dark = [c for c in solid if max(c) < 60]
-            self.assertGreater(len(light), len(dark), name)
-            self.assertTrue(dark, name)
-            self.assertFalse([c for c in solid if c[0] > 150 and c[1] < 80], name)    # no red
+    def test_a_small_picture_of_two_colours_keeps_them_when_compressed(self):
+        import io
+        import struct as st
+        from PIL import Image
+        red, ink = (0xC4, 0x16, 0x18), (0x10, 0x0E, 0x0E)
+        picture = Image.new('RGBA', (32, 32), ink + (0,))
+        for y in range(4, 28):
+            for x in range(4, 28):
+                picture.putpixel((x, y), (red if (x // 3 + y // 5) % 2 else ink) + (255,))
+        blocks = pb._bc3_small(picture)
+        self.assertEqual(len(blocks), 64 * 16)
+        dds = st.pack('<4sIIIIIII44xIII20xI16x', b'DDS ', 124, 0x1007, 32, 32, 0, 0, 1, 32, 4,
+                      st.unpack('<I', b'DXT5')[0], 0x1000) + blocks
+        back = Image.open(io.BytesIO(dds)).convert('RGBA')
+        for y in range(32):
+            for x in range(32):
+                want, got = picture.getpixel((x, y)), back.getpixel((x, y))
+                self.assertEqual(got[3], want[3], (x, y))
+                if want[3]:
+                    self.assertLess(max(abs(u - v) for u, v in zip(want[:3], got[:3])), 9, (x, y, got))
 
     def test_the_health_fill_is_a_red_bar_bound_in_black_wire(self):
         atlas = pb._health_atlas((512, 256), (0, 0, 512, 256))

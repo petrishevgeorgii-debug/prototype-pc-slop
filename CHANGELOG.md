@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b72 that led to it, newest first:
+The test builds b1-b73 that led to it, newest first:
+
+### Changed (b73)
+- **The minimap's icons are the game's own again, changed a little** (b72's flat red discs: "not in the style at all", in the game; asked for: the game's icons, changed a little). The mod no longer draws them. The events' icons, a white outline and sign on black, get the HUD's red for their white (red and black, as the player's arrow and the health bar); the objectives' stay white, so the mission's goals stand out among them; the bases, the hives and the enemies' marks are untouched. With two colours to an icon the compressed picture has nothing to smear, which was half of what looked strange in b40-b71.
+- **The pause map's tags have their earlier signs back** (the wing, the footprint, the jagged burst, the strand, the three crescents): b72 had changed them to match its own minimap signs, and they are modelled on the game's drawings, which the minimap now shows.
+- **Small pictures are compressed with care** (`_bc3_small`, up to 64 x 64): each 4 x 4 block's two colours are the two of its pixels furthest apart, every pixel given the nearest of the block's four. Pillow's writer, which the larger pictures still go through, turned a red and black icon's black to a dark red and left stray squares about it.
+- Seen pasted over a screenshot of the minimap, through the same compression as in the game; not yet in the game itself.
 
 ### Changed (b72)
 - **The minimap's icons are drawn again ("somehow strange", in the game)**: b40-b71 drew them as the pause map's tags, a black plate with a small red sign. On the minimap's ring they were black blobs, the sign too small to read at 32 pixels, and the compressed picture (two colours to a 4 x 4 block) smeared red squares about each sign. They are now as the 2008 HUD's own badge beside the minimap: a flat red plate with a pale sign that fills it (round for the events, a square for the military's, a hexagon for the infected's), and the mission's objectives the other way round, a pale disc in a red ring with a red sign. The bases and hives keep their light plates. Each style has two colours and no more, and the clear pixels about a plate carry its colour, so the compression has nothing to smear (the worst error after it fell from red squares to nothing to be seen).
