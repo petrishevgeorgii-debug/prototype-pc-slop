@@ -54,19 +54,24 @@ def pack(loose, target):
     return where
 
 
-def mods(game, out, log):
+# The mods' sets that are checked: the 2008 mod whole, and the alpha mod's HUD alone.
+SETS = {'the 2008 mod': dict(beta_hud=True), 'the alpha HUD': dict(alpha_hud=True)}
+
+
+def mods(game, out, log, beta_hud=False, alpha_hud=False):
     """The mods' override roots for `game`, in the runtime's order (as run.py makes them)."""
     roots = []
     root = proto_prompts.generate(game, out / 'prompts', proto_controls.layout(''), log=log)
     if root:
         roots = [str(root)]
-    if proto_menu.generate(game, out / 'menu', log=log, base_roots=roots, beta_hud=True):
+    if proto_menu.generate(game, out / 'menu', log=log, base_roots=roots, beta_hud=beta_hud, alpha_hud=alpha_hud):
         roots = [str(out / 'menu'), *roots]
-    if proto_films.generate(game, out / 'films', log=log, base_roots=roots):
-        films = str(out / 'films')
-        roots = [*roots, films] if proto_films.list_path(films).is_file() else [films, *roots]
-    if proto_font.generate(game, out / 'font', base_roots=roots, log=log):
-        roots = [str(out / 'font'), *roots]
+    if beta_hud:
+        if proto_films.generate(game, out / 'films', log=log, base_roots=roots):
+            films = str(out / 'films')
+            roots = [*roots, films] if proto_films.list_path(films).is_file() else [films, *roots]
+        if proto_font.generate(game, out / 'font', base_roots=roots, log=log):
+            roots = [str(out / 'font'), *roots]
     return roots
 
 
@@ -84,9 +89,19 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     where = pack(loose, work / 'game')
     print(f'{len(where)} files packed into {len(PACKED)} archives')
+    failed = 0
+    for label, switches in SETS.items():
+        failed += check(loose, work, where, label, switches)
+    return 1 if failed else 0
+
+
+def check(loose, work, where, label, switches):
+    """One set of the mods on both games; returns how many files differ."""
+    print(f'=== {label}')
+    tag = label.split()[-1]
     said = {'loose': [], 'archives': []}
-    loose_roots = mods(loose, work / 'out-loose', said['loose'].append)
-    packed_roots = mods(work / 'game', work / 'out-archives', said['archives'].append)
+    loose_roots = mods(loose, work / f'out-loose-{tag}', said['loose'].append, **switches)
+    packed_roots = mods(work / 'game', work / f'out-archives-{tag}', said['archives'].append, **switches)
     for kind in said:
         print(f'--- the {kind} game\'s log')
         print('\n'.join('    ' + line for line in said[kind]))
@@ -115,7 +130,8 @@ def main():
     print(f'{same} files read the same from both games, {changed} of them changed by the mods')
     for path in wrong:
         print(f'DIFFERENT: {path}')
-    return 1 if wrong else 0
+    return len(wrong)
+
 
 
 if __name__ == '__main__':

@@ -277,7 +277,8 @@ def prototype_menu(env, game, out, derived):
     language = resolve_language(None, env, env['THEORDER_CONFIG'], graphics_options)
     try:
         root = proto_menu.generate(game, out / 'menu', log=lambda m: print(m, flush=True), base_roots=others,
-                                   language=language, beta_hud=get_env(env, 'BETA_HUD') == '1')
+                                   language=language, beta_hud=get_env(env, 'BETA_HUD') == '1',
+                                   alpha_hud=get_env(env, 'ALPHA_HUD') == '1')
     except (OSError, ValueError, ImportError) as error:
         print(f'Menu: the game\'s options screens stay ({error})', flush=True)
         return

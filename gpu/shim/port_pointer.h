@@ -16,6 +16,9 @@ bool Wanted();
 /// whatever the setting. Above 60 FPS the frame rate drops to 60 meanwhile (VideoOut).
 bool MenusUp();
 
+/// A value of the game's (theordergpu_game_value: 0 is Alex's health, 0..1), below 0 while unknown.
+float GameValue(int which);
+
 /// The window: a mouse event while Wanted().
 void Event(const SDL_Event& event, SDL_Window* window);
 

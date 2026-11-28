@@ -123,6 +123,26 @@ bool MenusUp() {
 }
 } // namespace PortPointer
 
+// port: values of the game's for the presenter (theordergpu_game_value). Kept as the value plus
+// two, so that the zero they start at reads as unknown (below 0).
+namespace {
+std::atomic<float> game_values[THEORDER_VALUE_COUNT];
+}
+
+extern "C" void theordergpu_game_value(int which, float value) {
+    if (which >= 0 && which < THEORDER_VALUE_COUNT) game_values[which].store(value + 2.0f);
+}
+
+extern "C" float theordergpu_game_value_get(int which) {
+    return which >= 0 && which < THEORDER_VALUE_COUNT ? game_values[which].load() - 2.0f : -2.0f;
+}
+
+namespace PortPointer {
+float GameValue(int which) {
+    return theordergpu_game_value_get(which);
+}
+} // namespace PortPointer
+
 extern "C" int theordergpu_pointer_mode(int on) {
     using namespace PortPointer;
     if (on >= 0) {

@@ -98,6 +98,13 @@ typedef struct {
 } TheOrderPointer;
 /* mode 1: the game's menus are up, 0: playing, -1: unchanged; returns 1 while the cursor shows. */
 int theordergpu_pointer_mode(int mode);
+/* A value of the game's for the presenter (the game layer sets it, any thread reads it):
+ * THEORDER_VALUE_HEALTH, Alex's health as a part of his full health, 0..1, or below 0 while it
+ * is not known (the alpha mod's red screen edges). */
+#define THEORDER_VALUE_HEALTH 0
+#define THEORDER_VALUE_COUNT 4
+void theordergpu_game_value(int which, float value);
+float theordergpu_game_value_get(int which);
 void theordergpu_pointer_take(TheOrderPointer *out);
 /* Left clicks in the window since the last call (in game, in the menus, in a movie): the game
  * layer skips a playing movie with one, as the PC version did (game/p1/menu_mouse.cpp). */
@@ -157,6 +164,8 @@ typedef struct TheOrderGameMenu {
     void (*save_menu_ready)(void);
     int (*save_menu_take)(TheOrderSaveMenu *out);
     void (*save_menu_done)(int choice);
+    /* A value of the game's for the presenter (theordergpu_game_value). */
+    void (*game_value)(int which, float value);
 } TheOrderGameMenu;
 const TheOrderGameMenu *theordergpu_game_menu(void);
 /* Number of symbols registered by the vendored libraries (diagnostics). */

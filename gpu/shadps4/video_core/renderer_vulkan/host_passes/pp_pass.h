@@ -36,6 +36,8 @@ public:
         float split = 0.0f;    ///< ... the shadows cooler, the lights warmer
         float sharp = 0.0f;    ///< ... fine detail raised
         float vignette = 0.0f; ///< ... the corners darker
+        float alpha = 0.0f;    ///< the alpha mod's picture: the earliest footage's golden-orange
+        float edge = 0.0f;     ///< ... the screen's sides red, by Alex's lost health (0..1)
     };
 
     void Create(vk::Device device, vk::Format surface_format);

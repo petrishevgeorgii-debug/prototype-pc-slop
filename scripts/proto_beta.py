@@ -776,10 +776,14 @@ MAP_BLOCK = (34, 33, 33)         # its blocks: dark charcoal ...
 MAP_BLOCK_ALPHA = 205            # ... a little see-through: the ground shows in the minimap
 
 
-def _grey_map(original):
+def _grey_map(original, street_colour=None, block_colour=None, block_alpha=None):
     """The city map (the minimap's and the pause map's picture) as in 2008: flat light grey
     streets (as wide as the game's with their outlines) with a rough, inked edge on dark charcoal blocks that let the ground through a little;
-    the game's has narrower mid grey streets with light outlines on black."""
+    the game's has narrower mid grey streets with light outlines on black. (Other colours: the
+    alpha mod's map, scripts/proto_alpha.py.)"""
+    street_colour, block_colour = street_colour or MAP_STREET, block_colour or MAP_BLOCK
+    block_alpha = MAP_BLOCK_ALPHA if block_alpha is None else block_alpha
+
     def f(image):
         from PIL import Image, ImageChops, ImageFilter
         w, h = original.size
@@ -791,10 +795,10 @@ def _grey_map(original):
         park = ImageChops.multiply(light.point(lambda v: min(255, v * 4)), land)   # dark paths stay faint
         grain = _noise((w, h), 2010, 0.8).point(lambda v: 128 + (v - 128) // 12)
         block = Image.merge('RGB', [ImageChops.add(Image.new('L', (w, h), c), park.point(lambda v: v // 10), 1, 0)
-                                    for c in MAP_BLOCK])
-        road = Image.merge('RGB', [ImageChops.add(Image.new('L', (w, h), c), grain, 1, -128) for c in MAP_STREET])
+                                    for c in block_colour])
+        road = Image.merge('RGB', [ImageChops.add(Image.new('L', (w, h), c), grain, 1, -128) for c in street_colour])
         rgb = Image.composite(road, block, street)
-        a = Image.composite(alpha, Image.composite(Image.new('L', (w, h), MAP_BLOCK_ALPHA), alpha, land), street)
+        a = Image.composite(alpha, Image.composite(Image.new('L', (w, h), block_alpha), alpha, land), street)
         out = Image.composite(rgb, original.convert('RGB'), land)
         out.putalpha(a)
         return out

@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 79
+BETA = 80
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
@@ -152,6 +152,10 @@ DEFAULTS = {
     # look, part by part. Its picture is a look of its own: with it on, the 2008 mod's picture,
     # light and glow are not used.
     'remaster_look': False,
+    # The alpha mod (Extras > Mods), the port's third: the game as its earliest footage shows it.
+    # Its picture is a look of its own, as the remaster's; its HUD takes the HUD from the 2008
+    # mod's (the menus stay whose they are).
+    'alpha_look': False, 'alpha_hud': False,
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -298,13 +302,19 @@ def game_environment(values):
     # the Web of Intrigue's films in the main menu (scripts/proto_films.py).
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
     remaster = bool(values.get('remaster_look'))
+    alpha = bool(values.get('alpha_look')) and not remaster
+    own_look = remaster or alpha
     env['THEORDER_BETA'] = ('c' if values.get('beta_camera') else '') + \
-        ('l' if values.get('beta_light') and not remaster else '')
+        ('l' if values.get('beta_light') and not own_look else '') + \
+        ('h' if values.get('alpha_hud') else '')      # (h: Alex's health to the screen's edges)
+    env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_hud') else '0'
     env['THEORDER_BETA_FILMS'] = '1' if values.get('beta_hud') and values.get('beta_menu_films', True) else '0'
-    env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') and not remaster else '0'
+    env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') and not own_look else '0'
     env['THEORDER_BETA_FONT'] = '1' if values.get('beta_hud') and values.get('beta_font', True) else '0'
     if remaster:
         env['THEORDER_LOOK'] = 'remaster'
+    elif alpha:
+        env['THEORDER_LOOK'] = 'alpha'
     elif values.get('beta_look'):
         env['THEORDER_LOOK'] = 'beta2008'
     else:

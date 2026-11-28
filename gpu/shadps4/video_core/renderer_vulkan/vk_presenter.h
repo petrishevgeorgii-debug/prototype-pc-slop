@@ -126,6 +126,8 @@ private:
     HostPasses::PostProcessingPass::Settings pp_settings{};
     bool look_beta2008 = false; ///< port: THEORDER_LOOK=beta2008 (the 2008 beta mod's grade)
     bool look_remaster = false; ///< port: THEORDER_LOOK=remaster (the remaster mod's picture)
+    bool look_alpha = false;    ///< port: THEORDER_LOOK=alpha (the alpha mod's picture)
+    bool edge_alpha = false;    ///< port: THEORDER_BETA has h (the alpha mod's HUD: health as red screen edges)
     bool menus_beta2008 = false; ///< port: THEORDER_BETA_HUD=1 (the mod's interface): the game's menus as film
     bool bloom_beta2008 = false; ///< port: THEORDER_BLOOM=1 (the mod's glow)
     bool light_beta2008 = false; ///< port: THEORDER_BETA has l (the mod's light: the game's bright second day profile)

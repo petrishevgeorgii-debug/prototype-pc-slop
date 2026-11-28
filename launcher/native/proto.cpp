@@ -1055,6 +1055,14 @@ Content extras(const std::string &cat) {
         beta("remaster_look", "Картинка ремастера", "Remaster picture",
              "Игра как она есть, но картинка сочнее: больше контраста, глубже чёрный, тени чуть холоднее, а свет теплее, цвета насыщеннее, мягкое свечение вокруг яркого, больше мелких деталей, углы кадра чуть темнее. Только во время игры. Пока включено, «Картинка 2008», «Свечение 2008» и «Свет 2008» не действуют.",
              "The game as it is with a fuller picture: more contrast, deeper blacks, cooler shadows and warmer lights, stronger colours, a soft glow round what is bright, more fine detail, slightly darker corners. In play only. While it is on, the 2008 picture, glow and light are not used.");
+        // The port's third mod: the game as its earliest footage shows it.
+        c.items.push_back(head(ru() ? "Альфа" : "Alpha"));
+        beta("alpha_look", "Картинка альфы", "Alpha picture",
+             "Картинка как в самой ранней записи игры: всё в золотисто-оранжевом, светлее, небо и блики бледно-жёлтые, сильное свечение. Подогнана по кадрам той записи. Только во время игры. Пока включено, картинки, свет и свечение «Беты 2008» не действуют; «Картинка ремастера» имеет приоритет над этой.",
+             "The picture of the game's earliest footage: golden-orange throughout, brighter, a pale yellow sky and highlights, a heavy glow. Fitted to that footage's frames. In play only. While it is on, the 2008 picture, light and glow are not used; the remaster picture comes before this one.");
+        beta("alpha_hud", "Интерфейс альфы", "Alpha HUD",
+             "Интерфейс как в самой ранней записи: на экране только маленькая карта в левом нижнем углу — белые улицы на тёмной шестиугольной плашке в тонкой рамке о четырёх концах. Полосы здоровья нет: чем меньше здоровья, тем сильнее краснеют края экрана. Диски маскировки и тревоги убраны: рамка карты желтеет и краснеет при тревоге. Меню остаются как есть.",
+             "The HUD of the earliest footage: only a small map in the bottom left corner, white streets on a dark six-sided plate in a thin frame of four points. No health bar: the lower the health, the redder the screen's sides. The disguise and alert discs are gone: the map's frame goes yellow and red with the alert. The menus stay as they are.");
         c.items.push_back(head(t("shaderMods")));
         const Json &mods = ST["mods"];
         for (size_t i = 0; i < mods["named"].size(); ++i) {

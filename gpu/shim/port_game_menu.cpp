@@ -538,7 +538,7 @@ const TheOrderGameMenu kMenu = {Count, Label, Choices, Choice, Get, Set, Reset, 
                                 theordergpu_pointer_mode, theordergpu_pointer_take,
                                 theordergpu_pointer_clicks, TrainerOpen, TrainerActions, PressOptions,
                                 PressPause, ConsoleTake, ConsolePrint, HudToggle,
-                                SaveMenuReady, SaveMenuTake, SaveMenuDone};
+                                SaveMenuReady, SaveMenuTake, SaveMenuDone, theordergpu_game_value};
 
 } // namespace
 

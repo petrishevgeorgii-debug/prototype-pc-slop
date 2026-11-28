@@ -246,9 +246,20 @@ __port_beta = function(flags)
       end
     end
   end
-  if #errors > 0 then return table.concat(errors, '; ') end
-  if B.say then local say = B.say; B.say = nil; return say end
-  return nil
+  -- The alpha mod's HUD has no health bar: Alex's health goes to the port each frame, as
+  -- "hp <part of his full health>", before any message.
+  local hp = nil
+  if string.find(flags, 'h', 1, true) and go_GetHealth and go_GetMaxHealth and PLAYER_1 then
+    local ok, now, full = pcall(function() return go_GetHealth(PLAYER_1), go_GetMaxHealth(PLAYER_1) end)
+    if ok and type(now) == 'number' and type(full) == 'number' and full > 0 then
+      hp = string.format('hp %.3f', math.max(0, math.min(1, now / full)))
+    end
+  end
+  local say = nil
+  if #errors > 0 then say = table.concat(errors, '; ')
+  elseif B.say then say = B.say; B.say = nil end
+  if hp then return say and (hp .. '|' .. say) or hp end
+  return say
 end
 )LUA";
 
@@ -286,8 +297,23 @@ void BetaRun(const char* flags) {
         }
     };
     Guest::Call<void>(kPushString, manager, flags);
-    if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString)
-        note(Guest::Call<const char*>(kToLString, lua, -1, nullptr));
+    if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
+        const char* text = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
+        if (text && std::strncmp(text, "hp ", 3) == 0) {  // Alex's health for the presenter, then any message
+            char* end = nullptr;
+            const float health = std::strtof(text + 3, &end);
+            const TheOrderGameMenu* menu = Native::Menu();
+            if (menu && menu->game_value) menu->game_value(THEORDER_VALUE_HEALTH, health);
+            static bool told = false;
+            if (!told) {
+                std::printf("Alpha: Alex's health goes to the screen's edges (%.2f now)\n", health);
+                std::fflush(stdout);
+                told = true;
+            }
+            text = end && *end == '|' ? end + 1 : nullptr;
+        }
+        note(text);
+    }
     Guest::Call<void>(kSetTop, manager, top);
 }
 

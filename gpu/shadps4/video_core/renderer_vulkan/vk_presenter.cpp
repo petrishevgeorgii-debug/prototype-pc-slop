@@ -197,6 +197,17 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         look_beta2008 = light_beta2008 = bloom_beta2008 = false;
         LOG_INFO(Render_Vulkan, "Look: the remaster mod's (THEORDER_LOOK=remaster), in play only");
     }
+    // port: the alpha mod's picture (THEORDER_LOOK=alpha): the golden-orange of the game's
+    // earliest footage, with its heavy glow. A look of its own, as the remaster's.
+    if (const char* look = std::getenv("THEORDER_LOOK"); look && std::strcmp(look, "alpha") == 0) {
+        look_alpha = true;
+        look_beta2008 = light_beta2008 = bloom_beta2008 = false;
+        LOG_INFO(Render_Vulkan, "Look: the alpha mod's (THEORDER_LOOK=alpha), in play only");
+    }
+    // ... and its HUD's health (THEORDER_BETA with h): the screen's sides red by the health lost.
+    if (const char* beta = std::getenv("THEORDER_BETA"); beta && std::strchr(beta, 'h')) {
+        edge_alpha = true;
+    }
     if (const char* hud = std::getenv("THEORDER_BETA_HUD"); hud && std::strcmp(hud, "1") == 0) {
         menus_beta2008 = true;
         LOG_INFO(Render_Vulkan, "Menus: the 2008 beta mod's (THEORDER_BETA_HUD=1), black and white film");
@@ -640,6 +651,22 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.bloom = mix < 0.01f ? 0.0f : 0.32f * mix;
             pp_settings.sharp = 0.5f * mix;
             pp_settings.vignette = 0.44f * mix;
+        }
+        if (look_alpha) {
+            static float mix = 0.0f;
+            mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
+            pp_settings.alpha = mix;
+            pp_settings.bloom = mix < 0.01f ? 0.0f : 0.5f * mix;
+        }
+        if (edge_alpha) {
+            // Nothing above seven tenths of his health; all of it at an eighth. It follows the
+            // health over a few frames, and is gone in the menus.
+            static float edge = 0.0f;
+            const float health = PortPointer::GameValue(0);
+            const float want = PortPointer::MenusUp() || health < 0.0f ? 0.0f
+                               : std::clamp((0.70f - health) / 0.575f, 0.0f, 1.0f);
+            edge += (want - edge) * 0.10f;
+            pp_settings.edge = edge < 0.004f ? 0.0f : edge;
         }
         if (menus_beta2008) {
             static float menu = 0.0f, seed = 0.0f;

@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 53        # of this script's output (part of the cache key)
+VERSION = 54        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -567,7 +567,7 @@ def identify(movie):
     return found[0] if len(found) == 1 else None
 
 
-def patch_all(movies, label, trainer=None, beta_hud=False):
+def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False):
     """{name: patched movie} from {name: movie}: the Video and Controller rows, the overlay's
     toggles and, with `label` and every movie it needs, the Display screen."""
     out = {}
@@ -602,7 +602,13 @@ def patch_all(movies, label, trainer=None, beta_hud=False):
             out[CONTROLS] = button_hit_boxes(movies[CONTROLS])
         except (ValueError, struct.error, IndexError):
             pass  # another build: the buttons stay as they are
-    if beta_hud and BETA_HUD in movies:
+    if alpha_hud and BETA_HUD in movies:      # the alpha mod's HUD (it takes the HUD from the 2008 mod's)
+        try:
+            import proto_alpha
+            out[BETA_HUD] = proto_alpha.patch_hud(movies[BETA_HUD])
+        except (ValueError, StopIteration, IndexError, struct.error):
+            pass  # another build of the HUD: it stays as it is
+    elif beta_hud and BETA_HUD in movies:
         try:
             import proto_beta
             out[BETA_HUD] = proto_beta.patch_hud(movies[BETA_HUD])
@@ -1226,6 +1232,14 @@ def loose_movie(path):
     return movie
 
 
+def hud_pictures(alpha_hud):
+    """(pictures, filters) of the HUD's package: the alpha mod's, or the 2008 mod's (None: its own)."""
+    if not alpha_hud:
+        return None, None
+    import proto_alpha
+    return proto_alpha.ALPHA_PICTURES, proto_alpha.ALPHA_FILTERS
+
+
 def made_display(out):
     """Whether the last generate() into `out` made the Display screen."""
     try:
@@ -1234,7 +1248,7 @@ def made_display(out):
         return False
 
 
-def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False):
+def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False, alpha_hud=False):
     """Writes the patched menu movies into `out` (cached); returns `out`, or None when they could
     not be made. Loose files (p1/art/hud/*.gfx) become files; archives get a patch each, which
     includes the patch of the same archive in the first of `base_roots` that has one (the
@@ -1244,7 +1258,8 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     hud = Path(game) / HUD
     sources = [hud / n for n in (*SCREENS, OVERLAY)]
     display_sources = [hud / n for n in DISPLAY_INPUTS]
-    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD, BETA_PAUSE) if beta_hud else ()))]
+    quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD, BETA_PAUSE) if beta_hud else ()),
+                                      *((BETA_HUD,) if alpha_hud and not beta_hud else ()))]
     archives = sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
     loose = all(s.is_file() for s in sources)
     if not loose and not archives:
@@ -1262,7 +1277,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     # The 2008 HUD's pictures go into the HUD package (fe_ingame): the prompts' copy of it when
     # they made one (its button pictures stay), else the game's.
     hud_package = None
-    if beta_hud and loose:
+    if (beta_hud or alpha_hud) and loose:
         hud_package = next((Path(r) / str(HUD).replace('\\', '/').lower() / 'fe_ingame.p3d.rz' for r in base_roots
                             if (Path(r) / str(HUD).replace('\\', '/').lower() / 'fe_ingame.p3d.rz').is_file()), hud / 'fe_ingame.p3d.rz')
         if not hud_package.is_file():
@@ -1293,7 +1308,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             alex_package = None
     inputs.extend(p for p in (pause_package, front_package, permanent_package, alex_package) if p)
     key = hashlib.sha256(json.dumps({
-        'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud),
+        'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud), 'alpha_hud': bool(alpha_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
         'bases': {name: fingerprint(p) for name, p in bases.items()}},
         sort_keys=True).encode()).hexdigest()
@@ -1331,7 +1346,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                         continue
                     movies[extra.name] = movie
             target.mkdir(parents=True, exist_ok=True)
-            patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud)
+            patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud, alpha_hud)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             pause_bar = patched.pop('.pause', None)
@@ -1340,10 +1355,10 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             if hud_package:
                 import proto_beta
                 import proto_prompts
-                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(hud_package))
+                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(hud_package), *hud_pictures(alpha_hud))
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_ingame.p3d.rz', package)
-                log(f'Beta 2008: {pictures} HUD pictures in the 2008 style')
+                log(f'Alpha: {pictures} HUD pictures as the alpha\'s' if alpha_hud else f'Beta 2008: {pictures} HUD pictures in the 2008 style')
             if pause_package and pause_bar:
                 import proto_beta
                 import proto_prompts
@@ -1390,7 +1405,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 return None
             display = all(n in found for n in DISPLAY_INPUTS)
             patched = patch_all({n: places[0][2] for n, places in found.items()}, label if display else None,
-                                trainer_label(language), beta_hud)
+                                trainer_label(language), beta_hud, alpha_hud)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             pause_bar = patched.pop('.pause', None)
@@ -1402,6 +1417,16 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
             # The 2008 mod's pictures: the packages are members of the archives as the movies
             # are (b22-b77 drew them for loose files only: with the game in archives the HUD
             # had the 2008 layout over the game's own pictures, seen in a player's game).
+            if alpha_hud and not beta_hud:      # the alpha mod's HUD alone: its pictures in the HUD's package
+                import proto_beta
+                count = 0
+                for path, entry_at, data, packed in archive_packages(archives, bases).get('fe_ingame', []):
+                    package, n = proto_beta.patch_pictures(data, *hud_pictures(True))
+                    if n:
+                        member_of(path, entry_at, package, packed)
+                        count += n
+                log(f'Alpha: {count} HUD pictures as the alpha\'s' if count else
+                    'Alpha: the HUD keeps the game\'s pictures (its package was not found in the archives)')
             if beta_hud:
                 import proto_beta
                 packages = archive_packages(archives, bases)
@@ -1409,7 +1434,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                 front = fronts[0][2] if fronts else None
                 made = {}
                 for kind, pictures, filters in (
-                        ('fe_ingame', None, None),
+                        ('fe_ingame', *hud_pictures(alpha_hud)),
                         ('fe_pause', proto_beta.pause_pictures(front), proto_beta.PAUSE_FILTERS) if pause_bar else ('', None, None),
                         ('fe_frontend', proto_beta.FRONT_PICTURES, proto_beta.front_filters(front) if front else None),
                         ('fe_permanent', proto_beta.PERMANENT_PICTURES, None)):
@@ -1425,7 +1450,8 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
                         made['alex'] = 1
                 if pause_bar and not made.get('fe_pause'):   # without the bar's picture the list stays the game's
                     patched.pop(BETA_PAUSE, None)
-                log(f'Beta 2008: {made.get("fe_ingame", 0)} HUD pictures in the 2008 style' if made.get('fe_ingame') else
+                log(f'Alpha: {made.get("fe_ingame", 0)} HUD pictures as the alpha\'s' if made.get('fe_ingame') and alpha_hud else
+                    f'Beta 2008: {made.get("fe_ingame", 0)} HUD pictures in the 2008 style' if made.get('fe_ingame') else
                     'Beta 2008: the HUD keeps the game\'s pictures (its package was not found in the archives)')
                 if made.get('fe_pause'):
                     log('Beta 2008: the pause menu\'s list, its chosen button on a bar of barbed wire')
@@ -1455,7 +1481,10 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False)
     quits = [n for n in QUIT_INPUTS if n in patched]
     log(f'Menu: quit to the desktop from {" and ".join({"protomainmenu.gfx": "the main menu", "protoquit.gfx": "the pause menu"}[n] for n in quits)}'
         if quits else 'Menu: no quit to the desktop (the main menu and quit screens were not found or not recognised)')
-    if beta_hud:
+    if alpha_hud:
+        log('Alpha: the HUD is the alpha\'s: a small map in the corner, no health bar' if BETA_HUD in patched else
+            'Alpha: the HUD stays (protohud.gfx not found or not recognised)')
+    elif beta_hud:
         log('Beta 2008: the minimap\'s ring takes the alert\'s colour' if BETA_HUD in patched else
             'Beta 2008: the HUD stays (protohud.gfx not found or not recognised)')
     log('Menu: PROTOTYPE starts without the bundle\'s game menu' if LEGAL in patched else

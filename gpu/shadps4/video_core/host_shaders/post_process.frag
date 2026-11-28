@@ -43,6 +43,11 @@ layout (push_constant) uniform settings {
     float split;
     float sharp;
     float vignette;
+    // The alpha mod's picture (identity at 0, 0). alpha: the golden-orange picture of the earliest
+    // footage. edge: the screen's sides go red (0..1, the more the lower Alex's health: that
+    // build shows his health so, and has no bar).
+    float alpha;
+    float edge;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -74,6 +79,19 @@ vec3 look(vec3 c) {
         // that shows it) goes a pale grey-white.
         float w = smoothstep(-0.01, 0.08, c.b - c.r) * smoothstep(0.30, 0.55, luma) * pp.sky;
         c = mix(c, (luma * 0.55 + 0.45) * vec3(0.97, 0.975, 0.98), w);
+        luma = dot(c, weights);
+    }
+    if (pp.alpha > 0.0) {
+        // Fitted to the footage (scratch: 37 of its frames against four of the game's, the
+        // brightness tenth by tenth and the colour by brightness): the picture lifted and
+        // brighter with a soft top, and a cast of 1.45, 0.92, 0.48 on red, green and blue,
+        // which leaves the brightness as it is; the reds reach white first, so the lights go a
+        // pale yellow as the footage's do. A colour keeps its own hue about the cast.
+        vec3 k = clamp(c, 0.0, 1.0);
+        float l = dot(k, weights);
+        float y = 0.05 + 1.215 * (1.0 - pow(1.0 - l, 1.26));
+        vec3 hue = mix(vec3(1.0), k / max(l, 1e-4), smoothstep(0.0, 0.02, l));
+        c = mix(c, y * hue * vec3(1.45, 0.919, 0.48), pp.alpha);
         luma = dot(c, weights);
     }
     if (pp.curve > 0.0) {
@@ -164,6 +182,14 @@ void main() {
         // its darker surroundings, and a bright surface is not made brighter by itself (b63-b66
         // laid the glow over everything as a screen, which washed a bright scene out to white).
         if (pp.bloom > 0.0) c += pp.bloom * max(glow() - clamp(c, 0.0, 1.0), vec3(0.0));
+        if (pp.edge > 0.0) {
+            // The sides of the screen in red, further in the lower the health; the picture's own
+            // light and dark show through it a little.
+            float side = abs(uv.x - 0.5) * 2.0 + 0.22 * pow(abs(uv.y - 0.5) * 2.0, 2.0);
+            float w = smoothstep(1.0 - 0.50 * pp.edge, 1.08, side) * min(1.0, pp.edge * 1.6);
+            float light = dot(clamp(c, 0.0, 1.0), weights);
+            c = mix(c, vec3(0.82, 0.05, 0.06) * (0.55 + 0.6 * light), w * 0.92);
+        }
         if (pp.vignette > 0.0) {
             float far = clamp(length((uv - 0.5) * vec2(1.0, 0.9)) - 0.25, 0.0, 1.0);
             c *= 1.0 - pp.vignette * far * sqrt(far);
