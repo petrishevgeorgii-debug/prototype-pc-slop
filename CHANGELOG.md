@@ -5,7 +5,12 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b74 that led to it, newest first:
+The test builds b1-b75 that led to it, newest first:
+
+### Changed (b75)
+- **The skull is drawn again** (asked for): a mean skull with a broad crown, slanted sockets, a nose and a narrow jaw with teeth, in place of the round head with round eyes; with crossed bones for a large target, each bone with its two knobs.
+- **The Web of Intrigue's sign is a head from the side with its brain marked**, as the game's own icon, in place of the hooded figure (asked for: something else).
+- Both on the minimap and on the pause map's tags. Seen on a sheet and pasted over a screenshot of the minimap, not yet in the game.
 
 ### Changed (b74)
 - **The minimap's icons as the April 2008 build would have drawn the game's set** (b73's game icons with red for their white: "edit them to what they would be in the beta"). That build's marks have no plate: the marker over a target in its video is red chevrons and an arrow with nothing behind them, and its HUD is ink. So each icon is its sign alone, cut by hand, in the HUD's red with a line of black ink about it, filling the icon; the mission's objectives are white. The signs are the game's own subjects, the same as on the pause map's tags: the strand, the wing, the arrow, the three crescents, the skull, the footprint, the helmet, the burst, the hooded head; a point down for a target to kill, as the game's. This is the plateless set shown beside the others and liked, with the game's subjects for its signs. The bases, the hives and the enemies' marks stay the game's.

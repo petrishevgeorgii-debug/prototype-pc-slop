@@ -1156,10 +1156,14 @@ def _g_star(g):         # a mission
     g.poly(_star_points(0, 0.03, 0.58, 0.24))
 
 
-def _g_head(g):         # a target to consume: a hooded figure, its face in shadow
-    g.poly([(-0.58, 0.58), (-0.5, 0.26), (-0.26, 0.12), (0.26, 0.12), (0.5, 0.26), (0.58, 0.58)])
-    g.poly([(-0.32, 0.2), (-0.34, -0.12), (-0.22, -0.4), (0.0, -0.58), (0.22, -0.4), (0.34, -0.12), (0.32, 0.2)])
-    g.poly([(-0.17, 0.14), (-0.19, -0.1), (-0.09, -0.26), (0.09, -0.26), (0.19, -0.1), (0.17, 0.14), (0, 0.22)], cut=True)
+def _g_head(g):         # the Web of Intrigue: a head from the side, its brain marked, as the game's
+    import math             # (b22-b74: a hooded figure, its face in shadow)
+    g.circle(-0.1, -0.16, 0.48)
+    g.poly([(0.2, -0.5), (0.38, -0.28), (0.4, -0.06), (0.58, 0.12), (0.4, 0.16), (0.42, 0.28), (0.34, 0.46),
+            (0.06, 0.48), (0.08, 0.66), (-0.36, 0.66), (-0.34, 0.2), (-0.5, -0.1)])
+    for r, a0, a1 in ((0.3, 150, 400), (0.14, -30, 220)):       # the brain: two folds cut into the crown
+        g.line([(-0.12 + r * math.cos(math.radians(a)), -0.2 + r * 0.85 * math.sin(math.radians(a)))
+                for a in range(a0, a1, 12)], 0.07, cut=True)
 
 
 def _g_radio(g):        # a radio alert: a mast and its waves
@@ -1201,18 +1205,26 @@ def _g_blast(g):        # a war: a jagged burst
 
 
 def _g_skull(g, bones=False):   # a kill: a skull (with crossed bones: a target to destroy)
+    """A mean skull: a broad crown, slanted sockets, a narrow jaw (b22-b74: a round head with
+    round eyes, which read as a toy's)."""
     if bones:
-        for a, b in (((-0.55, -0.45), (0.55, 0.55)), ((0.55, -0.45), (-0.55, 0.55))):
-            g.line([a, b], 0.12)
-            for x, y in (a, b):
-                g.circle(x, y, 0.09)
-    g.circle(0, -0.12, 0.42)
-    g.poly([(-0.25, 0.1), (0.25, 0.1), (0.22, 0.45), (-0.22, 0.45)])
-    g.circle(-0.16, -0.08, 0.12, cut=True)
-    g.circle(0.16, -0.08, 0.12, cut=True)
-    g.poly([(0, 0.08), (-0.06, 0.2), (0.06, 0.2)], cut=True)
-    for x in (-0.11, 0.0, 0.11):
-        g.line([(x, 0.3), (x, 0.47)], 0.045, cut=True)
+        for a, b in (((-0.62, -0.5), (0.62, 0.6)), ((0.62, -0.5), (-0.62, 0.6))):
+            g.line([a, b], 0.13)
+            for x, y in (a, b):     # a bone's two knobs
+                g.circle(x - 0.05 * (1 if x > 0 else -1), y, 0.09)
+                g.circle(x, y - 0.05 * (1 if y > 0 else -1), 0.09)
+    k = 0.8 if bones else 1.0
+
+    def scaled(points):
+        return [(x * k, y * k) for x, y in points]
+    g.poly(scaled([(-0.5, -0.2), (-0.44, -0.44), (-0.26, -0.6), (0.0, -0.66), (0.26, -0.6), (0.44, -0.44), (0.5, -0.2),
+                   (0.46, 0.06), (0.3, 0.2), (0.26, 0.56), (-0.26, 0.56), (-0.3, 0.2), (-0.46, 0.06)]))
+    for side in (-1, 1):
+        g.poly(scaled([(side * 0.38, -0.22), (side * 0.1, -0.1), (side * 0.1, 0.08), (side * 0.3, 0.1),
+                       (side * 0.4, -0.02)]), cut=True)
+    g.poly(scaled([(0.0, 0.1), (-0.08, 0.28), (0.08, 0.28)]), cut=True)
+    for x in (-0.13, 0.0, 0.13):
+        g.line(scaled([(x, 0.4), (x, 0.6)]), 0.05 * k, cut=True)
 
 
 def _g_helmet(g):       # the military: a soldier's helmet
