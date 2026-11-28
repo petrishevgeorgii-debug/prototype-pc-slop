@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b70 that led to it, newest first:
+The test builds b1-b71 that led to it, newest first:
+
+### Fixed (b71)
+- **The 2008 light's picture was too bright and too strong (b70, seen in the game: "all too bright, do it exactly as in the video")**: b70's steep tone curve left white at 0.96 and its vibrance of 1.6 gave more colour than the 2008 demo has. The grade is now fitted to the demo instead of judged by eye: the brightness of 82 daytime gameplay frames of the April 2008 video (streets and roofs, the HUD masked) against six frames of the game with their grades undone, compared tenth by tenth. The demo turns out flat: its mid tones are lighter than b70's (a median of 0.36 against 0.27), its bright parts held far down (the sky 0.76 where the game's is 0.92), with only road paint and flashes near white; its colours are about as strong as the game's own and a little warmer in the dark. The grade: exposure 0.775, a tone power of 0.873, the brightest raised again (`peak` 0.12 on the 14th power, white at 0.92), saturation 0.95, a warm tint of 0.02 on the dark and middle tones (`tint`). The fitted picture is within 0.02 of the demo from the 5th to the 98th hundredth of brightness. Worked out on screenshots; not yet seen in the game. The demo's thick grey fog over the distance is the engine's and is not part of this.
 
 ### Fixed (b70)
 - **The 2008 light left the picture grey (b69, seen in the game: "all quite grey")**: the pale second day profile was taken down with a lower exposure (0.74) and more contrast, which took white itself down to 0.77, so the sky, the road's paint and the HUD had no white left, and the profile's colours are pale to begin with. It is now taken down by a tone curve (a power of 1.5 on the shown picture, `tone` in `post_process.frag`): the mid tones are as dark as before and white stays at 0.96. The colours get a vibrance of 1.6 (the greyer a colour the more it gains, so the HUD's red is not pushed out of range) and a little more warmth. Worked out on three of b68's and b69's frames with the old grade undone (means 0.28 to 0.34, the brightest hundredth 0.85 to 0.94 where it was 0.71 to 0.76, saturation up by a fifth to a third); not yet seen in the game.

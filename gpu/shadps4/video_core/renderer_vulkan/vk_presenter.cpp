@@ -592,21 +592,25 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.haze = 0.35f * mix;
         }
         if (light_beta2008) {
-            // The game's second day profile (b63's trial) is pale, foggy and twice as bright: with
-            // the look's own brightening and the glow over it a frame came out with a mean of 0.56
-            // against the game's 0.27 and a ninth of it white (b66, seen in the game). b67-b69
-            // took it down with a lower exposure (to 0.74) and more contrast, which also took
-            // white down to 0.77: the sky, the road's paint and the HUD all went grey ("all quite
-            // grey", b69 in the game). It is now taken down by a tone curve, which leaves white
-            // (nearly) white and darkens the mid tones as much as before, and the profile's pale
-            // colours get some of their colour back; the look adds no brightness or haze to it.
+            // The game's second day profile (b63's trial) under the grade of the April 2008
+            // demo. b67-b69 darkened it by exposure (white fell to 0.77: "all quite grey" in
+            // the game), b70 by a steep tone curve with more colour ("all too bright": the mid
+            // tones were darker than the demo's and the bright parts far brighter). b71 is
+            // fitted, not judged by eye: the brightness of 82 daytime frames of the demo
+            // (street and roof, the HUD masked) against six frames of the game with their
+            // grades undone, tenth by tenth. The demo is flat: the mid tones a little lighter
+            // than b70's, the bright parts held down (its sky is 0.76, the game's 0.92), only
+            // paint and flashes near white; its colours as strong as the game's, a touch warmer
+            // in the dark. The fit is within 0.02 from the 5th to the 98th hundredth.
             static float dim = 0.0f;
             dim += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - dim) * 0.12f;
-            pp_settings.exposure = 1.0f - 0.027f * dim; // white to 0.96 after the curve
+            pp_settings.exposure = 1.0f - 0.225f * dim;
             pp_settings.contrast = 1.0f;
-            pp_settings.tone = 1.0f + 0.5f * dim;
-            pp_settings.saturation = 1.0f + 0.6f * dim; // a vibrance: grey colours gain most
-            pp_settings.warmth = 0.045f * dim;
+            pp_settings.tone = 1.0f - 0.127f * dim;
+            pp_settings.peak = 0.12f * dim; // white to 0.92
+            pp_settings.saturation = 1.0f - 0.05f * dim;
+            pp_settings.tint = 0.02f * dim;
+            pp_settings.warmth = 0.0f;
             pp_settings.lift = 0.0f;
             pp_settings.haze = 0.0f;
         }

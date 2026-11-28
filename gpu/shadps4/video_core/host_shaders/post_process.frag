@@ -31,6 +31,11 @@ layout (push_constant) uniform settings {
     // The tone curve (identity at 1): a power on the shown picture. Above 1 the mid tones go
     // darker and white stays white, where a lower exposure turns white to grey.
     float tone;
+    // The 2008 light's grade (identity at 0, 0). peak gives the very brightest back what a
+    // tone curve with a low white takes from all the bright: paint and flashes stand out of a
+    // grey sky. tint warms the dark and middle tones and leaves the bright ones as they are.
+    float peak;
+    float tint;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -69,14 +74,20 @@ vec3 look(vec3 c) {
     float spread = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     float sat = pp.saturation > 1.0 ? 1.0 + (pp.saturation - 1.0) * (1.0 - clamp(spread, 0.0, 1.0)) : pp.saturation;
     c = mix(vec3(luma), c, sat);
+    vec3 plain = clamp(c, 0.0, 1.0);
     c *= pp.exposure;
     c = (c - 0.5) * pp.contrast + 0.5;
     if (pp.tone != 1.0) c = pow(max(c, vec3(0.0)), vec3(pp.tone));
+    if (pp.peak > 0.0) c += pp.peak * pow(plain, vec3(14.0));
     // A haze on the mid tones only: black stays black (the menus), white stays white.
     c += pp.lift * 4.0 * c * (1.0 - c);
     // ... and on the highlights, toward a pale grey-white.
     c += pp.haze * smoothstep(0.45, 0.95, dot(c, weights)) * (vec3(0.93, 0.94, 0.95) - c);
     c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
+    if (pp.tint != 0.0) {
+        float now = dot(c, weights);
+        c += vec3(pp.tint, 0.0, -pp.tint) * (1.0 - smoothstep(0.5, 0.85, now)) * smoothstep(0.0, 0.08, now);
+    }
     return c;
 }
 

@@ -29,7 +29,9 @@ public:
         float exposure = 1.0f; ///< ... the picture brighter
         float haze = 0.0f;     ///< ... the highlights eased toward a pale grey-white
         float bloom = 0.0f;    ///< the 2008 glow: bright parts spread a soft light (0: none)
-        float tone = 1.0f;     ///< the tone curve, a power: above 1 the mid tones darker, white stays white
+        float tone = 1.0f;     ///< the tone curve, a power: above 1 the mid tones darker, below 1 lighter
+        float peak = 0.0f;     ///< the 2008 light: the very brightest raised again (paint, flashes)
+        float tint = 0.0f;     ///< ... the dark and middle tones warmer
     };
 
     void Create(vk::Device device, vk::Format surface_format);
