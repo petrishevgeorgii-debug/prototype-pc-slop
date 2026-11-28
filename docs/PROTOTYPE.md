@@ -125,6 +125,21 @@ quick slots, `ALE`/`ARI` µ ¶ the sticks), which its font draws as the button.
   members are found by their contents (a text bible, the HUD package with `buttonhint__I16.dds`);
   the patched ones are added past the archive's end and their entries moved there, as
   `out/prompts/p1/<archive>.patch` (G3PATCH1), which the runtime lays over the archive.
+- **Both kinds of dump, one way** (`scripts/proto_files.py`): a mod part reads the game's files
+  and writes its overrides through `Game` and `Overrides`, by a file's path under `p1/`, and so
+  works for a loose dump (override files) and for an archive dump (archive patches, each including
+  the next override root's patch of the same archive). An archive's directory is sorted by a hash
+  of the member's name, the game's own (`0x92ed50`/`0x9357f0` of CUSA06545 1.00, used by the
+  lookup at `0x93fca0`): a leading backslash skipped, 0x20 added to every byte below `a`, then
+  `hash * 31 + byte` in 32 bits, over the path with backslashes. Whether the path starts at `p1/`
+  or further up is found on the player's dump by trying known files against the directories
+  (`Game.name_form`; the log says `Archives: the members are named as ...`), and where names
+  cannot be found the older way stays: members told by their contents.
+- **Every change to a mod part is checked on both kinds**: `python tools/check_archives.py <loose
+  game dir>` packs the loose game's HUD, Alex and film files into archives, runs the prompts, the
+  menus with the 2008 HUD, the films and the font on both games, and compares what the game would
+  read, file by file. A part made on a loose dump alone was found broken in a player's archive
+  dump (b78).
 - The prompts are chosen at start (`THEORDER_PROMPTS`: auto, keyboard, gamepad); the game reads
   its texts once, so switching needs a restart. Auto follows `out/last_input.txt`, which the
   runtime rewrites when the player switches device (`THEORDER_LAST_INPUT`).

@@ -299,18 +299,25 @@ def prototype_films(env, game, out, derived):
     if get_env(env, 'BETA_FILMS') != '1':
         return
     import proto_films
+    roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
+    own = str((out / 'films').resolve())
+    others = [r for r in roots if r != own]
     try:
-        root = proto_films.generate(game, out / 'films', log=lambda m: print(m, flush=True))
-    except OSError as error:
+        root = proto_films.generate(game, out / 'films', log=lambda m: print(m, flush=True), base_roots=others)
+    except (OSError, ValueError) as error:
         print(f'Beta 2008: the main menu keeps its own film ({error})', flush=True)
         return
     if not root:
         return
-    roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
-    root = str(Path(root).resolve())
-    env['THEORDER_FILE_OVERRIDES'] = ';'.join([*[r for r in roots if r != root], root])
-    env['THEORDER_FILE_LISTS'] = '1'
-    for key in ('THEORDER_FILE_OVERRIDES', 'THEORDER_FILE_LISTS'):
+    if proto_films.list_path(own).is_file():
+        # Loose films: a list, read by the film's path whatever the other roots hold.
+        env['THEORDER_FILE_OVERRIDES'] = ';'.join([*others, own])
+        env['THEORDER_FILE_LISTS'] = '1'
+    else:
+        # A game in archives: the film's archive's patch, which includes the other roots' patch
+        # of it; the runtime reads the first root's.
+        env['THEORDER_FILE_OVERRIDES'] = ';'.join([own, *others])
+    for key in ('THEORDER_FILE_OVERRIDES', *(('THEORDER_FILE_LISTS',) if env.get('THEORDER_FILE_LISTS') == '1' else ())):
         if key not in derived:
             derived.append(key)
 
@@ -591,6 +598,20 @@ def main():
             env['THEORDER_GAME'] = 'prototype'
             if 'upscaler' not in graphics_options.read_ini(env['THEORDER_CONFIG']):
                 graphics_options.write_keys(env['THEORDER_CONFIG'], {'upscaler': 'off'})
+            if not is_prototype2:
+                # How this dump keeps the game's files, for the log: the mods' parts work for
+                # both kinds (scripts/proto_files.py), and a log says which was at hand.
+                try:
+                    import proto_files
+                    dump = proto_files.Game(game, log=lambda m: print(m, flush=True))
+                    if dump.archives:
+                        print(f'Game files: in {len(dump.archives)} archives (p1/*.rcf)'
+                              f'{", and loose under p1/art" if (dump.p1 / "art").is_dir() else ""}', flush=True)
+                        dump.name_form()
+                    else:
+                        print('Game files: loose under p1/', flush=True)
+                except (OSError, ValueError, ImportError) as error:
+                    print(f'Game files: not looked at ({error})', flush=True)
             prototype_controls(env, probe, game, out, derived, prompts=not is_prototype2)
             if not is_prototype2:
                 prototype_menu(env, game, out, derived)

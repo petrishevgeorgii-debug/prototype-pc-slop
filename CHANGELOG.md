@@ -5,7 +5,14 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b78 that led to it, newest first:
+The test builds b1-b79 that led to it, newest first:
+
+### Added (b79)
+- **The Web of Intrigue's films behind the main menu for a game kept in archives** (asked for; b78 left them out). There the ambient film is a member of an archive, so nothing can be listed for the runtime to open instead. At each start three of the memories' films are taken at random from their archives, joined into one Bink film without sound tracks (each memory starts on a key frame, so the frames' tables join into a film), and the ambient film's entry is pointed at it by a patch of its archive in the port's own folder (`out/films`); the archives are only read. Joined from two of the game's films here, the result decodes to exactly their frames one after the other (ffmpeg). The films are found by their names, or, where the archives' names cannot be worked out, by what they are (the ambient film's size; Bink films of the memories' height with two sound tracks).
+- **One way to the game's files for both kinds of dump** (`scripts/proto_files.py`; asked for: "proper support for the archives, not a report each time"). `Game` reads a file by its path under `p1/` from a loose dump or from the archives, as the game will see it under the other overrides; `Overrides` writes a changed file as an override file or as a member in the archive's patch, each patch including the next root's. The archives' directories hold a hash of each member's name: the game's own function was read out of the executable (a leading backslash skipped, 0x20 added to every byte below `a`, `hash * 31 + byte`), and how the path is spelled is found on the player's dump by trying known files, so a wrong guess shows in the log (`Archives: the members are named as ...`) and not as a broken mod.
+- **`tools/check_archives.py`**: packs a loose game's files into archives as the package's, runs every mod part on both games and compares what the game would read. With the keyboard prompts, the 2008 HUD, the films and the font: 180 files read the same from both, 40 of them changed by the mods. To be run for every change to a mod part.
+- The log says at each start how the dump keeps the game (`Game files: loose under p1/`, or `in 8 archives` with how their members are named).
+- Not seen in a game kept in archives: there is none here, and the archives of the check are made from a loose dump.
 
 ### Fixed (b78)
 - **The 2008 mod in a game kept in archives (seen in another player's game: the 2008 layout over the game's own pictures: a flat orange health bar, the game's hooded emblem, a plain minimap ring, the game's icons)**: the mod's pictures, its font and the jacket's print were made for loose game files only (`p1/art/hud/...`); with the game in `p1/*.rcf` only the movies were patched, so the HUD moved and kept every picture of the game's. The packages are members of the archives as the movies are, and are now patched there:
