@@ -103,12 +103,41 @@ class MenuPictureTests(unittest.TestCase):
         self.assertGreater(min(icon.getpixel((64, 6))[:3]), 150)       # the light edge
         self.assertEqual(set(pb.MAP_ICONS), {n.split('__')[1][:-4] for n in pb.MAP_PICTURES})
 
-    def test_a_minimap_icon_is_plain_red_on_black_with_no_edge(self):
-        icon = pb.MINIMAP_PICTURES['hud_minimap_event_kill_diffuse.dds']((32, 32), (0, 0, 32, 32))
-        colours = {px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] > 250}
-        self.assertIn((0xC4, 0x16, 0x18), colours)                 # red out of the menus' film
+    def test_a_minimap_icon_is_a_red_plate_with_a_pale_sign(self):
+        def solid(name):
+            icon = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
+            self.assertEqual(icon.getpixel((0, 0))[3], 0, name)        # round: clear in the corner
+            return icon, [px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] > 250]
+        red = (0xC4, 0x16, 0x18)
+        icon, colours = solid('event_kill')
+        self.assertIn(red, colours)                                # red out of the menus' film
         self.assertNotIn((255, 0, 255), colours)
-        self.assertFalse([c for c in colours if min(c) > 150])     # nothing white: no light edge
+        self.assertFalse([c for c in colours if max(c) < 80])      # no black plate (b40-b71)
+        self.assertGreater(sum(c == red for c in colours), sum(min(c) > 150 for c in colours))   # more plate than sign
+        self.assertGreater(min(icon.getpixel((16, 9))[:3]), 150)   # the skull's crown, pale
+        # an objective is the other way round: a pale disc, a red ring and sign
+        icon, colours = solid('objective_mission')
+        r, g, b = icon.getpixel((16, 1))[:3]                       # the ring (the scaling rings a little)
+        self.assertTrue(r > 170 and g < 60 and b < 60, (r, g, b))
+        self.assertGreater(min(icon.getpixel((16, 6))[:3]), 150)   # the disc inside it
+        r, g, b = icon.getpixel((16, 16))[:3]                      # the star
+        self.assertTrue(r > 170 and g < 60 and b < 60, (r, g, b))
+        # two colours to a style, and the clear pixels carry the plate's edge: the compressed
+        # picture holds two colours to a block (b40-b71: red squares about the signs)
+        for name, (_, _, style) in pb.MINIMAP_ICONS.items():
+            icon = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
+            clear = {px[:3] for px in (icon.getpixel((x, y)) for y in range(32) for x in range(32)) if px[3] == 0}
+            self.assertEqual(clear, {pb.MINIMAP_LIGHT_PLATE if style == 'light' else red}, name)
+            sign = icon.getchannel('G').point(lambda v: 255 if (v > 150) == (style == 'red') else 0)
+            sign.paste(0, (0, 0), icon.getchannel('A').point(lambda a: 255 if a < 250 else 0))
+            if style == 'goal':                                    # its ring is red as its sign: the middle only
+                box = sign.crop((7, 7, 25, 25)).getbbox()
+                box = tuple(v + 7 for v in box)
+            else:
+                box = sign.getbbox()
+            self.assertAlmostEqual((box[0] + box[2]) / 2, 16, delta=1.5, msg=name)
+            self.assertAlmostEqual((box[1] + box[3]) / 2, 16, delta=1.5, msg=name)
+            self.assertGreater(max(box[2] - box[0], box[3] - box[1]), 15, name)    # the sign fills its plate
         self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS) + len(pb.MINIMAP_AREAS))
         # the areas laid over the map (the zones' colour, the events' discs and rings): none in 2008
         for name in pb.MINIMAP_AREAS:
