@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b65 that led to it, newest first:
+The test builds b1-b66 that led to it, newest first:
+
+### Fixed (b66)
+- **The game crashed on entering the main menu with the films on (b64, b65)**: the log shows the first film opened (`fe_ambientMovie_1.bik is /p1/movies/woi/woi_node_072.bik this time`) and, on its first frame, the game's render thread reading through a null pointer in its movie player's loop over the film's sound tracks. b63 had given the tracks numbers nobody asks for, to keep the film silent: the player has nothing to play a track with in the menu and walked them all the same.
+  - Now the game is shown the film with no sound tracks at all, as its own ambient film has none (`silent_film` in `src/runtime_file.c`): the header with the count at zero and without the tracks' 12 bytes each, a new table of the frames' places, and each frame's picture from where it lies in the film, past its sound packets. Nothing is written; the film is only read.
+  - A listed file that is not such a film (not Bink 1, or its table does not add up) is not shown: the game's own film is opened instead, and the list moves on.
+  - Checked on two of the game's films outside the game: the view reads as a film with one stream, the picture, and its decoded frames are bit for bit the film's own (ffmpeg's MD5 of the video of each); reads of uneven sizes and positioned reads agree. Whether the game's player takes it is not known until it is run.
 
 ### Added (b65)
 - **The 2008 font (Extras › Mods › Beta 2008 › Шрифт 2008; on with Интерфейс 2008 unless switched off)**: all the game's texts (menus, objectives, hints, subtitles) in a wide, heavy grotesque, as the April 2008 build's objective texts were. The font is Montserrat ExtraBold (SIL Open Font License), chosen from six drawn on the main menu.

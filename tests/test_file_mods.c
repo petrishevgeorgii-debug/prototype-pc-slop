@@ -122,8 +122,8 @@ int main(void) {
     assert(!do_close(pf));
     assert(!unlink(patch) && !unlink(arc));
     /* A list: the game's file is another of the game's own at each open (the 2008 beta mod's
-     * films in the main menu), the same one from an open to its close, a Bink 1 film's sound
-     * tracks renumbered in the header as it is read. */
+     * films in the main menu), the same one from an open to its close, and a Bink 1 film is
+     * shown without its sound tracks: the header says none, the frames are their pictures. */
     {
         char movies[700], films[700], own[700], list_dir[700], list[800], name[800];
         snprintf(movies,sizeof(movies),"%s/Movies",game);
@@ -133,44 +133,72 @@ int main(void) {
         snprintf(list,sizeof(list),"%s/ambient.bik.list",list_dir);
         assert(!mkdir(movies,0755) && !mkdir(films,0755) && !mkdir(list_dir,0755));
         f=fopen(own,"wb"); assert(f); assert(fwrite("OWN!",1,4,f)==4); assert(!fclose(f));
+        /* A film: 3 frames, 2 sound tracks. Frame i: track 0's packet (5 bytes), track 1's (none
+         * in frame 1), then its picture: 6+i bytes of the letter 'a'+film, the frame's number first. */
+        size_t film_size[3]={0};
         for (int i=0;i<3;++i) {
-            /* a Bink 1 header: two sound tracks, their numbers 0 and 1 at 60, then the film */
-            unsigned char film[80]={0};
-            memcpy(film,"BIKi",4); film[40]=2; film[60]=0; film[64]=1; film[68]=(unsigned char)('a'+i);
+            unsigned char film[400]={0}; size_t at=44+24+16;
+            memcpy(film,"BIKi",4); film[8]=3; film[40]=2; film[60]=0; film[64]=1;   /* (the tracks' numbers at 60) */
+            for (int k=0;k<3;++k) {
+                const uint32_t place=(uint32_t)at|(k==0);                 /* the first is a key frame */
+                memcpy(film+44+24+4*k,&place,4);
+                film[at]=5; at+=4; memcpy(film+at,"SOUND",5); at+=5;      /* track 0 */
+                if (k!=1) { film[at]=3; at+=4; memcpy(film+at,"VOX",3); at+=3; } else at+=4;   /* track 1 */
+                film[at++]=(unsigned char)k;
+                for (int b=0;b<5+k;++b) film[at++]=(unsigned char)('a'+i);
+            }
+            const uint32_t end=(uint32_t)at; memcpy(film+44+24+12,&end,4);
+            const uint32_t whole=end-8; memcpy(film+4,&whole,4);
+            film_size[i]=at;
             snprintf(name,sizeof(name),"%s/film%d.bik",films,i);
-            f=fopen(name,"wb"); assert(f); assert(fwrite(film,1,sizeof(film),f)==sizeof(film)); assert(!fclose(f));
+            f=fopen(name,"wb"); assert(f); assert(fwrite(film,1,at,f)==at); assert(!fclose(f));
         }
+        snprintf(name,sizeof(name),"%s/notafilm.bik",films);
+        f=fopen(name,"wb"); assert(f); assert(fwrite("KB2i-another-kind-of-film-the-view-cannot-take-the-sound-out-of....",1,64,f)==64); assert(!fclose(f));
         f=fopen(list,"w"); assert(f);
-        assert(fputs("# films\n/Movies/woi/film0.bik\n/Movies/woi/film1.bik\r\n/Movies/woi/film2.bik\n/Movies/woi/gone.bik\n/../x\n",f)>=0);
+        assert(fputs("# films\n/Movies/woi/film0.bik\n/Movies/woi/film1.bik\r\n/Movies/woi/film2.bik\n/Movies/woi/gone.bik\n/../x\n/Movies/woi/notafilm.bik\n",f)>=0);
         assert(!fclose(f));
         /* without THEORDER_FILE_LISTS the game's own */
         int own_fd=(int)do_open("/app0/Movies/Ambient.bik",0,0); assert(own_fd>=3);
         char four[8]={0}; assert(do_read(own_fd,four,4)==4 && !memcmp(four,"OWN!",4)); assert(!do_close(own_fd));
         setenv("THEORDER_FILE_LISTS","1",1);
         int seen[3]={0}, last=-1, own_seen=0;
-        for (int i=0;i<40;++i) {
+        for (int i=0;i<60;++i) {
             GuestStat before; assert(!do_stat("/app0/Movies/Ambient.bik",&before));
             int fd=(int)do_open("/app0/Movies/Ambient.bik",0,0); assert(fd>=3);
-            unsigned char film[80]; int64_t n=do_read(fd,film,80);
-            if (n==4) { ++own_seen; assert(!do_close(fd)); continue; }
-            assert(n==80 && before.size==80 && !memcmp(film,"BIKi",4) && film[40]==2);
-            uint32_t ids[2]; memcpy(ids,film+60,8);
-            assert(ids[0]==0x7fff0000u && ids[1]==0x7fff0001u);          /* nobody asks for these: silent */
-            const int which=film[68]-'a'; assert(which>=0 && which<3);
-            GuestStat during; assert(!do_stat("/app0/Movies/Ambient.bik",&during) && during.size==80);
-            unsigned char again[4]; assert(do_pread(fd,again,4,64)==4);
-            uint32_t second; memcpy(&second,again,4); assert(second==0x7fff0001u);
+            unsigned char film[400]; int64_t n=do_read(fd,film,400);
+            if (n==4) {   /* the line that is no such film: the game's own file, whole */
+                assert(!memcmp(film,"OWN!",4) && before.size==4); ++own_seen; assert(!do_close(fd)); last=-1; continue;
+            }
+            /* the header with no tracks, the table, the three pictures: 44 + 16 + (6+7+8) */
+            assert(n==81 && before.size==81 && !memcmp(film,"BIKi",4) && film[8]==3 && film[40]==0);
+            uint32_t whole, largest, places[4]; memcpy(&whole,film+4,4); memcpy(&largest,film+12,4); memcpy(places,film+44,16);
+            assert(whole==81-8 && largest==8);
+            assert(places[0]==(60|1) && places[1]==66 && places[2]==73 && places[3]==81);
+            const int which=film[61]-'a'; assert(which>=0 && which<3);
+            for (int k=0, at=60;k<3;++k) {
+                assert(film[at++]==k);
+                for (int b=0;b<5+k;++b) assert(film[at++]=='a'+which);
+            }
+            GuestStat during; assert(!do_fstat(fd,&during) && during.size==81);
+            assert(!do_stat("/app0/Movies/Ambient.bik",&during) && during.size==81);
+            unsigned char part[12]; assert(do_pread(fd,part,12,64)==12);     /* across two frames */
+            assert(part[0]=='a'+which && part[1]=='a'+which && part[2]==1 && part[3]=='a'+which && part[9]==2);
+            assert(do_pread(fd,part,12,75)==6 && do_pread(fd,part,4,81)==0);
+            assert(do_lseek(fd,-8,2)==73 && do_read(fd,part,12)==8 && part[0]==2);
             assert(!do_close(fd));
             assert(which!=last);                                         /* never the same film twice running */
             last=which; ++seen[which];
         }
-        assert(seen[0] && seen[1] && seen[2] && !own_seen);   /* (the line whose film is gone is passed over) */
+        assert(seen[0] && seen[1] && seen[2] && own_seen && own_seen<30);
         /* the films themselves are as they were */
         snprintf(name,sizeof(name),"%s/film1.bik",films);
-        f=fopen(name,"rb"); assert(f); unsigned char raw[80]; assert(fread(raw,1,80,f)==80); assert(!fclose(f));
-        assert(raw[60]==0 && raw[64]==1 && raw[63]==0);
+        f=fopen(name,"rb"); assert(f); unsigned char raw[400]; assert(fread(raw,1,400,f)==film_size[1]); assert(!fclose(f));
+        assert(raw[40]==2 && raw[64]==1 && !memcmp(raw+88,"SOUND",5));
         for (int i=0;i<3;++i) { snprintf(name,sizeof(name),"%s/film%d.bik",films,i); assert(!unlink(name)); }
+        snprintf(name,sizeof(name),"%s/notafilm.bik",films); assert(!unlink(name));
         assert(!unlink(list) && !rmdir(list_dir) && !unlink(own) && !rmdir(films) && !rmdir(movies));
+        unsetenv("THEORDER_FILE_LISTS");
     }
     assert(!unlink(ov_file) && !rmdir(ov_dir) && !rmdir(overrides) && !unlink(game_file) && !rmdir(game_dir));
     for (int i=0;i<3;++i) {

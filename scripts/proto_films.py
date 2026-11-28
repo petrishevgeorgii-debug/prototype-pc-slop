@@ -6,8 +6,9 @@ The main menu plays the game's ambient film behind its list (movies/fe_ambientMo
 by the menu's own fe_PlayAmbientMovie and started again each time it ends). This writes a list of
 the game's own Web of Intrigue films (movies/woi/woi_node_*.bik) beside nothing of the game's: the
 runtime (src/runtime_file.c, THEORDER_FILE_LISTS) then opens another film of the list each time
-the game opens its ambient one, with the film's sound off. No film is copied or changed; the list
-holds only their paths in the player's game folder."""
+the game opens its ambient one, shown without its sound tracks (the ambient film has none, and the
+game's player crashes on a film with tracks there). No film is copied or changed; the list holds
+only their paths in the player's game folder."""
 from pathlib import Path
 
 AMBIENT = 'p1/movies/fe_ambientMovie_1.bik'     # the film the main menu plays

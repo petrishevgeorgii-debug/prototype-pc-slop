@@ -51,8 +51,12 @@ typedef struct { char *names; size_t count, *offsets; unsigned char *types; } Li
 /* A game archive with parts replaced (THEORDER_FILE_OVERRIDES, <path>.patch): reads see the
  * regions' bytes from the patch file and the file grows to vsize. */
 typedef struct { uint64_t offset, length, data; } PatchRegion;
-/* (mem: the regions' bytes held in memory, fd -1: the sound of a film taken from a list, mute_film) */
-typedef struct { int fd; uint64_t base_size, vsize; uint32_t count; PatchRegion *regions; unsigned char *mem; } Patch;
+/* A view of parts (silent_film: a film without its sound tracks): the file as the game reads it
+ * is `mem` (a new header) followed by pieces of the host file, in order: part i shows `length`
+ * bytes at `offset` of the view, from `data` of the host file. `parts` set: no regions, fd -1. */
+typedef struct { uint64_t offset, length, data; } ViewPart;
+typedef struct { int fd; uint64_t base_size, vsize; uint32_t count; PatchRegion *regions; unsigned char *mem;
+                 ViewPart *parts; uint32_t part_count; uint64_t mem_size; } Patch;
 /* Read-only files keep their own offset (vpos, under io) and are read with pread: games share
  * one descriptor of an archive (art.rcf) between threads, and on Windows a positioned read
  * moves the descriptor's file pointer for a moment, which a read() at the same time would use. */
@@ -151,6 +155,7 @@ typedef struct { char relative[160]; unsigned line, opens, served, count; } List
 static ListState lists[4];
 static _Thread_local int list_used;       /* translate() took the path from a list */
 static _Thread_local char list_target[200]; /* ... this line of it */
+static _Thread_local int list_off;        /* this thread wants the game's own file (the listed one would not do) */
 static int lists_on(void) { static int v; if (!v) { const char *e=getenv("THEORDER_FILE_LISTS"); v=e && e[0]=='1'; } return v; }
 static ListState *list_state(const char *relative) {   /* under lock */
     for (int i=0;i<4;++i) if (!strcmp(lists[i].relative,relative)) return &lists[i];
@@ -184,7 +189,7 @@ static unsigned list_line(const char *path,unsigned wanted,char *line,size_t siz
 }
 static int list_path(const char *host,const char *relative,char *out,size_t size) {
     char list[1024], line[512];
-    if (!lists_on() || override_candidate(relative,".list",list,sizeof(list))) return 0;
+    if (list_off || !lists_on() || override_candidate(relative,".list",list,sizeof(list))) return 0;
     pthread_mutex_lock(&lock);
     ListState *state=list_state(relative);
     const unsigned wanted=state ? state->line : 0;
@@ -235,7 +240,7 @@ static int game_relative(const char *guest,char *out,size_t size) {
     snprintf(out,size,"%s",rest);
     return 0;
 }
-static void free_patch(Patch *p) { if (p) { if (p->fd>=0) close(p->fd); free(p->regions); free(p->mem); free(p); } }
+static void free_patch(Patch *p) { if (p) { if (p->fd>=0) close(p->fd); free(p->regions); free(p->mem); free(p->parts); free(p); } }
 /* The patch of a game file whose host copy has `base_size` bytes, or NULL. Layout (little
  * endian): "G3PATCH1", u64 base size, u64 new size, u32 count, u32 0, count x {u64 offset,
  * u64 length, u64 position of the bytes in this file}. A patch made for another size is ignored. */
@@ -268,22 +273,57 @@ static Patch *open_patch(const char *guest,uint64_t base_size) {
         printf("Runtime: %s with %u parts from the port's overrides\n",relative,p->count);
     return p;
 }
-/* A film taken from a list plays as the menu's silent background: a Bink 1 film's sound tracks
- * (the Web of Intrigue's have music and a voice) are given numbers no player asks for, in the
- * header as the game reads it; the film's own bytes are not touched. NULL: nothing to mute. */
-static Patch *mute_film(int host,uint64_t size) {
+/* A film taken from a list plays as the menu's silent background. The game's ambient film has
+ * no sound tracks and its player has nothing to play one with there (b65 gave the tracks numbers
+ * nobody asks for: the player still walked them and crashed on its first frame). So the game is
+ * shown the film without its tracks: a Bink 1 film (BIKf..BIKi) is a header (the tracks' count at
+ * 40, then 12 bytes a track), a table of the frames' places, and the frames, each starting with
+ * every track's packet (its length, then its bytes) before the picture. The view: the header
+ * with no tracks, a new table, and each frame's picture from where it lies in the file. The film
+ * itself is only read. NULL: not such a film (the caller then opens the game's own file). */
+static uint32_t le32(const unsigned char *p) { return p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24; }
+static void put32(unsigned char *p,uint32_t v) { p[0]=(unsigned char)v; p[1]=(unsigned char)(v>>8); p[2]=(unsigned char)(v>>16); p[3]=(unsigned char)(v>>24); }
+static Patch *silent_film(int host,uint64_t size) {
     unsigned char head[44];
-    if (pread(host,head,44,0)!=44 || memcmp(head,"BIK",3)) return NULL;
-    uint32_t tracks; memcpy(&tracks,head+40,4);
-    if (!tracks || tracks>16 || size<44+12ull*tracks) return NULL;
+    if (size<64 || pread(host,head,44,0)!=44 || memcmp(head,"BIK",3) || head[3]<'f' || head[3]>'i') return NULL;
+    const uint32_t frames=le32(head+8), tracks=le32(head+40);
+    if (!frames || frames>1000000 || tracks>8) return NULL;
+    const uint64_t table=44+12ull*tracks, first=table+4ull*(frames+1);
+    if (first>size) return NULL;
+    unsigned char *places=malloc(4ull*(frames+1));
     Patch *p=calloc(1,sizeof(*p));
-    if (!p) return NULL;
-    p->fd=-1; p->base_size=p->vsize=size; p->count=1;
-    p->regions=calloc(1,sizeof(PatchRegion));
-    p->mem=malloc(4*tracks);
-    if (!p->regions || !p->mem) { free_patch(p); return NULL; }
-    p->regions[0]=(PatchRegion){44+8ull*tracks,4ull*tracks,0};
-    for (uint32_t i=0;i<tracks;++i) { const uint32_t id=0x7fff0000u+i; memcpy(p->mem+4*i,&id,4); }
+    if (!places || !p) { free(places); free(p); return NULL; }
+    p->fd=-1; p->base_size=size;
+    p->mem_size=44+4ull*(frames+1);
+    p->mem=malloc(p->mem_size);
+    p->parts=calloc(frames,sizeof(ViewPart));
+    int ok=p->mem && p->parts && pread(host,places,4ull*(frames+1),(int64_t)table)==(ssize_t)(4ull*(frames+1));
+    uint64_t at=p->mem_size, largest=0;
+    for (uint32_t i=0;ok && i<frames;++i) {
+        const uint32_t start=le32(places+4*i), end=le32(places+4*(i+1));
+        uint64_t from=start&~1u; const uint64_t to=end&~1u;      /* (bit 0: a key frame) */
+        if (from<first || to>size || to<from) { ok=0; break; }
+        for (uint32_t t=0;t<tracks;++t) {                        /* past each track's packet */
+            unsigned char length[4];
+            if (from+4>to || pread(host,length,4,(int64_t)from)!=4) { ok=0; break; }
+            from+=4+(uint64_t)le32(length);
+            if (from>to) { ok=0; break; }
+        }
+        if (!ok) break;
+        p->parts[i]=(ViewPart){at,to-from,from};
+        put32(p->mem+44+4*i,(uint32_t)at|(start&1u));
+        if (to-from>largest) largest=to-from;
+        at+=to-from;
+    }
+    free(places);
+    if (!ok || at>0xfffffff0u) { free_patch(p); return NULL; }
+    memcpy(p->mem,head,44);
+    put32(p->mem+4,(uint32_t)at-8);                               /* the file's size less 8 */
+    put32(p->mem+12,(uint32_t)largest);                           /* the largest frame */
+    put32(p->mem+40,0);                                           /* no sound tracks */
+    put32(p->mem+44+4*frames,(uint32_t)at);
+    p->part_count=frames;
+    p->vsize=at;
     return p;
 }
 /* A positioned read into guest memory. Pages the GPU tracks are write-protected and may be
@@ -317,6 +357,29 @@ static int64_t guest_pread(int host,void *buffer,uint64_t size,uint64_t offset) 
 static int64_t patched_pread(const Patch *p,int host,void *buffer,uint64_t size,uint64_t offset) {
     if (offset>=p->vsize) return 0;
     uint64_t n=size<p->vsize-offset ? size : p->vsize-offset;
+    if (p->parts) {   /* a view of parts: its header from memory, then the pieces of the file */
+        uint64_t done=0;
+        if (offset<p->mem_size) {
+            done=n<p->mem_size-offset ? n : p->mem_size-offset;
+            memcpy(buffer,p->mem+offset,(size_t)done);
+        }
+        uint32_t lo=0, hi=p->part_count;                          /* the part that holds offset+done */
+        while (lo<hi) {
+            const uint32_t mid=lo+(hi-lo)/2;
+            if (p->parts[mid].offset+p->parts[mid].length<=offset+done) lo=mid+1; else hi=mid;
+        }
+        for (uint32_t i=lo;done<n && i<p->part_count;++i) {
+            const ViewPart *part=&p->parts[i];
+            if (!part->length) continue;
+            const uint64_t skip=offset+done-part->offset;
+            const uint64_t take=n-done<part->length-skip ? n-done : part->length-skip;
+            const int64_t r=guest_pread(host,(char *)buffer+done,take,part->data+skip);
+            if (r<0) return done ? (int64_t)done : r;
+            done+=(uint64_t)r;
+            if ((uint64_t)r<take) break;
+        }
+        return (int64_t)done;
+    }
     uint64_t from_base=offset<p->base_size ? (n<p->base_size-offset ? n : p->base_size-offset) : 0;
     if (from_base) {
         int64_t r=guest_pread(host,buffer,from_base,offset);
@@ -771,6 +834,21 @@ static int64_t do_stat_impl(const char *guest,GuestStat *out) {
         return -errno;
     }
     convert_stat(&s,out);
+    if (S_ISREG(s.st_mode) && list_used) {
+        /* A film from a list: its size as it will be shown (silent_film), else the game's own file's. */
+#ifdef _WIN32
+        int fd=open(path,O_RDONLY|O_BINARY);
+#else
+        int fd=open(path,O_RDONLY|O_CLOEXEC);
+#endif
+        Patch *p=fd>=0 ? silent_film(fd,(uint64_t)s.st_size) : NULL;
+        if (fd>=0) close(fd);
+        if (p) { out->size=(int64_t)p->vsize; free_patch(p); return 0; }
+        list_off=1;
+        const int64_t own=do_stat_impl(guest,out);
+        list_off=0;
+        return own;
+    }
     if (S_ISREG(s.st_mode)) {
         Patch *p=open_patch(guest,(uint64_t)s.st_size);
         if (p) { out->size=(int64_t)p->vsize; free_patch(p); }
@@ -827,27 +905,44 @@ int runtime_file_stalled(unsigned ms,char *path,size_t size) {
     pthread_mutex_unlock(&lock);
     return found;
 }
+static int64_t do_close(int fd);
 static int64_t do_open(const char *guest,int flags,int mode) {
     int64_t r=do_open_impl(guest,flags,mode);
     if (r>=3) {
         File *f=get((int)r);
         HostStat st;
         if (f && f->host>=0 && !f->dir && !(flags & 3) && !host_fstat(f->host,&st) && S_ISREG(st.st_mode)) {
-            const int listed=list_used;   /* (this thread's translate() for this open) */
-            Patch *p=listed ? mute_film(f->host,(uint64_t)st.st_size)
-                            : game_path(guest) ? open_patch(guest,(uint64_t)st.st_size) : NULL;
+            int listed=list_used;   /* (this thread's translate() for this open) */
+            Patch *p=NULL;
             if (listed) {
+                p=silent_film(f->host,(uint64_t)st.st_size);
                 static unsigned logged;
-                if (__atomic_fetch_add(&logged,1,__ATOMIC_RELAXED)<24)
-                    printf("Runtime: %s is %s this time (a list of the port's), %lld bytes%s\n",
-                           guest,list_target,(long long)st.st_size,p ? ", its sound off" : "");
+                if (__atomic_fetch_add(&logged,1,__ATOMIC_RELAXED)<24) {
+                    if (p) printf("Runtime: %s is %s this time (a list of the port's), shown without its sound tracks: %llu of %lld bytes\n",
+                                  guest,list_target,(unsigned long long)p->vsize,(long long)st.st_size);
+                    else printf("Runtime: %s: %s is not a film that can be shown without its sound, the game's own file instead\n",
+                                guest,list_target);
+                }
+                if (!p) {   /* the game's own file after all (and another line next time) */
+                    do_close((int)r);
+                    list_advance(guest);
+                    list_off=1;
+                    r=do_open_impl(guest,flags,mode);
+                    list_off=0;
+                    f=r>=3 ? get((int)r) : NULL;
+                    listed=0;
+                    if (!f || f->host<0 || host_fstat(f->host,&st)) f=NULL;
+                }
             }
+            if (f && !listed && game_path(guest)) p=open_patch(guest,(uint64_t)st.st_size);
+            if (f) {
             pthread_mutex_lock(&lock);
             pthread_mutex_init(&f->io,NULL);
             f->listed=listed;
             f->patch=p; f->vpos=0; f->tracked=1;
             f->opened_ms=now_ms();
             pthread_mutex_unlock(&lock);
+            }
         }
     }
     pthread_mutex_lock(&lock);
