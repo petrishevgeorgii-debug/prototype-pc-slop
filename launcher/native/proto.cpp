@@ -1050,6 +1050,11 @@ Content extras(const std::string &cat) {
         beta("beta_menu_films", "Фильмы в главном меню", "Films in the main menu",
              "Вместе с «Интерфейсом 2008»: фоном главного меню идут фильмы Паутины интриг из вашей папки игры, каждый раз другой, без звука. Фильмы не копируются и не изменяются. Это кадры сюжета — спойлеры; выключите, если не хотите их видеть.",
              "With the 2008 HUD: the Web of Intrigue's films from your game folder play behind the main menu, another each time, without sound. No film is copied or changed. They are the story's own footage, with spoilers: switch this off to keep the game's own film.");
+        // The port's second mod: the game as a remaster of it might look, part by part.
+        c.items.push_back(head(ru() ? "Ремастер" : "Remaster"));
+        beta("remaster_look", "Картинка ремастера", "Remaster picture",
+             "Игра как она есть, но картинка сочнее: больше контраста, глубже чёрный, тени чуть холоднее, а свет теплее, цвета насыщеннее, мягкое свечение вокруг яркого, больше мелких деталей, углы кадра чуть темнее. Только во время игры. Пока включено, «Картинка 2008», «Свечение 2008» и «Свет 2008» не действуют.",
+             "The game as it is with a fuller picture: more contrast, deeper blacks, cooler shadows and warmer lights, stronger colours, a soft glow round what is bright, more fine detail, slightly darker corners. In play only. While it is on, the 2008 picture, glow and light are not used.");
         c.items.push_back(head(t("shaderMods")));
         const Json &mods = ST["mods"];
         for (size_t i = 0; i < mods["named"].size(); ++i) {

@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b76 that led to it, newest first:
+The test builds b1-b77 that led to it, newest first:
+
+### Added (b77)
+- **The Remaster mod, its first part: the picture** (the launcher's Extras, Mods, Remaster, "Remaster picture"; off at first). The port's second mod is the game as a remaster of it might look, to be built part by part; the picture was approved on a concept made over a frame of the game. The game's own light and colours stay, and the post process pass adds: more contrast about the middle with the blacks a little deeper (`curve` 0.38), cooler shadows and warmer lights (`split`), a vibrance of 1.3, the glow at 0.32, the fine detail raised against its four neighbours (`sharp` 0.5), the corners down by an eighth (`vignette` 0.44). In play only. It is a look of its own (`THEORDER_LOOK=remaster`): with it on, the 2008 mod's picture, light and glow are not used. The shader's result was checked against the approved concept on the same frame (a mean difference of 0.009); not yet seen in the game.
 
 ### Changed (b76)
 - **The pause map's icons have the minimap's look** (seen in the game: the map still showed b22's tags, a black disc with a light edge and a red sign, beside the minimap's plateless marks; asked for: the same look). Each is its sign alone with a line of ink about it and nothing behind, red for the events, the bases and the hives, white for the mission's objectives (the game's own with a hexagon plate: go to, the mission's star, protect, consume; and the large target's skull on crossed bones). The tags' plates and their shapes are gone from the code.

@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 76
+BETA = 77
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
@@ -148,6 +148,10 @@ DEFAULTS = {
     # 'beta_films', off at first, is not read any more)
     'beta_menu_films': True, 'beta_bloom': False, 'beta_light': False,
     'beta_font': True,   # (the 2008 font, as the films: with the HUD unless switched off)
+    # The remaster mod (Extras > Mods), the port's second: the game as a remaster of it might
+    # look, part by part. Its picture is a look of its own: with it on, the 2008 mod's picture,
+    # light and glow are not used.
+    'remaster_look': False,
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -293,11 +297,15 @@ def game_environment(values):
     # (game/p1/console.cpp, THEORDER_BETA: c, l), the picture and its glow (post_process.frag),
     # the Web of Intrigue's films in the main menu (scripts/proto_films.py).
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
-    env['THEORDER_BETA'] = ('c' if values.get('beta_camera') else '') + ('l' if values.get('beta_light') else '')
+    remaster = bool(values.get('remaster_look'))
+    env['THEORDER_BETA'] = ('c' if values.get('beta_camera') else '') + \
+        ('l' if values.get('beta_light') and not remaster else '')
     env['THEORDER_BETA_FILMS'] = '1' if values.get('beta_hud') and values.get('beta_menu_films', True) else '0'
-    env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') else '0'
+    env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') and not remaster else '0'
     env['THEORDER_BETA_FONT'] = '1' if values.get('beta_hud') and values.get('beta_font', True) else '0'
-    if values.get('beta_look'):
+    if remaster:
+        env['THEORDER_LOOK'] = 'remaster'
+    elif values.get('beta_look'):
         env['THEORDER_LOOK'] = 'beta2008'
     else:
         env.pop('THEORDER_LOOK', None)

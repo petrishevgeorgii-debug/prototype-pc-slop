@@ -189,6 +189,14 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         LOG_INFO(Render_Vulkan, "Glow: the 2008 beta mod's (THEORDER_BLOOM=1), in play only");
     }
     // port: with the 2008 beta mod's interface the game's menus are black and white film.
+    // port: the remaster mod's picture (THEORDER_LOOK=remaster): the game as it is, with more
+    // contrast, fuller colour, a glow, more detail and darker corners. It is its own look: the
+    // 2008 mod's picture, light and glow are not laid over it.
+    if (const char* look = std::getenv("THEORDER_LOOK"); look && std::strcmp(look, "remaster") == 0) {
+        look_remaster = true;
+        look_beta2008 = light_beta2008 = bloom_beta2008 = false;
+        LOG_INFO(Render_Vulkan, "Look: the remaster mod's (THEORDER_LOOK=remaster), in play only");
+    }
     if (const char* hud = std::getenv("THEORDER_BETA_HUD"); hud && std::strcmp(hud, "1") == 0) {
         menus_beta2008 = true;
         LOG_INFO(Render_Vulkan, "Menus: the 2008 beta mod's (THEORDER_BETA_HUD=1), black and white film");
@@ -618,6 +626,20 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             static float glow = 0.0f;
             glow += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - glow) * 0.12f;
             pp_settings.bloom = glow < 0.01f ? 0.0f : 0.45f * glow; // (0.9 in b63-b67: dark things on a bright ground faded into it)
+        }
+        if (look_remaster) {
+            // Worked out on a frame of the game as it is (a street in daylight) and approved on
+            // a picture of it: an S of 0.38 with the blacks a little deeper, the shadows cooler
+            // and the lights warmer, a vibrance of 1.3, a glow, the fine detail raised, the
+            // corners down by an eighth. In play only, as the 2008 look: the menus keep theirs.
+            static float mix = 0.0f;
+            mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
+            pp_settings.curve = 0.38f * mix;
+            pp_settings.split = mix;
+            pp_settings.saturation = 1.0f + 0.30f * mix;
+            pp_settings.bloom = mix < 0.01f ? 0.0f : 0.32f * mix;
+            pp_settings.sharp = 0.5f * mix;
+            pp_settings.vignette = 0.44f * mix;
         }
         if (menus_beta2008) {
             static float menu = 0.0f, seed = 0.0f;

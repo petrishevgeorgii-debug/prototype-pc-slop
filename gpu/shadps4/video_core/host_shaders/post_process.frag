@@ -36,6 +36,13 @@ layout (push_constant) uniform settings {
     // grey sky. tint warms the dark and middle tones and leaves the bright ones as they are.
     float peak;
     float tint;
+    // The remaster mod's picture (identity at 0, 0, 0, 0). curve: more contrast about the middle,
+    // an S, with the blacks set a little deeper. split: the shadows cooler, the lights warmer.
+    // sharp: the picture's fine detail raised. vignette: the corners a little darker.
+    float curve;
+    float split;
+    float sharp;
+    float vignette;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -67,6 +74,17 @@ vec3 look(vec3 c) {
         // that shows it) goes a pale grey-white.
         float w = smoothstep(-0.01, 0.08, c.b - c.r) * smoothstep(0.30, 0.55, luma) * pp.sky;
         c = mix(c, (luma * 0.55 + 0.45) * vec3(0.97, 0.975, 0.98), w);
+        luma = dot(c, weights);
+    }
+    if (pp.curve > 0.0) {
+        vec3 k = clamp(c, 0.0, 1.0);
+        c = mix(k, k * k * (3.0 - 2.0 * k), pp.curve);
+        c = (c - 0.04 * pp.curve) / (1.0 - 0.04 * pp.curve);
+        luma = dot(c, weights);
+    }
+    if (pp.split > 0.0) {
+        float l = clamp(luma, 0.0, 1.0);
+        c += pp.split * (vec3(-0.012, 0.0, 0.022) * (1.0 - l) * (1.0 - l) + vec3(0.022, 0.008, -0.020) * l * l);
         luma = dot(c, weights);
     }
     // Above 1 the saturation is a vibrance: the greyer a colour, the more it gains, so a pale
@@ -129,11 +147,27 @@ void main() {
     } else {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
         vec3 c = gamma(color_linear.rgb);
+        if (pp.sharp > 0.0) {
+            // the picture against its four neighbours: what differs from them is raised
+            vec2 px = 1.0 / vec2(textureSize(texSampler, 0));
+            vec3 near = vec3(0.0);
+            for (int i = 0; i < 4; ++i) {
+                vec2 off = vec2(i == 0 ? px.x : i == 1 ? -px.x : 0.0, i == 2 ? px.y : i == 3 ? -px.y : 0.0);
+                vec3 n = texture(texSampler, uv + off).rgb;
+                if (pp.srgb_input) n = degamma(n);
+                near += gamma(n);
+            }
+            c += pp.sharp * (c - near * 0.25);
+        }
         c = look(c);
         // The glow lights only what is darker than it: the light of a bright part spills on to
         // its darker surroundings, and a bright surface is not made brighter by itself (b63-b66
         // laid the glow over everything as a screen, which washed a bright scene out to white).
         if (pp.bloom > 0.0) c += pp.bloom * max(glow() - clamp(c, 0.0, 1.0), vec3(0.0));
+        if (pp.vignette > 0.0) {
+            float far = clamp(length((uv - 0.5) * vec2(1.0, 0.9)) - 0.25, 0.0, 1.0);
+            c *= 1.0 - pp.vignette * far * sqrt(far);
+        }
         if (pp.menu > 0.0) {
             // The 2008 menus: the game's menus, and the game behind the pause, in black and white
             // with grain and scan lines. A red glow reads as bright as white (the menus are red

@@ -32,6 +32,10 @@ public:
         float tone = 1.0f;     ///< the tone curve, a power: above 1 the mid tones darker, below 1 lighter
         float peak = 0.0f;     ///< the 2008 light: the very brightest raised again (paint, flashes)
         float tint = 0.0f;     ///< ... the dark and middle tones warmer
+        float curve = 0.0f;    ///< the remaster mod's picture: more contrast about the middle (an S)
+        float split = 0.0f;    ///< ... the shadows cooler, the lights warmer
+        float sharp = 0.0f;    ///< ... fine detail raised
+        float vignette = 0.0f; ///< ... the corners darker
     };
 
     void Create(vk::Device device, vk::Format surface_format);
