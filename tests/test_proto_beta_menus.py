@@ -103,27 +103,49 @@ class MenuPictureTests(unittest.TestCase):
         self.assertGreater(min(icon.getpixel((64, 6))[:3]), 150)       # the light edge
         self.assertEqual(set(pb.MAP_ICONS), {n.split('__')[1][:-4] for n in pb.MAP_PICTURES})
 
-    def test_a_minimap_event_icon_is_the_games_with_red_for_its_white(self):
-        from PIL import Image
-        game = Image.new('RGBA', (32, 32), (0, 0, 0, 0))             # as the game's: white on black
-        game.paste((0, 0, 0, 255), (4, 4, 28, 28))
-        game.paste((255, 255, 255, 255), (4, 4, 28, 8))
-        game.paste((128, 128, 128, 200), (10, 12, 14, 16))
-        name = 'hud_minimap_event_kill_diffuse.dds'
-        icon = pb.PERMANENT_FILTERS[name](game)(game.copy())
-        self.assertEqual(icon.getpixel((16, 5)), (0xC4, 0x16, 0x18, 255))      # its white: the HUD's red
-        self.assertEqual(icon.getpixel((16, 20)), (0x10, 0x0E, 0x0E, 255))     # its black stays
-        r, g, b, a = icon.getpixel((12, 14))                                   # between them, its alpha kept
-        self.assertTrue(0x10 < r < 0xC4 and g < 0x16 and a == 200, (r, g, b, a))
-        self.assertEqual(icon.getchannel('A').tobytes(), game.getchannel('A').tobytes())   # its shape as it is
-        self.assertEqual(icon.getpixel((0, 0)), (0x10, 0x0E, 0x0E, 0))         # clear: the black under it
-        self.assertEqual(set(pb.PERMANENT_FILTERS), {f'hud_minimap_event_{n}_diffuse.dds' for n in pb.MINIMAP_EVENTS})
-        # the objectives', the bases' and the hives' icons are the game's own: neither drawn nor changed
-        changed = set(pb.PERMANENT_FILTERS) | set(pb.PERMANENT_PICTURES)
-        for kind in ('objective_mission', 'objective_goto', 'base', 'hive', 'enemysmall'):
-            self.assertNotIn(f'hud_minimap_{kind}_diffuse.dds', changed)
+    def test_a_minimap_icon_is_its_sign_alone_in_red_with_ink_about_it(self):
+        def drawn(name):
+            return pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
+
+        def kinds(icon):
+            px = [icon.getpixel((x, y)) for y in range(32) for x in range(32)]
+            solid = [p[:3] for p in px if p[3] > 250]
+            return ({p[:3] for p in px if p[3] == 0},
+                    sum(c[0] > 150 and c[1] < 70 for c in solid),      # red
+                    sum(min(c) > 180 for c in solid),                  # white
+                    sum(max(c) < 60 for c in solid))                   # ink
+        arrow = drawn('event_goto')
+        clear, red, white, ink = kinds(arrow)
+        self.assertLess(max(max(c) for c in clear), 40)                # ink under the clear: no pale fringe
+        self.assertGreater(red, 100)
+        self.assertEqual(white, 0)
+        self.assertGreater(ink, 20)                                    # the line about the sign
+        self.assertLess(ink, red)                                      # ... a line, not a plate (b40-b71)
+        for at in ((1, 1), (30, 1), (1, 30), (30, 30), (3, 16), (28, 5)):
+            self.assertEqual(arrow.getpixel(at)[3], 0, at)             # nothing behind the sign
+        r, g, b, a = arrow.getpixel((16, 12))                          # the arrow's shaft
+        self.assertTrue(r > 170 and g < 50 and a == 255, (r, g, b, a))
+        box = arrow.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox()
+        self.assertGreater(box[3] - box[1], 24)                        # the sign fills the icon
+        self.assertEqual(arrow.tobytes(), drawn('event_goto').tobytes())   # the hand's cut: the same each time
+        # an objective is white, to stand out among the events
+        clear, red, white, ink = kinds(drawn('objective_mission'))
+        self.assertEqual(red, 0)
+        self.assertLess(max(max(c) for c in clear), 40)
+        self.assertGreater(white, 100)
+        # every icon: two colours and the ink's alpha, the sign in the middle
+        for name in pb.MINIMAP_ICONS:
+            icon = drawn(name)
+            clear, red, white, ink = kinds(icon)
+            self.assertEqual(min(red, white), 0, name)
+            box = icon.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox()
+            self.assertAlmostEqual((box[0] + box[2]) / 2, 16, delta=1.5, msg=name)
+            self.assertAlmostEqual((box[1] + box[3]) / 2, 16, delta=1.5, msg=name)
+        # the bases', the hives' and the enemies' are the game's own
+        for kind in ('base', 'base_upgrades', 'hive', 'hive_upgrades', 'enemysmall'):
+            self.assertNotIn(f'hud_minimap_{kind}_diffuse.dds', pb.PERMANENT_PICTURES)
         # the areas laid over the map (the zones' colour, the events' discs and rings): none in 2008
-        self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_AREAS))
+        self.assertEqual(len(pb.MINIMAP_PICTURES), len(pb.MINIMAP_ICONS) + len(pb.MINIMAP_AREAS))
         for name in pb.MINIMAP_AREAS:
             area = pb.MINIMAP_PICTURES[f'hud_minimap_{name}_diffuse.dds']((32, 32), (0, 0, 32, 32))
             self.assertEqual(area.getchannel('A').getextrema(), (0, 0), name)

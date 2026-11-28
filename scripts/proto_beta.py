@@ -1345,43 +1345,84 @@ def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True, plate_c
     return draw
 
 
-# The minimap's icons (fe_permanent, 32 x 32) are the game's own drawings, changed a little.
-#   b40-b71 drew them new as the pause map's tags, a black plate with a small red sign: black
-#   blobs on the ring, the sign too small to read, red squares about it from the compression
-#   ("somehow strange", in the game). b72 drew flat red discs with a pale sign ("not in the style
-#   at all"). Asked for: the game's icons, changed a little.
-# The events' icons (a white outline and sign on black) get the HUD's red for their white: red
-# and black, as the player's arrow and the health bar. The objectives' stay white, so the
-# mission's goals stand out among them; the bases, the hives, the enemies' dots and the strike
-# team's sight are the game's too.
+# The minimap's icons (fe_permanent, 32 x 32): the game's set as the April 2008 build would have
+# drawn it. That build's marks are flat red signs with no plate about them (the marker over a
+# target in its video: red chevrons and an arrow, nothing behind them), and its HUD is ink:
+# so each icon is its sign alone, cut by hand, in the HUD's red with a line of black ink about
+# it; the mission's objectives are white, to stand out among the events. The signs are the
+# game's own subjects (the strand, the wing, the footprint, the burst, the skull, ...), the
+# same as on the pause map's tags.
+#   b40-b71: the pause map's tags at 32 pixels, a black plate with a small red sign ("somehow
+#   strange": black blobs on the ring, the sign too small). b72: flat red discs ("not in the
+#   style at all"). b73: the game's icons with red for their white ("edit them to what they
+#   would be in the beta"). The plateless signs were shown beside the others and liked.
+# Red and black, or white and black: two colours to an icon, which is what a block of the
+# compressed picture holds. The bases, the hives, the enemies' dots and the strike team's
+# sight stay the game's.
 MINIMAP_RED = 0xC41618
-MINIMAP_INK = 0x100E0E
-MINIMAP_EVENTS = ('consume', 'glide', 'goto', 'infected', 'kill', 'locomotion', 'military', 'war', 'woi')
+MINIMAP_WHITE = (236, 232, 224)
+MINIMAP_INK = (16, 14, 14)
+MINIMAP_SIGN = 0.76         # a sign's longer side, of the icon's width
+MINIMAP_LINE = 0.047        # the ink about it, of the icon's width (a pixel and a half of 32)
 
 
-def _minimap_red(original):
-    """An event's icon with the HUD's red for its white; its black a shade off black, its shape
-    (the alpha) as it is. The clear pixels take the black, so the compressed picture has only
-    the two colours to hold."""
-    red = (MINIMAP_RED >> 16, (MINIMAP_RED >> 8) & 255, MINIMAP_RED & 255)
-    ink = (MINIMAP_INK >> 16, (MINIMAP_INK >> 8) & 255, MINIMAP_INK & 255)
-
-    def f(image):
-        px = image.load()
-        for y in range(image.size[1]):
-            for x in range(image.size[0]):
-                r, g, b, a = px[x, y]
-                light = (r + g + b) / 765 if a else 0
-                px[x, y] = tuple(round(d + (c - d) * light) for c, d in zip(red, ink)) + (a,)
-        return image
-    return f
+def _g_triangle(g):     # a target to kill: the game's own mark for it, a point down
+    g.poly([(-0.6, -0.45), (0.6, -0.45), (0.0, 0.55)])
 
 
-PERMANENT_FILTERS = {f'hud_minimap_event_{name}_diffuse.dds': _minimap_red for name in MINIMAP_EVENTS}
+MINIMAP_ICONS = {
+    'event_consume': _g_dna, 'event_glide': _g_wing, 'event_goto': _g_arrow, 'event_infected': _g_biohazard,
+    'event_kill': _g_skull, 'event_locomotion': _g_foot, 'event_military': _g_helmet, 'event_war': _g_blast,
+    'event_woi': _g_head,
+    'objective_consume': _g_dna, 'objective_goto': _g_arrow, 'objective_kill': _g_triangle,
+    'objective_kill_large': lambda g: _g_skull(g, bones=True), 'objective_mission': _g_star,
+    'objective_protect': _g_protect,
+}
+
+
+def _by_hand(mask, seed, wander):
+    """A mask's outline as cut by hand: pushed in and out a little by a coarse noise (the same
+    for the same seed)."""
+    import random
+    from PIL import Image, ImageChops, ImageFilter
+    rnd = random.Random(seed)
+    n = mask.width
+    coarse = Image.frombytes('L', (n // 8, n // 8), bytes(rnd.randrange(64, 192) for _ in range((n // 8) ** 2)))
+    soft = mask.filter(ImageFilter.GaussianBlur(wander))
+    cut = ImageChops.add(soft, coarse.resize((n, n), Image.BICUBIC), 1, -128)
+    return cut.point(lambda v: 255 if v > 127 else 0).filter(ImageFilter.GaussianBlur(1.2))
+
+
+def _minimap_mark(sign, seed, colour):
+    """A minimap icon (above): the sign in `colour`, a line of ink about it, nothing behind."""
+    def draw(size, box):
+        from PIL import Image, ImageFilter
+        n = 512
+        glyph = _Glyph(n)
+        sign(glyph)
+        mark = _by_hand(_centred(glyph.mask(), MINIMAP_SIGN), seed, 4)
+        reach = round(MINIMAP_LINE * n) * 2 + 1
+        ink = _by_hand(mark.filter(ImageFilter.MaxFilter(reach)), seed + 1, 6)
+        picture = Image.new('RGB', (n, n), MINIMAP_INK)
+        picture.paste(colour, (0, 0), mark)
+        side = min(size)
+        out = Image.new('RGB', size, MINIMAP_INK)       # ink under the clear too: no pale fringe
+        out.paste(picture.resize((side, side), Image.LANCZOS), (0, 0))
+        alpha = Image.new('L', size, 0)
+        alpha.paste(ink.resize((side, side), Image.LANCZOS), (0, 0))
+        out.putalpha(alpha)
+        return out
+    return draw
+
+
+MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds':
+                    _minimap_mark(sign, 400 + i, MINIMAP_WHITE if name.startswith('objective')
+                                  else (MINIMAP_RED >> 16, (MINIMAP_RED >> 8) & 255, MINIMAP_RED & 255))
+                    for i, (name, sign) in enumerate(MINIMAP_ICONS.items())}
 # The areas the minimap lays over its map (the zones' colour over whole districts, the events' discs
 # and rings): the 2008 minimap is its grey streets alone. The pause map keeps its own.
 MINIMAP_AREAS = ('areacircle', 'arearectangle', 'arearing')
-MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds': _clear for name in MINIMAP_AREAS}
+MINIMAP_PICTURES.update({f'hud_minimap_{name}_diffuse.dds': _clear for name in MINIMAP_AREAS})
 PERMANENT_PICTURES.update(MINIMAP_PICTURES)
 
 
