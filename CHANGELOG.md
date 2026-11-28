@@ -5,7 +5,24 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b62 that led to it, newest first:
+The test builds b1-b63 that led to it, newest first:
+
+### Added (b63)
+- **Films in the main menu (Extras › Mods › Beta 2008 › Фильмы в главном меню, off at first)**: the Web of Intrigue's films from the player's game folder play behind the main menu, another each time, without sound.
+  - How: the main menu plays the game's ambient film (`movies/fe_ambientMovie_1.bik`, started by the menu's own `fe_PlayAmbientMovie` and opened again each time it ends). `scripts/proto_films.py` writes a list of the game's own `movies/woi/woi_node_*.bik` (their paths only) into an overrides folder of its own; the runtime (`src/runtime_file.c`, `THEORDER_FILE_LISTS`) opens another film of the list each time the game opens its ambient one: the same film from an open to its close, never the same twice running, a line whose film is missing passed over. No film is copied or changed.
+  - The sound: a Bink 1 film's sound tracks (music and a voice) get numbers no player asks for in the header as the game reads it (`mute_film`), so the film is silent under the menu's music.
+  - The log says which film each time (`Runtime: /app0/p1/movies/fe_ambientMovie_1.bik is /p1/movies/woi/woi_node_101.bik this time ..., its sound off`).
+  - Not seen in the game yet. The films are 1280x576 against the ambient film's 1280x720 (the game may stretch them), and they are the story's own footage: spoilers.
+- **The 2008 glow (Свечение 2008, off at first)**: what is bright (the sky, windows, fire) spreads a soft light round itself, in play only, with or without the 2008 picture. One pass in `post_process.frag` (`glow()`: 24 samples on a spiral of 4% of the picture's height, turned by another angle at each pixel, laid over as a screen; `THEORDER_BLOOM=1`). Tried on the demo's frames outside the game.
+- **The 2008 light, a trial (Свет 2008, off at first)**: the city's light switched to the game's own second day profile (`tod_BlendTo("default[0]", "day[1]", ...)` from the mod's Lua, `THEORDER_BETA` flag `l`, asked for again every ten seconds; the log says `the light is the game's second day profile`). The game's scripts play in `day[0]`; how `day[1]` looks is not known yet. In the game's Lua console (the key under Esc) `tod_SetTimeOfDay(hours)` and `tod_BlendTo("default[0]", "day[0]", 1)` try other light at once.
+
+### Changed (b63)
+- **The main menu is straight (Интерфейс 2008)**: a column on the right of a strand of barbed wire that stands down the screen, the game's [PROTOTYPE] at its top with the profile under it, New Game and Continue big, the rest small under them. A soft dark box lies behind the list and the logo has a soft shadow, for the film behind them. b50-b62 ran the list along a slanting wire.
+- **No slant in any list**: Options' tabs, the difficulties, Extras, saves and the pause list are straight again (b51's turn of every button is gone).
+- **The menus' film** has darkened corners and, now and then, a scratch down the picture for a few frames.
+
+### Fixed (b63)
+- `tests/test_file_mods.c` did not link (it lacked `runtime_memory_cpu_write`).
 
 ### Changed (b62)
 - **The health bar drawn again, and more threads by the minimap's N (Интерфейс 2008)**. b61's bar was wrong (red beads in a black web). Two hundred of the demo's frames laid over each other blur the city away and leave the HUD sharp; the bar is drawn from that and from single frames:

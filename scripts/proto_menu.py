@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 46        # of this script's output (part of the cache key)
+VERSION = 47        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -621,18 +621,6 @@ def patch_all(movies, label, trainer=None, beta_hud=False):
             out[BETA_MAIN] = proto_beta.patch_main_menu(out.get(BETA_MAIN) or movies[BETA_MAIN])
         except (ValueError, StopIteration, IndexError, KeyError, struct.error):
             pass  # another build of the main menu: it keeps its layout
-    if beta_hud:  # the front end's other lists in the main menu's slant
-        import proto_beta
-        for name, movie in movies.items():
-            if name in (BETA_MAIN, BETA_HUD, CONTROLS):
-                continue
-            try:
-                current = out.get(name) or movie
-                turned = proto_beta.tilt_buttons(current)
-                if turned != current:
-                    out[name] = turned
-            except (ValueError, StopIteration, IndexError, KeyError, struct.error):
-                pass  # another build of the screen: its list stays straight
     if beta_hud:  # every menu's chosen control in the mod's red (the HUD is not a menu: no film there)
         import proto_beta
         for name, movie in movies.items():

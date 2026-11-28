@@ -5,6 +5,7 @@
 static int32_t guest_errno;
 int32_t *runtime_errno(void) { return &guest_errno; }
 int32_t runtime_guest_errno(int e) { return e; }
+void runtime_memory_cpu_write(uintptr_t address,uint64_t size) { (void)address; (void)size; }
 uintptr_t runtime_lookup(const RuntimeExport *table,size_t n,const char *name) {
     for (size_t i=0;i<n;++i) if (!strcmp(table[i].name,name)) return (uintptr_t)table[i].function;
     return 0;
@@ -120,6 +121,57 @@ int main(void) {
     assert(!do_stat("/app0/arc.rcf",&ps) && ps.size==16);
     assert(!do_close(pf));
     assert(!unlink(patch) && !unlink(arc));
+    /* A list: the game's file is another of the game's own at each open (the 2008 beta mod's
+     * films in the main menu), the same one from an open to its close, a Bink 1 film's sound
+     * tracks renumbered in the header as it is read. */
+    {
+        char movies[700], films[700], own[700], list_dir[700], list[800], name[800];
+        snprintf(movies,sizeof(movies),"%s/Movies",game);
+        snprintf(films,sizeof(films),"%s/Movies/woi",game);
+        snprintf(own,sizeof(own),"%s/Movies/Ambient.bik",game);
+        snprintf(list_dir,sizeof(list_dir),"%s/movies",overrides);
+        snprintf(list,sizeof(list),"%s/ambient.bik.list",list_dir);
+        assert(!mkdir(movies,0755) && !mkdir(films,0755) && !mkdir(list_dir,0755));
+        f=fopen(own,"wb"); assert(f); assert(fwrite("OWN!",1,4,f)==4); assert(!fclose(f));
+        for (int i=0;i<3;++i) {
+            /* a Bink 1 header: two sound tracks, their numbers 0 and 1 at 60, then the film */
+            unsigned char film[80]={0};
+            memcpy(film,"BIKi",4); film[40]=2; film[60]=0; film[64]=1; film[68]=(unsigned char)('a'+i);
+            snprintf(name,sizeof(name),"%s/film%d.bik",films,i);
+            f=fopen(name,"wb"); assert(f); assert(fwrite(film,1,sizeof(film),f)==sizeof(film)); assert(!fclose(f));
+        }
+        f=fopen(list,"w"); assert(f);
+        assert(fputs("# films\n/Movies/woi/film0.bik\n/Movies/woi/film1.bik\r\n/Movies/woi/film2.bik\n/Movies/woi/gone.bik\n/../x\n",f)>=0);
+        assert(!fclose(f));
+        /* without THEORDER_FILE_LISTS the game's own */
+        int own_fd=(int)do_open("/app0/Movies/Ambient.bik",0,0); assert(own_fd>=3);
+        char four[8]={0}; assert(do_read(own_fd,four,4)==4 && !memcmp(four,"OWN!",4)); assert(!do_close(own_fd));
+        setenv("THEORDER_FILE_LISTS","1",1);
+        int seen[3]={0}, last=-1, own_seen=0;
+        for (int i=0;i<40;++i) {
+            GuestStat before; assert(!do_stat("/app0/Movies/Ambient.bik",&before));
+            int fd=(int)do_open("/app0/Movies/Ambient.bik",0,0); assert(fd>=3);
+            unsigned char film[80]; int64_t n=do_read(fd,film,80);
+            if (n==4) { ++own_seen; assert(!do_close(fd)); continue; }
+            assert(n==80 && before.size==80 && !memcmp(film,"BIKi",4) && film[40]==2);
+            uint32_t ids[2]; memcpy(ids,film+60,8);
+            assert(ids[0]==0x7fff0000u && ids[1]==0x7fff0001u);          /* nobody asks for these: silent */
+            const int which=film[68]-'a'; assert(which>=0 && which<3);
+            GuestStat during; assert(!do_stat("/app0/Movies/Ambient.bik",&during) && during.size==80);
+            unsigned char again[4]; assert(do_pread(fd,again,4,64)==4);
+            uint32_t second; memcpy(&second,again,4); assert(second==0x7fff0001u);
+            assert(!do_close(fd));
+            assert(which!=last);                                         /* never the same film twice running */
+            last=which; ++seen[which];
+        }
+        assert(seen[0] && seen[1] && seen[2] && !own_seen);   /* (the line whose film is gone is passed over) */
+        /* the films themselves are as they were */
+        snprintf(name,sizeof(name),"%s/film1.bik",films);
+        f=fopen(name,"rb"); assert(f); unsigned char raw[80]; assert(fread(raw,1,80,f)==80); assert(!fclose(f));
+        assert(raw[60]==0 && raw[64]==1 && raw[63]==0);
+        for (int i=0;i<3;++i) { snprintf(name,sizeof(name),"%s/film%d.bik",films,i); assert(!unlink(name)); }
+        assert(!unlink(list) && !rmdir(list_dir) && !unlink(own) && !rmdir(films) && !rmdir(movies));
+    }
     assert(!unlink(ov_file) && !rmdir(ov_dir) && !rmdir(overrides) && !unlink(game_file) && !rmdir(game_dir));
     for (int i=0;i<3;++i) {
         const char *path=i==0 ? "/app0/asset.dcx" : i==1 ? "/hostapp/asset.dcx" : "asset.dcx";

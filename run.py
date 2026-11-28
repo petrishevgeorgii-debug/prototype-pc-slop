@@ -292,6 +292,29 @@ def prototype_menu(env, game, out, derived):
             derived.append('THEORDER_FILE_OVERRIDES')
 
 
+def prototype_films(env, game, out, derived):
+    """PROTOTYPE, the 2008 beta mod's films (THEORDER_BETA_FILMS=1): the Web of Intrigue's films as
+    the main menu's background (scripts/proto_films.py: a list of the game's own films, read by
+    src/runtime_file.c; nothing of the game's is copied)."""
+    if get_env(env, 'BETA_FILMS') != '1':
+        return
+    import proto_films
+    try:
+        root = proto_films.generate(game, out / 'films', log=lambda m: print(m, flush=True))
+    except OSError as error:
+        print(f'Beta 2008: the main menu keeps its own film ({error})', flush=True)
+        return
+    if not root:
+        return
+    roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
+    root = str(Path(root).resolve())
+    env['THEORDER_FILE_OVERRIDES'] = ';'.join([*[r for r in roots if r != root], root])
+    env['THEORDER_FILE_LISTS'] = '1'
+    for key in ('THEORDER_FILE_OVERRIDES', 'THEORDER_FILE_LISTS'):
+        if key not in derived:
+            derived.append(key)
+
+
 # The Discord application whose name ("PROTOTYPE") the Discord status shows, with its "logo" image
 # (theorder.ini discord_app_id overrides it; discord=0 turns the status off).
 DISCORD_APP_ID = '1564496546521808986'
@@ -548,6 +571,7 @@ def main():
             prototype_controls(env, probe, game, out, derived, prompts=not is_prototype2)
             if not is_prototype2:
                 prototype_menu(env, game, out, derived)
+                prototype_films(env, game, out, derived)
                 prototype_discord(env, game, out, derived)
         elif get_env(env, 'EXPERIMENTAL_UPSCALER') != '1':
             env.setdefault('THEORDER_UPSCALER', 'none')

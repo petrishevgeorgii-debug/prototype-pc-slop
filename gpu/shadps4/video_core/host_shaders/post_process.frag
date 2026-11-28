@@ -26,6 +26,8 @@ layout (push_constant) uniform settings {
     float sky;
     float exposure;
     float haze;
+    // The 2008 glow (0: none): what is bright spreads a soft light round itself.
+    float bloom;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -45,6 +47,35 @@ vec3 degamma(vec3 rgb) {
         rgb / d,
         lessThan(rgb, vec3(d * cutoff))
     );
+}
+
+// The display-encoded picture at a place, as main() has it before the look.
+vec3 shown(vec2 at) {
+    vec3 rgb = texture(texSampler, at).rgb;
+    if (pp.srgb_input) rgb = degamma(rgb);
+    return gamma(rgb);
+}
+
+// The glow at this pixel: the bright parts of the picture around it (what is brighter than 0.62,
+// by its brightest channel, so fire counts as the sky does), from 24 places on a spiral of 4% of
+// the picture's height, nearer ones more. The spiral is turned by another angle at each pixel
+// (interleaved gradient noise): the few samples show as a fine dither, not as rings.
+vec3 glow() {
+    const int taps = 24;
+    vec2 size = vec2(textureSize(texSampler, 0));
+    vec2 reach = 0.040 * vec2(size.y / size.x, 1.0);
+    float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < taps; ++i) {
+        float t = (float(i) + 0.5) / float(taps);
+        float angle = float(i) * 2.39996323 + turn;
+        vec3 s = shown(uv + vec2(cos(angle), sin(angle)) * sqrt(t) * reach);
+        float w = 1.0 - 0.6 * t;
+        sum += s * smoothstep(0.62, 0.97, max(s.r, max(s.g, s.b))) * w;
+        total += w;
+    }
+    return sum / total;
 }
 
 void main() {
@@ -72,6 +103,8 @@ void main() {
         // ... and on the highlights, toward a pale grey-white.
         c += pp.haze * smoothstep(0.45, 0.95, dot(c, weights)) * (vec3(0.93, 0.94, 0.95) - c);
         c += vec3(pp.warmth, 0.0, -pp.warmth) * luma;
+        // The glow, laid over as light is (a screen): white stays white.
+        if (pp.bloom > 0.0) c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(glow() * pp.bloom, 0.0, 1.0));
         if (pp.menu > 0.0) {
             // The 2008 menus: the game's menus, and the game behind the pause, in black and white
             // with grain and scan lines. A red glow reads as bright as white (the menus are red
@@ -85,6 +118,14 @@ void main() {
             float n = fract(sin(dot(gl_FragCoord.xy + vec2(pp.seed, pp.seed * 1.7), vec2(12.9898, 78.233))) * 43758.5453);
             film += (n - 0.5) * 0.07;
             film *= 1.0 - 0.07 * step(0.5, fract(gl_FragCoord.y / 3.0));
+            // Old stock through a projector (b63): the corners fall off, and now and then a
+            // scratch runs down the film for a few frames, at another place each time.
+            film *= 1.0 - 0.30 * smoothstep(0.42, 0.90, length((uv - 0.5) * vec2(1.0, 0.82)));
+            float reel = floor(pp.seed / 6.0);
+            float lane = fract(sin(reel * 78.233) * 43758.5453);
+            float there = step(0.62, fract(sin(reel * 3.7 + 1.3) * 9431.17));
+            float wobble = 0.0012 * sin(uv.y * 23.0 + reel);
+            film += there * 0.11 * smoothstep(0.0011, 0.0, abs(uv.x - lane - wobble));
             c = mix(c, film, pp.menu);
         }
         color = vec4(clamp(c, 0.0, 1.0), color_linear.a);

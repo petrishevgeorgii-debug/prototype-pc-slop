@@ -1038,6 +1038,15 @@ Content extras(const std::string &cat) {
         beta("beta_look", "Картинка 2008", "2008 picture",
              "Пасмурный день как в демо 2008 года: небо белое, картинка светлее и чуть теплее, светлые места в лёгкой дымке; заражённые зоны без красной цветокоррекции игры.",
              "The overcast day of the 2008 demo: a white sky, the picture brighter and a little warmer, the highlights in a light haze; the infected zones without the game's red colour correction.");
+        beta("beta_bloom", "Свечение 2008", "2008 glow",
+             "Мягкое свечение вокруг неба, окон, огня и всего яркого, как в демо 2008 года. Только во время игры; работает и без «Картинки 2008».",
+             "A soft glow round the sky, windows, fire and anything bright, as in the 2008 demo. In play only; works with or without the 2008 picture.");
+        beta("beta_light", "Свет 2008 (проба)", "2008 light (trial)",
+             "Освещение города переключается на второй дневной профиль самой игры (тот, что она включает позже по сюжету). Проба: как это выглядит, зависит от места; в заражённых зонах свет остаётся своим.",
+             "The city's light switched to the game's own second day profile (the one it turns to later in the story). A trial: how it looks depends on the place; the infected zones keep their own light.");
+        beta("beta_films", "Фильмы в главном меню", "Films in the main menu",
+             "Фоном главного меню идут фильмы Паутины интриг из вашей папки игры, каждый раз другой, без звука. Фильмы не копируются и не изменяются. Внимание: это кадры сюжета — спойлеры.",
+             "The Web of Intrigue's films from your game folder play behind the main menu, another each time, without sound. No film is copied or changed. Mind: they are the story's own footage, with spoilers.");
         c.items.push_back(head(t("shaderMods")));
         const Json &mods = ST["mods"];
         for (size_t i = 0; i < mods["named"].size(); ++i) {

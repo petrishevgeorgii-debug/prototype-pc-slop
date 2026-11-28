@@ -177,6 +177,11 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         look_beta2008 = true;
         LOG_INFO(Render_Vulkan, "Look: the 2008 beta's (THEORDER_LOOK=beta2008), in play only");
     }
+    // port: the 2008 beta mod's glow (THEORDER_BLOOM=1), with or without its look.
+    if (const char* bloom = std::getenv("THEORDER_BLOOM"); bloom && std::strcmp(bloom, "1") == 0) {
+        bloom_beta2008 = true;
+        LOG_INFO(Render_Vulkan, "Glow: the 2008 beta mod's (THEORDER_BLOOM=1), in play only");
+    }
     // port: with the 2008 beta mod's interface the game's menus are black and white film.
     if (const char* hud = std::getenv("THEORDER_BETA_HUD"); hud && std::strcmp(hud, "1") == 0) {
         menus_beta2008 = true;
@@ -579,6 +584,11 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.sky = mix;
             pp_settings.exposure = 1.0f + 0.08f * mix;
             pp_settings.haze = 0.35f * mix;
+        }
+        if (bloom_beta2008) {  // in play only, as the look
+            static float glow = 0.0f;
+            glow += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - glow) * 0.12f;
+            pp_settings.bloom = glow < 0.01f ? 0.0f : 0.9f * glow;
         }
         if (menus_beta2008) {
             static float menu = 0.0f, seed = 0.0f;

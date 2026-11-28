@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The 2008 mod's menu layouts (scripts/proto_beta.py): the main menu torn across its barbed wire
-(patch_main_menu) and the pause list's buttons turned as tags (_pause_tilt). The movies here are
-made up, their places named and set as the game's."""
+"""The 2008 mod's main menu (scripts/proto_beta.py, patch_main_menu): a straight column on the right
+of a standing strand of barbed wire, a dark box behind it. The movie here is made up, its places
+named and set as the game's."""
 from pathlib import Path
 import math
 import struct
@@ -60,17 +60,20 @@ CLEAR = ((256, 256, 256, 0), None)
 
 def main_menu():
     # the buttons slide in (a keyframe 100 px left of their rest), the logo flickers in and ends
-    # clear, the column stands, the wire's copy of it ends clear
+    # clear, the column stands, the wire's copy of it and the second copy end clear
     return movie(shape(1),
                  place(17, 1, (12802, 7204)), place(19, 1, (12692, 7194), cx=CLEAR),
                  place(21, 1, (6089, 7114)), place(23, 1, (3246, 7088), name=b'mcMenu'),
+                 place(25, 1, (3382, 6866), cx=CLEAR),
                  place(33, 1, (5517 - 2000, 4885), name=b'mcBtnNew'),
                  place(32, 1, (5517 - 2000, 5467), name=b'mcBtnContinue'),
                  place(31, 1, (5517, 6049), name=b'mcBtnOptions'),
                  place(35, 1, (2200, 1328), name=b'mcProfileName'),
                  SHOW,
                  place(33, at=(5517, 4885), move=True), place(32, at=(5517, 5467), move=True),
-                 place(17, cx=CLEAR, move=True), place(21, cx=CLEAR, move=True))
+                 place(17, cx=CLEAR, move=True), place(21, cx=CLEAR, move=True),
+                 place(25, at=(3362, 6950), cx=((256, 256, 256, 205), None), move=True), SHOW,
+                 place(25, at=(3382, 7134), cx=CLEAR, move=True))
 
 
 class MainMenuTests(unittest.TestCase):
@@ -81,47 +84,90 @@ class MainMenuTests(unittest.TestCase):
     def last(self, depth, key='matrix'):
         return [f[key] for f in self.places if f['depth'] == depth and key in f][-1]
 
-    def test_new_game_and_continue_are_big_over_the_wire(self):
+    def test_new_game_and_continue_are_big_at_the_top_of_a_straight_column(self):
         for depth, (name, top) in zip((33, 32), pb.MAIN_OVER):
             m = self.last(depth)
             a, b, c, d = pb._from_swf(m)[:4]
-            self.assertAlmostEqual(math.hypot(a, b), pb.MAIN_BIG, places=3)
-            self.assertAlmostEqual(math.degrees(math.atan2(b, a)), pb.MAIN_TILT, places=2)
+            self.assertAlmostEqual(a, pb.MAIN_BIG, places=3)
+            self.assertEqual((round(b, 4), round(c, 4)), (0, 0))        # no slant (b50-b62 had one)
             x, y = text_corner(m)
             self.assertAlmostEqual(x, pb.MAIN_LEFT, delta=0.2)
-            self.assertAlmostEqual(y, pb._wire_y(pb.MAIN_LEFT) + top, delta=0.2)
+            self.assertAlmostEqual(y, top, delta=0.2)
 
-    def test_the_rest_is_small_under_the_wire(self):
+    def test_the_rest_is_small_under_them(self):
         m = self.last(31)
         a, b = pb._from_swf(m)[:2]
-        self.assertAlmostEqual(math.hypot(a, b), pb.MAIN_SMALL, places=3)
+        self.assertAlmostEqual(a, pb.MAIN_SMALL, places=3)
+        self.assertAlmostEqual(b, 0, places=4)
         x, y = text_corner(m)
-        self.assertAlmostEqual(y, pb._wire_y(pb.MAIN_LEFT) + pb.MAIN_UNDER_GAP, delta=0.2)
+        self.assertAlmostEqual(x, pb.MAIN_LEFT, delta=0.2)
+        self.assertAlmostEqual(y, dict(pb.MAIN_UNDER)['mcBtnOptions'], delta=0.2)
+        tops = [top for _, top in pb.MAIN_OVER + pb.MAIN_UNDER]
+        self.assertEqual(tops, sorted(tops))
+        self.assertGreater(pb.MAIN_UNDER[0][1] - pb.MAIN_OVER[-1][1], 46 * pb.MAIN_BIG)   # clear of the big rows
 
     def test_the_intro_moves_with_the_rest(self):
-        # the slide in: 100 px left of the rest, now 100 px scaled and turned back along the tilt
+        # the slide in: 100 px left of the rest, now 100 px scaled
         first = [f['matrix'] for f in self.places if f['depth'] == 33][0]
         rest = self.last(33)
         dx, dy = (first[4] - rest[4]) / 20, (first[5] - rest[5]) / 20
-        t = math.radians(pb.MAIN_TILT)
-        self.assertAlmostEqual(dx, -100 * pb.MAIN_BIG * math.cos(t), delta=0.2)
-        self.assertAlmostEqual(dy, -100 * pb.MAIN_BIG * math.sin(t), delta=0.2)
+        self.assertAlmostEqual(dx, -100 * pb.MAIN_BIG, delta=0.2)
+        self.assertAlmostEqual(dy, 0, delta=0.2)
 
-    def test_the_wire_lies_across_the_screen(self):
+    def test_the_wire_stands_left_of_the_column(self):
         a, b, c, d, tx, ty = pb._from_swf(self.last(21))
         x0, y0, x1, y1 = pb.MAIN_WIRE
-        self.assertAlmostEqual(tx, (x0 + x1) / 2, delta=0.1)
-        self.assertAlmostEqual(c * 256 * 2, x1 - x0, delta=1)     # the picture's 512 along
-        self.assertAlmostEqual(d * 256 * 2, y1 - y0, delta=1)
+        self.assertEqual(x0, x1)
+        self.assertLess(x0, pb.MAIN_LEFT)
+        self.assertAlmostEqual(tx, x0, delta=0.1)
+        self.assertAlmostEqual(ty, (y0 + y1) / 2, delta=0.1)
+        self.assertAlmostEqual(abs(d) * 512, y1 - y0, delta=1)        # the picture's 512 down the screen
+        self.assertAlmostEqual(abs(a) * 128, pb.MAIN_WIRE_THICK, delta=0.1)
+        self.assertLessEqual(y0, 0)
+        self.assertGreaterEqual(y1, 720)
         self.assertEqual(self.last(21, 'cx'), ((256, 256, 256, 256), None))
 
     def test_the_logo_stays_and_the_column_goes(self):
         self.assertEqual(self.last(17, 'cx'), ((256, 256, 256, 256), None))
         a, b, c, d, tx, ty = pb._from_swf(self.last(17))
         self.assertEqual((round(tx), round(ty)), pb.MAIN_LOGO[:2])
+        self.assertGreater(tx, pb.MAIN_WIRE[0])
         self.assertEqual(self.last(19, 'cx'), CLEAR)     # its glow ends clear as before
         self.assertEqual(self.last(23, 'cx'), CLEAR)
         self.assertEqual(struct.unpack_from('<I', self.out, 4)[0], len(self.out))
+
+    def test_a_dark_box_lies_behind_the_list(self):
+        a, b, c, d, tx, ty = pb._from_swf(self.last(25))
+        x0, y0, x1, y1 = pb.MAIN_PANEL
+        self.assertAlmostEqual(tx - a * 64, x0, delta=0.5)
+        self.assertAlmostEqual(tx + a * 64, x1, delta=0.5)
+        self.assertAlmostEqual(ty - d * 128, y0, delta=0.5)
+        self.assertAlmostEqual(ty + d * 128, y1, delta=0.5)
+        self.assertEqual(self.last(25, 'cx'), ((256, 256, 256, 256), None))     # (its intro ended clear)
+        # under every row of the list, and not over the logo
+        self.assertLess(y0, pb.MAIN_OVER[0][1])
+        self.assertGreater(y1, pb.MAIN_UNDER[-1][1] + 40)
+        self.assertGreater(y0, pb.MAIN_LOGO[1] + 64 * pb.MAIN_LOGO[2])
+        box = pb._dark_box((128, 256), (0, 0, 128, 256))
+        alpha = box.getchannel('A')
+        self.assertEqual(alpha.getpixel((0, 128)), 0)
+        self.assertEqual(alpha.getpixel((64, 0)), 0)
+        self.assertEqual(alpha.getpixel((64, 255)), 0)
+        self.assertEqual(alpha.getpixel((80, 128)), pb.DARK_BOX)
+        self.assertLess(max(box.getpixel((80, 128))[:3]), 20)
+
+    def test_the_logo_gets_a_shadow_to_stand_over_a_film(self):
+        from PIL import Image
+        logo = Image.new('RGBA', (512, 128), (0, 0, 0, 0))
+        logo.paste((235, 225, 220, 255), (100, 40, 400, 90))
+        self.assertIs(pb.FRONT_FILTERS[pb.FRONT_LOGO], pb._logo_shadow)
+        out = pb._logo_shadow(logo)(logo.copy())
+        self.assertEqual(out.getpixel((250, 64)), (235, 225, 220, 255))      # the letters as they were
+        r, g, b, a = out.getpixel((250, 36))                                 # just outside them: black, see-through
+        self.assertLess(max(r, g, b), 10)
+        self.assertGreater(a, 60)
+        self.assertLessEqual(a, pb.LOGO_SHADOW)
+        self.assertEqual(out.getpixel((20, 5))[3], 0)                        # far from them: clear
 
     def test_the_wire_picture(self):
         art = pb._wire_run((128, 512), (0, 0, 128, 512))
@@ -131,62 +177,11 @@ class MainMenuTests(unittest.TestCase):
         self.assertGreater(max(alpha.getpixel((64, y)) for y in range(512)), 200)   # the wire down its middle
 
 
-class PauseTiltTests(unittest.TestCase):
-    def test_the_buttons_and_their_boxes_turn_about_their_text(self):
-        def p(depth, name, y):
-            return place(depth, 1, (506, y), name=name)
-        sprite = pm.tag(39, struct.pack('<HH', 4, 1) + p(1, b'mcBk0', -3219) + p(2, b'mcBtn0', -3243)
-                        + p(3, b'mcHint1', 7490) + SHOW + END)
-        exports = pm.tag(56, struct.pack('<HH', 1, 4) + b'PauseOverlay\0')
-        out = pb._pause_tilt(movie(shape(1), sprite, exports))
-        inner = []
-        for code, _, body, end in pm.tags(out, pm.movie_start(out), len(out)):
-            if code == 39:
-                inner = [pb._parse_place(out, b2, c2, e2) for c2, _, b2, e2 in pm.tags(out, body + 4, end)
-                         if c2 in (26, 70)]
-        bk, btn, hint = (f['matrix'] for f in inner)
-        self.assertEqual(hint, (65536, 65536, 0, 0, 506, 7490))
-        a, b, c, d, tx, ty = pb._from_swf(btn)
-        self.assertAlmostEqual(math.degrees(math.atan2(b, a)), pb.PAUSE_TILT, places=2)
-        # the start of its text stays put
-        x = 506 / 20 + pb.PAUSE_TEXT_X
-        self.assertAlmostEqual(a * pb.PAUSE_TEXT_X + tx, x, delta=0.05)
-        self.assertAlmostEqual(b * pb.PAUSE_TEXT_X + ty, -3243 / 20, delta=0.05)
-        self.assertAlmostEqual(math.degrees(math.atan2(*pb._from_swf(bk)[1::-1])), pb.PAUSE_TILT, places=2)
-
-    def test_no_overlay_no_tilt(self):
-        with self.assertRaises(ValueError):
-            pb._pause_tilt(movie(shape(1)))
-
-
-class ButtonTiltTests(unittest.TestCase):
-    def test_every_imported_button_turns_about_its_text(self):
-        imp = pm.tag(57, b'protocontrols.swf\0' + struct.pack('<HH', 1, 5) + b'protoButton\0')
-        inner = pm.tag(39, struct.pack('<HH', 6, 2) + place(1, 5, (1000, 2000), name=b'mcOptionBtn0')
-                       + place(2, 1, (1000, 3000)) + SHOW
-                       + place(1, at=(1200, 2000), move=True) + SHOW + END)
-        out = pb.tilt_buttons(movie(shape(1), imp, inner, place(1, 6, (0, 0))))
-        rows = []
-        for code, _, body, end in pm.tags(out, pm.movie_start(out), len(out)):
-            if code == 39:
-                rows = [pb._parse_place(out, b2, c2, e2) for c2, _, b2, e2 in pm.tags(out, body + 4, end)
-                        if c2 in (26, 70)]
-        first, other, moved = rows
-        self.assertEqual(other['matrix'], (65536, 65536, 0, 0, 1000, 3000))
-        for m in (first['matrix'], moved['matrix']):
-            a, b = pb._from_swf(m)[:2]
-            self.assertAlmostEqual(math.degrees(math.atan2(b, a)), pb.MAIN_TILT, places=2)
-        # the pivot (its text's start) stays where it was at the first keyframe
-        a, b, c, d, tx, ty = pb._from_swf(first['matrix'])
-        px, py = pb.BUTTON_PIVOT
-        self.assertAlmostEqual(a * px + c * py + tx, 50 + px, delta=0.05)
-        self.assertAlmostEqual(b * px + d * py + ty, 100 + py, delta=0.05)
-        # the second keyframe keeps its 10 px slide, turned
-        self.assertAlmostEqual(pb._from_swf(moved['matrix'])[4] - tx, 10 * math.cos(math.radians(pb.MAIN_TILT)), delta=0.05)
-
-    def test_a_movie_without_buttons_stays(self):
-        data = movie(shape(1), place(1, 1, (0, 0)))
-        self.assertIs(pb.tilt_buttons(data), data)
+class StraightListsTests(unittest.TestCase):
+    def test_the_pause_list_and_the_other_lists_are_not_turned(self):
+        # b50-b62 turned every list to the main menu's slant: none is now
+        for name in ('tilt_buttons', '_pause_tilt', 'MAIN_TILT', 'PAUSE_TILT'):
+            self.assertFalse(hasattr(pb, name), name)
 
 
 if __name__ == '__main__':

@@ -28,6 +28,7 @@ public:
         float sky = 0.0f;      ///< the 2008 look: bright blue-leaning pixels (the sky) to overcast white (0..1)
         float exposure = 1.0f; ///< ... the picture brighter
         float haze = 0.0f;     ///< ... the highlights eased toward a pale grey-white
+        float bloom = 0.0f;    ///< the 2008 glow: bright parts spread a soft light (0: none)
     };
 
     void Create(vk::Device device, vk::Format surface_format);

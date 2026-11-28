@@ -168,7 +168,7 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // THEORDER_BETA (run.py, from the launcher's Extras > Mods): 'c' the camera a little farther from
 // Alex and farther still at speed, as in the April 2008 build: the game's own camera calls (cm_*),
 // made from Lua every frame of the HUD screen; each guarded, so a build without one of them just
-// goes without.
+// goes without. 'l' the engine's light: the game's second day profile (tod_BlendTo).
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -227,7 +227,27 @@ __port_beta = function(flags)
     end)
     B.set = nil
   end
+  -- The engine's light (l): the game's own second day profile (tod_BlendTo("default[0]",
+  -- "day[1]", seconds); the game plays in "day[0]" and its scripts name no other use of the
+  -- second), asked for again every ten seconds: the game sets its own back after a film or an
+  -- interior. The infected zones' light is the engine's own business and stays.
+  if string.find(flags, 'l', 1, true) and tod_BlendTo then
+    if not B.light or t < B.light or t - B.light > 10 then
+      local first = not B.light
+      B.light = t
+      try(function() tod_BlendTo('default[0]', 'day[1]', first and 0.5 or 2) end)
+      if first and #errors == 0 then
+        local hour = '?'
+        if tod_GetTimeOfDay then
+          local ok, v = pcall(tod_GetTimeOfDay)
+          if ok and type(v) == 'number' then hour = string.format('%.1f', v) end
+        end
+        B.say = 'the light is the game\'s second day profile (day[1]), the hour ' .. hour
+      end
+    end
+  end
   if #errors > 0 then return table.concat(errors, '; ') end
+  if B.say then local say = B.say; B.say = nil; return say end
   return nil
 end
 )LUA";
@@ -248,7 +268,7 @@ void BetaRun(const char* flags) {
         Guest::Call<void>(kSetTop, manager, top);
         static bool told = false;
         if (!told) {
-            std::printf("Beta 2008: %s\n", defined ? "the camera script is in the game's Lua" : "the camera script could not be defined");
+            std::printf("Beta 2008: %s\n", defined ? "the mod's script is in the game's Lua" : "the mod's script could not be defined");
             std::fflush(stdout);
             told = true;
         }
