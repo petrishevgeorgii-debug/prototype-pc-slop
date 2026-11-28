@@ -1044,9 +1044,9 @@ Content extras(const std::string &cat) {
         beta("beta_light", "Свет 2008 (проба)", "2008 light (trial)",
              "Освещение города переключается на второй дневной профиль самой игры (тот, что она включает позже по сюжету). Проба: как это выглядит, зависит от места; в заражённых зонах свет остаётся своим.",
              "The city's light switched to the game's own second day profile (the one it turns to later in the story). A trial: how it looks depends on the place; the infected zones keep their own light.");
-        beta("beta_films", "Фильмы в главном меню", "Films in the main menu",
-             "Фоном главного меню идут фильмы Паутины интриг из вашей папки игры, каждый раз другой, без звука. Фильмы не копируются и не изменяются. Внимание: это кадры сюжета — спойлеры.",
-             "The Web of Intrigue's films from your game folder play behind the main menu, another each time, without sound. No film is copied or changed. Mind: they are the story's own footage, with spoilers.");
+        beta("beta_menu_films", "Фильмы в главном меню", "Films in the main menu",
+             "Вместе с «Интерфейсом 2008»: фоном главного меню идут фильмы Паутины интриг из вашей папки игры, каждый раз другой, без звука. Фильмы не копируются и не изменяются. Это кадры сюжета — спойлеры; выключите, если не хотите их видеть.",
+             "With the 2008 HUD: the Web of Intrigue's films from your game folder play behind the main menu, another each time, without sound. No film is copied or changed. They are the story's own footage, with spoilers: switch this off to keep the game's own film.");
         c.items.push_back(head(t("shaderMods")));
         const Json &mods = ST["mods"];
         for (size_t i = 0; i < mods["named"].size(); ++i) {

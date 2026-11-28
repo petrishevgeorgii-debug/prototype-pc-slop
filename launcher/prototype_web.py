@@ -416,7 +416,7 @@ class Backend:
                 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar', 'menu_vibration',
                 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'live_wallpaper', 'menu_music',
                 'menu_track', 'music_volume', 'ui_sounds', 'player_name', 'splash', 'playlist', 'launcher_fullscreen',
-                'beta_hud', 'beta_camera', 'beta_look', 'beta_films', 'beta_bloom', 'beta_light')
+                'beta_hud', 'beta_camera', 'beta_look', 'beta_menu_films', 'beta_bloom', 'beta_light')
         return {
             'version': self.L.VERSION, 'beta': self.L.BETA, 'lang': self.lang, 'game': self.game,
             'gameDir': v.get('game_dir', ''), 'values': {k: v.get(k) for k in keys}, 'perGame': v['per_game'],
@@ -541,7 +541,7 @@ class Backend:
                            'menu_vibration', 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language',
                            'minimize_on_play', 'live_wallpaper', 'menu_music', 'menu_track', 'music_volume', 'ui_sounds',
                            'player_name', 'splash', 'playlist', 'launcher_fullscreen',
-                           'beta_hud', 'beta_camera', 'beta_look', 'beta_films', 'beta_bloom', 'beta_light'):
+                           'beta_hud', 'beta_camera', 'beta_look', 'beta_menu_films', 'beta_bloom', 'beta_light'):
                 raise ValueError(f'unknown setting {key}')
             if key == 'player_name':
                 value = ' '.join(str(value).split())[:16]

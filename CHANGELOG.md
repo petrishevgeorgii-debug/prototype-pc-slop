@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b63 that led to it, newest first:
+The test builds b1-b64 that led to it, newest first:
+
+### Changed (b64)
+- **The films in the main menu come with the 2008 HUD**: b63 added them as a part of the mod that was off until switched on, and the first run of b63 showed the game's own film behind the new menu (the log had no line about the films: the switch was off). They are on whenever Интерфейс 2008 is, unless Фильмы в главном меню is switched off (a new setting, `beta_menu_films`, on at first; b63's `beta_films` is not read any more). The main menu's layout itself was seen in the game and is as drawn.
 
 ### Added (b63)
 - **Films in the main menu (Extras › Mods › Beta 2008 › Фильмы в главном меню, off at first)**: the Web of Intrigue's films from the player's game folder play behind the main menu, another each time, without sound.
