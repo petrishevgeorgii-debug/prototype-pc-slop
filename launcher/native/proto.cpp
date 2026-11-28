@@ -553,6 +553,21 @@ Content settings(const std::string &cat) {
             for (int v : {30, 60, 90, 120, 144, 165, 240}) f.push_back({Json(v), std::to_string(v) + " FPS"});
             c.items.push_back(choice("fpsP1", G("fps"), f, sg("fps")));
             c.items.push_back(toggle("tendrils", G("tendril_fix"), sg("tendril_fix"), true));
+            {
+                // How far the game keeps its detail (game/p1/console.cpp: rm_SetGeoLODBias, and
+                // for the last choice the city's cells about the player).
+                Item r;
+                r.kind = Item::CHOICE;
+                r.id = "detail_distance";
+                r.label = upper(ru() ? "Дальность детализации" : "Detail distance");
+                r.options = {{Json(0), upper(ru() ? "как в игре" : "the game's")}, {Json(1), "×2"}, {Json(2), "×4"},
+                             {Json(3), upper(ru() ? "×4 + город (проба)" : "×4 + city (trial)")}};
+                r.current = V("detail_distance");
+                r.help = ru() ? "На каком расстоянии люди, машины и предметы переходят на упрощённые модели: вдвое или вчетверо дальше, чем в игре. Последний вариант ещё и подгружает подробные кварталы города на 150 м дальше вокруг игрока — это проба: движок рассчитан на свою дальность, возможны подвисания подгрузки или вылет. Действует после следующего запуска игры."
+                              : "How far people, cars and objects keep their detailed models: twice or four times as far as in the game. The last choice also loads the city's detailed blocks 150 m further about the player; it is a trial: the engine is built for its own distance, and the loading may stall or the game crash. Applies at the game's next start.";
+                r.set = sv("detail_distance");
+                c.items.push_back(r);
+            }
         } else {
             Item f = choice("fpsP2", Json(G("fps60").truthy()), {{Json(false), "30 FPS"}, {Json(true), "60 FPS"}}, sg("fps60"));
             f.tag = t("tag");

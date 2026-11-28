@@ -168,7 +168,8 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // THEORDER_BETA (run.py, from the launcher's Extras > Mods): 'c' the camera a little farther from
 // Alex and farther still at speed, as in the April 2008 build: the game's own camera calls (cm_*),
 // made from Lua every frame of the HUD screen; each guarded, so a build without one of them just
-// goes without. 'l' the engine's light: the game's second day profile (tod_BlendTo).
+// goes without. 'l' the engine's light: the game's second day profile (tod_BlendTo). 'd1'..'d3' the
+// detail's distance (the launcher's Graphics page): rm_SetGeoLODBias, and for d3 the city's cells.
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -244,6 +245,45 @@ __port_beta = function(flags)
         end
         B.say = 'the light is the game\'s second day profile (day[1]), the hour ' .. hour
       end
+    end
+  end
+  -- The detail's distance (d1..d3). The engine picks an object's level of detail from its
+  -- distance times a bias (rm_SetGeoLODBias, 1 in the game): d1 halves it (twice as far), d2 and
+  -- d3 quarter it. d3 also widens the city's cells (a trial): each of the 260 cells of the city
+  -- (trigger_0..trigger_259) is loaded in detail while the player is in its box or a
+  -- neighbour's; the boxes are grown by 150 m each way on the ground (x and z), so more cells
+  -- about the player are. Asked again every ten seconds: a loaded save makes the boxes anew.
+  local detail = tonumber(string.match(flags, 'd(%d)') or '0') or 0
+  if detail > 0 and (not B.detail_t or t < B.detail_t or t - B.detail_t > 10) then
+    local first = not B.detail_t
+    B.detail_t = t
+    local bias = detail == 1 and 0.5 or 0.25
+    if rm_SetGeoLODBias then try(function() rm_SetGeoLODBias(bias) end) end
+    local grown, cells = nil, 0
+    if detail >= 3 and stream_GetCellTriggerLow and stream_GetCellTriggerHigh and stream_SetCellTriggerBoundingBox and Vector then
+      try(function()
+        local reach = 150
+        local probe = stream_GetCellTriggerHigh('trigger_0')
+        -- (the first cell's box as it was left: still grown, nothing to do)
+        if probe and B.cell_x and math.abs(probe.x - B.cell_x) < 0.5 then return end
+        for i = 0, 259 do
+          local name = 'trigger_' .. i
+          local lo, hi = stream_GetCellTriggerLow(name), stream_GetCellTriggerHigh(name)
+          if lo and hi and hi.x > lo.x and hi.z > lo.z and hi.x - lo.x < 5000 and hi.z - lo.z < 5000 then
+            if stream_SetCellTriggerBoundingBox(name, Vector(lo.x - reach, lo.y, lo.z - reach),
+                                                Vector(hi.x + reach, hi.y, hi.z + reach)) then
+              cells = cells + 1
+            end
+          end
+        end
+        local after = stream_GetCellTriggerHigh('trigger_0')
+        B.cell_x = after and after.x or nil
+        grown = cells
+      end)
+    end
+    if #errors == 0 and (first or grown) then
+      B.say = 'detail ' .. (1 / bias) .. ' times as far' ..
+        (grown and (', ' .. grown .. ' city cells grown by 150 m') or '')
     end
   end
   if #errors > 0 then return table.concat(errors, '; ') end

@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b68 that led to it, newest first:
+The test builds b1-b69 that led to it, newest first:
+
+### Added (b69)
+- **Detail distance (the launcher's Graphics page, PROTOTYPE; the game's own at first)**: how far the game keeps its detail.
+  - **×2, ×4**: people, cars and objects keep their detailed models twice or four times as far. The engine picks an object's level of detail from its distance times a bias (`rm_SetGeoLODBias`, 1 in the game; the levels' own ranges are 5 to 65 m, 15 to 80 m and 30 to 200 m by the object's class): the bias is set to 0.5 or 0.25 from the mod's Lua (`THEORDER_BETA` with `d1`, `d2`).
+  - **×4 + city (a trial)**: the city is 260 cells, each loaded in detail while the player is in its box or a neighbour's and shown as its far model otherwise. The boxes (`stream_GetCellTriggerLow`/`High`, `stream_SetCellTriggerBoundingBox`, `trigger_0`..`trigger_259`) are grown by 150 m each way on the ground, so more cells about the player are in detail (`d3`). The engine is built for its own distance: the loading may stall or the game run out of room. Set again after a loaded save makes the boxes anew.
+  - The log says what was set (`Beta 2008: detail 4 times as far, 260 city cells grown by 150 m`). The script's logic was run against made-up game calls; none of it has been seen in the game.
 
 ### Fixed (b68)
 - **The glow washed the picture and the HUD out (b67, seen in the game: blue and pink blotches over the sky, the health bar pale, its wire nearly gone against the sky)**: the glow was taken from the picture before the look, so with the look or the light darkening the picture it laid the undarkened sky back over everything darker than it, the HUD too. It is now taken from the picture as it is shown (`look()` in `post_process.frag`, used for the pixel and for the glow's samples alike), from what is brighter than 0.70 (was 0.62), at half the strength (0.45).
