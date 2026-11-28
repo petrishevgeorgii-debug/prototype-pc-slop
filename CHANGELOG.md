@@ -5,7 +5,12 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b75 that led to it, newest first:
+The test builds b1-b76 that led to it, newest first:
+
+### Changed (b76)
+- **The pause map's icons have the minimap's look** (seen in the game: the map still showed b22's tags, a black disc with a light edge and a red sign, beside the minimap's plateless marks; asked for: the same look). Each is its sign alone with a line of ink about it and nothing behind, red for the events, the bases and the hives, white for the mission's objectives (the game's own with a hexagon plate: go to, the mission's star, protect, consume; and the large target's skull on crossed bones). The tags' plates and their shapes are gone from the code.
+- **The careful compression covers pictures up to 128 x 128** (the map's icons), and is quicker: a block of one colour is not searched. The ink line is grown by a blur and a cut in place of a wide rank filter, which took a second an icon (17 s for the pause package on a first start).
+- Pasted over the screenshot of the map through the same compression and the menus' film; not yet seen in the game.
 
 ### Changed (b75)
 - **The skull is drawn again** (asked for): a mean skull with a broad crown, slanted sockets, a nose and a narrow jaw with teeth, in place of the round head with round eyes; with crossed bones for a large target, each bone with its two knobs.

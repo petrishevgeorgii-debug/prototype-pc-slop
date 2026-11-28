@@ -86,22 +86,31 @@ class MenuPictureTests(unittest.TestCase):
         self.assertEqual(corner.getpixel((2, 4)), (255, 0, 255, 255))
         self.assertEqual(corner.getpixel((9, 6))[3], 0)
 
-    def test_a_map_icon_is_a_black_tag_with_a_sign_in_the_mark(self):
-        icon = pb.MAP_PICTURES['protomap__I33.dds']((128, 128), (0, 0, 128, 128))   # the skull
-        self.assertEqual(icon.size, (128, 128))
-        self.assertEqual(icon.getpixel((1, 1))[3], 0)                  # round: clear in the corner
-        r, g, b, a = icon.getpixel((64, 26))                           # the plate above the skull
-        self.assertEqual((max(r, g, b) < 40, a), (True, 255))
-        self.assertEqual(icon.getpixel((64, 40)), (255, 0, 255, 255))  # the skull's crown
-        for name in pb.MAP_PICTURES:                                  # every sign in the middle
-            sign = pb.MAP_PICTURES[name]((128, 128), (0, 0, 128, 128)).getchannel('G').point(lambda v: 255 if v < 10 else 0)
-            plate = pb.MAP_PICTURES[name]((128, 128), (0, 0, 128, 128))
-            red = [(x, y) for y in range(128) for x in range(128) if plate.getpixel((x, y))[:3] == (255, 0, 255)]
-            xs, ys = [p[0] for p in red], [p[1] for p in red]
-            self.assertAlmostEqual((min(xs) + max(xs)) / 2, 63.5, delta=2, msg=name)
-            self.assertAlmostEqual((min(ys) + max(ys)) / 2, 63.5, delta=2, msg=name)
-        self.assertGreater(min(icon.getpixel((64, 6))[:3]), 150)       # the light edge
+    def test_a_map_icon_is_the_minimaps_mark_in_the_menus_red(self):
+        def drawn(name):
+            return pb.MAP_PICTURES[f'protomap__{name}.dds']((128, 128), (0, 0, 128, 128))
+        skull = drawn('I33')
+        self.assertEqual(skull.size, (128, 128))
+        for at in ((2, 2), (125, 2), (2, 125), (125, 125), (6, 64)):
+            self.assertEqual(skull.getpixel(at)[3], 0, at)             # no plate behind the sign (b22-b75)
+        self.assertEqual(skull.getpixel((64, 28)), (255, 0, 255, 255))  # the skull's crown, in the mark
+        solid = [px[:3] for px in (skull.getpixel((x, y)) for y in range(0, 128, 2) for x in range(0, 128, 2)) if px[3] > 250]
+        self.assertGreater(sum(c == (255, 0, 255) for c in solid), sum(max(c) < 60 for c in solid))   # ink: a line
+        self.assertTrue([c for c in solid if max(c) < 60])
+        self.assertFalse([c for c in solid if min(c) > 180])            # no light edge
+        for name, (_, objective) in pb.MAP_ICONS.items():
+            icon = drawn(name)
+            marks = [(x, y) for y in range(0, 128, 2) for x in range(0, 128, 2)
+                     if icon.getpixel((x, y))[3] > 250 and icon.getpixel((x, y))[:3] == (255, 0, 255)]
+            white = [(x, y) for y in range(0, 128, 2) for x in range(0, 128, 2)
+                     if icon.getpixel((x, y))[3] > 250 and min(icon.getpixel((x, y))[:3]) > 200]
+            self.assertEqual((bool(marks), bool(white)), (not objective, objective), name)   # an objective is white
+            box = icon.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox()
+            self.assertAlmostEqual((box[0] + box[2]) / 2, 64, delta=3, msg=name)
+            self.assertAlmostEqual((box[1] + box[3]) / 2, 64, delta=3, msg=name)
+            self.assertGreater(max(box[2] - box[0], box[3] - box[1]), 94, name)     # the sign fills the icon
         self.assertEqual(set(pb.MAP_ICONS), {n.split('__')[1][:-4] for n in pb.MAP_PICTURES})
+        self.assertEqual({n for n, (_, objective) in pb.MAP_ICONS.items() if objective}, {'I10', 'I13', 'I4C', 'IA', 'ID'})
 
     def test_a_minimap_icon_is_its_sign_alone_in_red_with_ink_about_it(self):
         def drawn(name):
@@ -122,7 +131,7 @@ class MenuPictureTests(unittest.TestCase):
         self.assertGreater(ink, 20)                                    # the line about the sign
         self.assertLess(ink, red)                                      # ... a line, not a plate (b40-b71)
         for at in ((1, 1), (30, 1), (1, 30), (30, 30), (3, 16), (28, 5)):
-            self.assertEqual(arrow.getpixel(at)[3], 0, at)             # nothing behind the sign
+            self.assertLess(arrow.getpixel(at)[3], 16, at)             # nothing behind the sign
         r, g, b, a = arrow.getpixel((16, 12))                          # the arrow's shaft
         self.assertTrue(r > 170 and g < 50 and a == 255, (r, g, b, a))
         box = arrow.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox()

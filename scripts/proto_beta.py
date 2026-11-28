@@ -1280,38 +1280,20 @@ def _g_dna(g):          # the Web of Intrigue: a twisted strand
         g.line([(-x, -0.55 + t * 1.1), (x, -0.55 + t * 1.1)], 0.05)
 
 
-# (plate, sign) of each map icon: the plate tells the kind (round: an event or target, square:
-# the military, hexagon: the infected, diamond: Alex's own), the sign what it is
+# (sign, an objective's) of each pause map icon. The game's own tell an objective by its plate (a
+# hexagon; I4C is a red skull with none): here by its colour, as on the minimap (below).
 MAP_ICONS = {
-    'I10': ('round', _g_arrow), 'I13': ('diamond', _g_star), 'I16': ('round', _g_head),
-    'I24': ('round', _g_radio), 'I27': ('round', _g_foot), 'I2B': ('round', _g_wing),
-    'I2F': ('round', _g_blast), 'I33': ('round', _g_skull), 'I37': ('square', _g_helmet),
-    'I3B': ('hexagon', _g_biohazard), 'I41': ('round', _g_arrow), 'I45': ('hexagon', _g_hive),
-    'I48': ('square', _g_base), 'I4C': ('round', lambda g: _g_skull(g, bones=True)),
-    'IA': ('diamond', _g_protect), 'ID': ('diamond', _g_dna),
+    'I10': (_g_arrow, True), 'I13': (_g_star, True), 'I16': (_g_head, False),
+    'I24': (_g_radio, False), 'I27': (_g_foot, False), 'I2B': (_g_wing, False),
+    'I2F': (_g_blast, False), 'I33': (_g_skull, False), 'I37': (_g_helmet, False),
+    'I3B': (_g_biohazard, False), 'I41': (_g_arrow, False), 'I45': (_g_hive, False),
+    'I48': (_g_base, False), 'I4C': (lambda g: _g_skull(g, bones=True), True),
+    'IA': (_g_protect, True), 'ID': (_g_dna, True),
 }
 
 
-def _plate(g, kind, r):
-    """A plate's outline in unit coordinates."""
-    import math
-    if kind == 'square':
-        k = r * 0.86
-        return [(-k, -k), (k, -k), (k, k), (-k, k)]
-    if kind == 'hexagon':
-        return _hexagon(0, 0, r, 30)
-    if kind == 'diamond':
-        return [(0, -r), (r, 0), (0, r), (-r, 0)]
-    return [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(0, 360, 4)]
-
-
-# how much of the plate a sign may take (its longer side, of the plate's width): what fits in
-# a circle, a square, a hexagon and a diamond alike
-SIGN_SPAN = {'round': 0.56, 'square': 0.6, 'hexagon': 0.54, 'diamond': 0.48}
-
-
 def _centred(mask, span):
-    """A sign's mask moved to the middle of the plate and scaled so its longer side is `span`
+    """A sign's mask moved to the middle of the picture and scaled so its longer side is `span`
     of the picture's width: the drawings are made by hand and are not all centred or alike."""
     from PIL import Image
     box = mask.getbbox()
@@ -1325,38 +1307,6 @@ def _centred(mask, span):
     return out
 
 
-def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True, plate_colour=(18, 16, 16)):
-    """A map icon drawn new, as a warning tag: a black plate with a thin light edge, the sign on
-    it in `colour` (the mark's by default: red after the menus' film; the minimap, out of the
-    menus, takes plain red). The plate's shape tells the kind of thing. Without `edge` the plate
-    has no light edge: at 32 pixels a 4 x 4 block of the compressed picture cannot hold white,
-    black and red at once. `plate_colour`: the plate's (a light one for the minimap's bases and
-    hives, which the game also draws large over their ground)."""
-    with_edge = edge
-
-    def draw(size, box):
-        from PIL import Image, ImageChops, ImageFilter
-        n = 512
-        edge, field, glyph = _Glyph(n), _Glyph(n), _Glyph(n)
-        edge.poly(_plate(edge, kind, 0.95))
-        field.poly(_plate(field, kind, field_size))
-        sign(glyph)
-        plate = field.mask()
-        mark = ImageChops.multiply(_centred(glyph.mask(), SIGN_SPAN[kind]), plate).filter(ImageFilter.GaussianBlur(1.2))
-        out = Image.new('RGBA', (n, n), (0, 0, 0, 0))
-        if with_edge:
-            out.paste((210, 210, 204, 255), (0, 0), edge.mask().filter(ImageFilter.GaussianBlur(1.0)))
-        out.paste(tuple(plate_colour) + (255,), (0, 0), plate.filter(ImageFilter.GaussianBlur(1.0)))
-        c = MARK if colour is None else colour
-        out.paste((c >> 16, (c >> 8) & 255, c & 255, 255), (0, 0), mark)
-        side = round(min(size) * 0.96)     # the game's icons fill their pictures
-        icon = out.resize((side, side), Image.LANCZOS)
-        canvas = Image.new('RGBA', size, (0, 0, 0, 0))
-        canvas.paste(icon, ((size[0] - side) // 2, (size[1] - side) // 2))
-        return canvas
-    return draw
-
-
 # The minimap's icons (fe_permanent, 32 x 32): the game's set as the April 2008 build would have
 # drawn it. That build's marks are flat red signs with no plate about them (the marker over a
 # target in its video: red chevrons and an arrow, nothing behind them), and its HUD is ink:
@@ -1368,6 +1318,9 @@ def _map_icon(kind, sign, seed, colour=None, field_size=0.89, edge=True, plate_c
 #   strange": black blobs on the ring, the sign too small). b72: flat red discs ("not in the
 #   style at all"). b73: the game's icons with red for their white ("edit them to what they
 #   would be in the beta"). The plateless signs were shown beside the others and liked.
+# The pause map's icons (fe_pause, 128 x 128) are the same marks (b76: "the same look as on the
+# minimap"; b22-b75 they were tags, a black plate with a light edge and a red sign). Their red
+# is the mark's magenta, which the menus' film shows as the mod's red.
 # Red and black, or white and black: two colours to an icon, which is what a block of the
 # compressed picture holds. The bases, the hives, the enemies' dots and the strike team's
 # sight stay the game's.
@@ -1405,18 +1358,22 @@ def _by_hand(mask, seed, wander):
     return cut.point(lambda v: 255 if v > 127 else 0).filter(ImageFilter.GaussianBlur(1.2))
 
 
-def _minimap_mark(sign, seed, colour):
-    """A minimap icon (above): the sign in `colour`, a line of ink about it, nothing behind."""
+def _ink_mark(sign, seed, colour=None):
+    """A minimap or pause map icon (above): the sign in `colour` (the mark's by default: red after
+    the menus' film), a line of ink about it, nothing behind."""
     def draw(size, box):
         from PIL import Image, ImageFilter
+        fill = (MARK >> 16, (MARK >> 8) & 255, MARK & 255) if colour is None else colour
         n = 512
         glyph = _Glyph(n)
         sign(glyph)
         mark = _by_hand(_centred(glyph.mask(), MINIMAP_SIGN), seed, 4)
-        reach = round(MINIMAP_LINE * n) * 2 + 1
-        ink = _by_hand(mark.filter(ImageFilter.MaxFilter(reach)), seed + 1, 6)
+        # the sign grown by the line's width: blurred and cut low (a blur of s grows a straight
+        # edge by 1.42 s at a cut of 20 in 255; a rank filter this wide takes a second an icon)
+        grown = mark.filter(ImageFilter.GaussianBlur(MINIMAP_LINE * n / 1.42)).point(lambda v: 255 if v > 20 else 0)
+        ink = _by_hand(grown, seed + 1, 6)
         picture = Image.new('RGB', (n, n), MINIMAP_INK)
-        picture.paste(colour, (0, 0), mark)
+        picture.paste(fill, (0, 0), mark)
         side = min(size)
         out = Image.new('RGB', size, MINIMAP_INK)       # ink under the clear too: no pale fringe
         out.paste(picture.resize((side, side), Image.LANCZOS), (0, 0))
@@ -1428,7 +1385,7 @@ def _minimap_mark(sign, seed, colour):
 
 
 MINIMAP_PICTURES = {f'hud_minimap_{name}_diffuse.dds':
-                    _minimap_mark(sign, 400 + i, MINIMAP_WHITE if name.startswith('objective')
+                    _ink_mark(sign, 400 + i, MINIMAP_WHITE if name.startswith('objective')
                                   else (MINIMAP_RED >> 16, (MINIMAP_RED >> 8) & 255, MINIMAP_RED & 255))
                     for i, (name, sign) in enumerate(MINIMAP_ICONS.items())}
 # The areas the minimap lays over its map (the zones' colour over whole districts, the events' discs
@@ -1439,8 +1396,9 @@ PERMANENT_PICTURES.update(MINIMAP_PICTURES)
 
 
 PAUSE_FILTERS = {'protopausevideo__I29.dds': _red_corner}
-MAP_PICTURES = {f'protomap__{name}.dds': _map_icon(kind, sign, 300 + i)
-                for i, (name, (kind, sign)) in enumerate(MAP_ICONS.items())}
+MAP_PICTURES = {f'protomap__{name}.dds':
+                _ink_mark(sign, 300 + i, MINIMAP_WHITE if objective else None)
+                for i, (name, (sign, objective)) in enumerate(MAP_ICONS.items())}
 FRONT_CORNERS = {'protovideooption__ID.dds': _red_corner}
 
 
@@ -1615,7 +1573,7 @@ def _decode_stored(gnf):
         return image.convert('RGBA').crop((0, 0, width, height)).transpose(Image.FLIP_TOP_BOTTOM)
 
 
-SMALL_PICTURE = 64 * 64    # up to this many pixels a picture is compressed with care (_bc3_small)
+SMALL_PICTURE = 128 * 128  # up to this many pixels a picture is compressed with care (_bc3_small)
 
 
 def _bc3_small(image):
@@ -1626,33 +1584,39 @@ def _bc3_small(image):
     out with its black a dark red and stray squares about it (b73's first try, on a sheet)."""
     px = image.convert('RGBA').load()
     out = bytearray()
+
+    def packed(c):
+        return ((c[0] * 31 + 127) // 255) << 11 | ((c[1] * 63 + 127) // 255) << 5 | (c[2] * 31 + 127) // 255
+
+    def spread(v):
+        r, g, b = v >> 11, (v >> 5) & 63, v & 31
+        return (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2)
     for by in range(0, image.height, 4):
         for bx in range(0, image.width, 4):
             block = [px[bx + i % 4, by + i // 4] for i in range(16)]
             # alpha: the block's highest and lowest, and six steps between them
             high, low = max(p[3] for p in block), min(p[3] for p in block)
-            steps = [high, low] + [((7 - k) * high + k * low) // 7 for k in range(1, 7)]
             bits = 0
-            for i, p in enumerate(block):
-                bits |= (0 if high == low else min(range(8), key=lambda k: abs(steps[k] - p[3]))) << (3 * i)
+            if high != low:
+                steps = [high, low] + [((7 - k) * high + k * low) // 7 for k in range(1, 7)]
+                nearest = {a: min(range(8), key=lambda k: abs(steps[k] - a)) for a in {p[3] for p in block}}
+                for i, p in enumerate(block):
+                    bits |= nearest[p[3]] << (3 * i)
             out += bytes((high, low)) + bits.to_bytes(6, 'little')
             # colour: the two visible pixels furthest apart, as 5:6:5
-            seen = [p[:3] for p in block if p[3] > 8] or [p[:3] for p in block]
-            first, second = max(((a, b) for a in seen for b in seen),
-                                key=lambda ab: sum((u - v) ** 2 for u, v in zip(*ab)))
-
-            def packed(c):
-                return ((c[0] * 31 + 127) // 255) << 11 | ((c[1] * 63 + 127) // 255) << 5 | (c[2] * 31 + 127) // 255
-
-            def spread(v):
-                r, g, b = v >> 11, (v >> 5) & 63, v & 31
-                return (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2)
+            seen = sorted({p[:3] for p in block if p[3] > 8} or {p[:3] for p in block})
+            first, second = (seen[0], seen[0]) if len(seen) == 1 else max(
+                ((a, b) for i, a in enumerate(seen) for b in seen[i + 1:]),
+                key=lambda ab: sum((u - v) ** 2 for u, v in zip(*ab)))
             c0, c1 = packed(first), packed(second)
-            e0, e1 = spread(c0), spread(c1)
-            four = [e0, e1, tuple((2 * u + v) // 3 for u, v in zip(e0, e1)), tuple((u + 2 * v) // 3 for u, v in zip(e0, e1))]
             bits = 0
-            for i, p in enumerate(block):
-                bits |= min(range(4), key=lambda k: sum((u - v) ** 2 for u, v in zip(four[k], p[:3]))) << (2 * i)
+            if c0 != c1:
+                e0, e1 = spread(c0), spread(c1)
+                four = [e0, e1, tuple((2 * u + v) // 3 for u, v in zip(e0, e1)), tuple((u + 2 * v) // 3 for u, v in zip(e0, e1))]
+                nearest = {c: min(range(4), key=lambda k: sum((u - v) ** 2 for u, v in zip(four[k], c)))
+                           for c in {p[:3] for p in block}}
+                for i, p in enumerate(block):
+                    bits |= nearest[p[:3]] << (2 * i)
             out += c0.to_bytes(2, 'little') + c1.to_bytes(2, 'little') + bits.to_bytes(4, 'little')
     return bytes(out)
 
