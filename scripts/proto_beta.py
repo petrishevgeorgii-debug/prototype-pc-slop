@@ -244,7 +244,49 @@ def patch_minimap(data):
             f['cx'] = ((c >> 16) + 1, ((c >> 8) & 255) + 1, (c & 255) + 1, 256), None
             return True
         return False
-    return edit_places(data, found[b'minimapHUD']['char'], inside)
+    data = edit_places(data, found[b'minimapHUD']['char'], inside)
+    # The N's picture bigger about its own middle, for the threads beside the letter (_north).
+    north = {f.get('name'): f for f in _places(data, found[b'minimapHUD']['char'])}.get(b'north')
+    if north is None or 'char' not in north:
+        return data
+    done = []
+
+    def bigger(f):
+        if done or f['move'] or 'char' not in f or 'matrix' not in f:
+            return False
+        sx, sy, r0, r1, tx, ty = f['matrix']
+        if (sx, sy, r0, r1) != (65536, 65536, 0, 0):
+            return False
+        half = NORTH_HALF                       # the picture's half size, in the HUD's units
+        cx, cy = tx / 20 + NORTH_ORIGIN[0] + half, ty / 20 + NORTH_ORIGIN[1] + half
+        k2 = NORTH_SCALE
+        f['matrix'] = (round(65536 * k2), round(65536 * k2), 0, 0,
+                       round((cx - k2 * (NORTH_ORIGIN[0] + half)) * 20), round((cy - k2 * (NORTH_ORIGIN[1] + half)) * 20))
+        done.append(1)
+        return True
+    data = edit_places(data, north['char'], bigger)
+    # The threads further along the ring: the health bar's strip shape once more (patch_health
+    # has filled it with the atlas), with the atlas's threads, in the N's sprite, which turns
+    # about the ring's middle.
+    atlas = image_ids(data).get(ATLAS)
+    health = _sprite_placing(data, b'normHealth')
+    strip = {f['char'] for f in _places(data, health) if f['depth'] == 8 and 'char' in f} if health is not None else set()
+    if atlas is None or len(strip) != 1 or not strip <= set(_shapes_with(data, atlas)):
+        return data
+    threads = max(_char_ids(data)) + 1
+    row, rows = ATLAS_THREADS
+    data = add_shape_copy(data, strip.pop(), threads, north['char'], atlas, atlas, 0x40,
+                          _matrix(600 * 20 / 512, 160 / rows, 0, int(round(140 - 160 / rows * row))))
+    if threads not in _char_ids(data):
+        return data
+    half, top, tall = NORTH_ARC
+    return add_place(data, north['char'], {'move': 0, 'depth': NORTH_LAYER, 'char': threads,
+                                           'matrix': (int(round(2 * half / 600 * 65536)), int(round(tall / 8 * 65536)), 0, 0,
+                                                      -half * 20, int(round((top - 7 * tall / 8) * 20)))})
+
+
+NORTH_ORIGIN = (0, 16)     # the N's shape in its sprite: its corner ...
+NORTH_HALF = 16            # ... and half its side
 
 
 MINIMAP_MAP_ALPHA = 236    # the map under the ring (the game's is 192 of 256)
@@ -308,20 +350,45 @@ def _north(size, box):
     blot = Image.new('L', (W, H), 0)
     db = ImageDraw.Draw(blot)
     rnd = random.Random(1908)
-    db.ellipse((cx - side * 0.25, cy - side * 0.22, cx + side * 0.25, cy + side * 0.22), fill=255)
-    for i in range(18):      # thorns: strokes out of the blot, longer along the ring (sideways)
+    db.ellipse((cx - side * 0.16, cy - side * 0.14, cx + side * 0.16, cy + side * 0.14), fill=255)
+    for i in range(14):      # thorns: strokes out of the blot, longer along the ring (sideways)
         a = rnd.uniform(0, 2 * math.pi)
-        reach = side * (0.22 + 0.27 * abs(math.cos(a)) ** 2 * rnd.uniform(0.6, 1.0))
+        reach = side * (0.16 + 0.16 * abs(math.cos(a)) ** 2 * rnd.uniform(0.6, 1.0))
         bend = rnd.uniform(-0.5, 0.5)
         pts = [(cx + math.cos(a + bend * t / 12) * reach * t / 12, cy + math.sin(a + bend * t / 12) * reach * 0.8 * t / 12)
                for t in range(13)]
         thick = side * rnd.uniform(0.05, 0.09)
         _stroke(db, pts, lambda t, thick=thick: thick * (1.0 - 0.75 * t))
-    blot = _ink(blot, 2.2, 1.3, 31)
+    # Threads: long, thin black strands off both sides of the blot along the ring (it curves
+    # away below the picture's sides), crossing and forking, as round the 2008 one's N.
+    bow = side * 0.10
+    for i in range(NORTH_THREADS):
+        way = 1 if i % 2 else -1
+        length = side * rnd.uniform(0.30, 0.52)
+        lift = rnd.uniform(-0.16, 0.10) * side
+        wob = rnd.uniform(1.5, 3.5)
+        ph = rnd.uniform(0, 6)
+        amp = side * rnd.uniform(0.02, 0.07)
+        n = 40
+        pts = []
+        for t in range(n + 1):
+            u = t / n
+            x = cx + way * (side * 0.08 + length * u)
+            y = cy + lift * u + bow * u * u * 2.2 + amp * math.sin(wob * u * math.pi + ph) * u
+            pts.append((x, y))
+        thick = side * rnd.uniform(0.022, 0.040)
+        _stroke(db, pts, lambda t, thick=thick: thick * (1.0 - 0.6 * t))
+        if rnd.random() < 0.7:                 # a short fork off it
+            j = rnd.randrange(12, 30)
+            fx, fy = pts[j]
+            turn = rnd.uniform(0.5, 1.3) * rnd.choice((-1, 1))
+            fork = [(fx + way * side * 0.10 * t / 8 * math.cos(turn), fy + side * 0.10 * t / 8 * math.sin(turn)) for t in range(9)]
+            _stroke(db, fork, lambda t, thick=thick: thick * (0.9 - 0.6 * t))
+    blot = _ink(blot, 1.8, 1.2, 31)
     im = Image.new('RGBA', (W, H), (10, 8, 8, 0))
     im.putalpha(blot)
     dr = ImageDraw.Draw(im)
-    size_px = int(side * 0.44)
+    size_px = int(side * 0.44 / NORTH_SCALE)
     try:
         import proto_prompts
         font = ImageFont.truetype(str(proto_prompts.find_font()), size_px)
@@ -330,6 +397,70 @@ def _north(size, box):
     dr.text((cx, cy), 'N', font=font, fill=(255, 255, 255, 255), anchor='mm', stroke_width=max(1, size_px // 16),
             stroke_fill=(255, 255, 255, 255))
     return im.resize(size, Image.LANCZOS)
+
+
+def _north_threads(size):
+    """The black threads that run off the 2008 minimap's N along its ring, further than the N's
+    own picture reaches: an L mask over NORTH_ARC (the ring's middle at the picture's middle
+    below it), strands along the ring that part from it and taper, forks and short barbs
+    across them, thicker by the N."""
+    from PIL import Image, ImageDraw
+    import math
+    import random
+    half, y_top, tall = NORTH_ARC
+    q = 12                                   # drawn at this many px a unit
+    mask = Image.new('L', (2 * half * q, tall * q), 0)
+    dr = ImageDraw.Draw(mask)
+    rnd = random.Random(1962)
+
+    def at(angle, r):
+        a = math.radians(angle)
+        return (half + r * math.sin(a)) * q, (-r * math.cos(a) - y_top) * q
+
+    def stroke(points, widths):
+        _stroke(dr, [at(a, r) for a, r in points], lambda t: widths(t) * q)
+    for side, reach, strands in NORTH_SIDES:
+        for i in range(strands):
+            a0 = rnd.uniform(4.5, 9.0)
+            a1 = reach * (1.0 if i == 0 else rnd.uniform(0.35, 0.95))
+            off0, off1 = rnd.uniform(-4.0, 4.0), rnd.uniform(-6.0, 7.0)
+            wob, freq, ph = rnd.uniform(0.5, 1.5), rnd.uniform(2.0, 5.0), rnd.uniform(0, 6)
+            n = 60
+            pts = [(side * (a0 + (a1 - a0) * t / n),
+                    NORTH_RADIUS + off0 + (off1 - off0) * t / n + wob * math.sin(freq * math.pi * t / n + ph) * t / n)
+                   for t in range(n + 1)]
+            thick = rnd.uniform(1.0, 1.9)
+            stroke(pts, lambda t, thick=thick: max(0.5, thick * (1.0 - 0.75 * t)))
+            for _ in range(rnd.choice((1, 2, 2, 3))):          # forks off it
+                j = rnd.randrange(10, 50)
+                fa, fr = pts[j]
+                length, turn = rnd.uniform(3.0, 7.0), rnd.uniform(0.4, 1.2) * rnd.choice((-1, 1))
+                fork = [(fa + side * math.degrees(length * math.cos(turn) / fr) * t / 10, fr + length * math.sin(turn) * t / 10)
+                        for t in range(11)]
+                w0 = thick * (1.0 - 0.8 * j / n) * 0.9
+                stroke(fork, lambda t, w0=w0: max(0.45, w0 * (1.0 - 0.6 * t)))
+        for _ in range(strands + 3):                             # barbs across the ring
+            a = side * (6.0 + (reach * 0.8 - 6.0) * rnd.random() ** 1.7)
+            r = NORTH_RADIUS + rnd.uniform(-5.5, 6.0)
+            length, turn = rnd.uniform(3.0, 6.5), rnd.uniform(0, math.pi)
+            barb = [(a + math.degrees(length * math.cos(turn) / r) * (t / 10 - 0.5), r + length * math.sin(turn) * (t / 10 - 0.5))
+                    for t in range(11)]
+            w0 = rnd.uniform(0.6, 1.1)
+            stroke(barb, lambda t, w0=w0: w0 * (0.5 + 0.7 * math.sin(math.pi * t)))
+    mask = _ink(mask, 1.6, 1.2, 33)
+    # (clear at its ends and rows' ends: the picture repeats in its shape)
+    edge = Image.new('L', mask.size, 0)
+    ImageDraw.Draw(edge).rectangle((q // 2, q // 2, mask.width - q // 2, mask.height - q // 2), fill=255)
+    from PIL import ImageChops
+    return ImageChops.multiply(mask, edge).resize(size, Image.LANCZOS)
+
+
+NORTH_SCALE = 1.7      # the N's picture this much bigger on the ring (patch_minimap), for its threads
+NORTH_RADIUS = 72.3    # the ring's middle from its centre, in the HUD's units (the N's own middle: 71.6)
+NORTH_ARC = (60, -86, 44)   # the threads' picture on the ring: half its width, its top, its height
+NORTH_SIDES = ((1, 48, 8), (-1, 40, 7))    # (to the right or left, how far round in degrees, strands)
+NORTH_LAYER = 2        # their depth in the N's sprite (over the letter's picture, clear of the letter)
+NORTH_THREADS = 12     # the black threads off the N along the ring (none of their own in b61)
 
 
 def _alert(size, box):
@@ -373,48 +504,70 @@ def _stroke(draw, points, widths):
 
 
 def _bullseye(size, box):
-    """The health bar's emblem as in the 2008 build: a heavy black ring drawn in ink, with short
-    ticks at its four points, a white ring in it and a black middle. Over the whole picture (the
-    game's own emblem leaves a margin), so the bar starts at its edge."""
-    from PIL import Image, ImageDraw
+    """The health bar's emblem as the April 2008 frames show it once sixty of them are laid over
+    each other (the HUD stays, the city behind it blurs away): a heavy black ring drawn in ink
+    with small ticks, a see-through light band in it scored with three fine white circles, and a
+    black middle. Over the whole picture (the game's own emblem leaves a margin), so the bar
+    starts at its edge."""
+    from PIL import Image, ImageChops, ImageDraw
     import math
     k = 6
     w, h = size
     W = w * k
     cx = cy = W / 2
-    black = Image.new('L', (W, W), 0)
+    R = W * 0.445
+
+    def disc(r):
+        m = Image.new('L', (W, W), 0)
+        ImageDraw.Draw(m).ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
+        return m
+    black = ImageChops.subtract(disc(R), disc(R * 0.83))
     dr = ImageDraw.Draw(black)
-    r = W * 0.445
-    dr.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
-    for a in (0, 90, 180, 270):  # the ticks
-        t = math.radians(a - 90 + 8)
-        x0, y0 = cx + r * 0.9 * math.cos(t), cy + r * 0.9 * math.sin(t)
-        x1, y1 = cx + W * 0.495 * math.cos(t), cy + W * 0.495 * math.sin(t)
-        dr.line((x0, y0, x1, y1), fill=255, width=int(W * 0.05))
-    black = _ink(black, W * 0.012, 1.6, 11)
-    white = Image.new('L', (W, W), 0)
-    dw = ImageDraw.Draw(white)
-    for rr, v in ((0.335, 255), (0.225, 0)):
-        dw.ellipse((cx - W * rr, cy - W * rr, cx + W * rr, cy + W * rr), fill=v)
-    white = _ink(white, W * 0.01, 1.3, 12)
-    im = Image.new('RGBA', (W, W), (10, 8, 8, 0))
-    im.putalpha(black)
-    im.paste((236, 236, 232, 255), (0, 0), white)
+    for a, reach in ((3, 1.0), (52, 0.55), (133, 0.9), (196, 0.75), (247, 0.6), (302, 0.85)):
+        # the thorns: thin and pointed, unevenly round it (a single frame shows them sharp)
+        t = math.radians(a - 90)
+        tip = R * 0.97 + (W * 0.497 - R * 0.97) * reach
+        half = math.radians(3.6)
+        dr.polygon([(cx + R * 0.95 * math.cos(t - half), cy + R * 0.95 * math.sin(t - half)),
+                    (cx + tip * math.cos(t), cy + tip * math.sin(t)),
+                    (cx + R * 0.95 * math.cos(t + half), cy + R * 0.95 * math.sin(t + half))], fill=255)
+    black = _ink(black, W * 0.006, 1.2, 11)
+    middle = _ink(disc(R * 0.50), W * 0.012, 0.9, 12)
+    band = ImageChops.subtract(disc(R * 0.84), disc(R * 0.47))
+    lines = Image.new('L', (W, W), 0)
+    dl = ImageDraw.Draw(lines)
+    for rr in (0.775, 0.675, 0.575):
+        r = R * rr
+        dl.ellipse((cx - r, cy - r, cx + r, cy + r), outline=255, width=max(2, int(R * 0.024)))
+    im = Image.new('RGBA', (W, W), (232, 232, 228, 0))
+    im.putalpha(ImageChops.lighter(band.point(lambda v: v * EMBLEM_BAND // 255), lines.point(lambda v: v * 200 // 255)))
+    ink = ImageChops.lighter(black, middle)
+    im.paste((10, 8, 8, 255), (0, 0), ink)
     return im.resize(size, Image.LANCZOS)
 
 
+EMBLEM_BAND = 95      # the see-through band's alpha (b21-b61: a solid white ring)
+
+
 # The health bar's pictures share one big picture (the scan lines behind the map, 512 x 256,
-# gone in the 2008 HUD): two bands along it, each repeated along the bar (see patch_health).
+# gone in the 2008 HUD): two bands along it, each repeated along the bar (see patch_health),
+# and two smaller pieces in the rows they leave.
 ATLAS = 'protohud__I1C3.dds'
 ATLAS_FILL = (8, 64)     # the fill: its first row and height
 ATLAS_WIRE = (96, 96)    # the wire over the empty bar (taller than the bar: the barbs stick out)
 ATLAS_UNITS = 208        # the picture's width along the bar, in the HUD's units
+ATLAS_SHADE = (76, 16, 64)   # the dark at the bar's start: its first row, rows and columns
+ATLAS_THREADS = (198, 56)    # the threads beside the minimap's N (_north_threads)
+FILL_KNOTS = 4               # knots of wire along the fill's picture
+WIRE_SEED = 15               # the dice of the knots over the empty bar
 
 
 def _health_atlas(size, box):
-    """The 2008 health bar, drawn as ink: the fill, red flesh bound with black wire that crosses
-    itself and sticks out past it; and the empty bar, see-through grey blocks with knots of
-    barbed wire. Both repeat along the bar without a seam."""
+    """The 2008 health bar, drawn as ink: the fill, a glossy red bar bound with black wire that
+    is knotted round it and sticks out past it; and the empty bar, see-through grey blocks with
+    knots of barbed wire. Both repeat along the bar without a seam. In the picture's spare rows:
+    the dark the fill comes out of the emblem with (ATLAS_SHADE) and the threads beside the
+    minimap's N (ATLAS_THREADS), each with a shape of its own (patch_health, patch_minimap)."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
     import math
     import random
@@ -428,60 +581,93 @@ def _health_atlas(size, box):
         """A wave that closes over the picture's width: (cycles, amplitude, phase) summed."""
         return lambda x: sum(a * math.sin(2 * math.pi * n * x / W + ph) for n, a, ph in parts)
 
-    # ---- the fill (measured on the April 2008 frames at eight times their size): pure, bright
-    # red cells in two rough rows, in a web of black that is heavy along the bar's edges and
-    # sticks out past them here and there. Not a flat bar with a wire drawn over it (b26-b59).
+    # ---- the fill, from two hundred of the April 2008 frames laid over each other: a glossy,
+    # pure red bar bound in black wire: wire along both its edges, knots unevenly apart where
+    # it is wound round the bar, barbs past its edges, a loop hanging under it. (b26-b59:
+    # paler and orange with a thin wire; b61: red beads in a black web, which it is not.)
     y0, bh = ATLAS_FILL[0] * k, ATLAS_FILL[1] * k
     yc = y0 + bh / 2
-    top, bottom = y0 + bh * 0.10, y0 + bh * 0.90
+    top, bottom = y0 + bh * 0.17, y0 + bh * 0.83
+    edge_t = wave([(5, bh * 0.012, 0.3), (11, bh * 0.010, 1.9)])
+    edge_b = wave([(4, bh * 0.012, 2.2), (9, bh * 0.010, 0.7)])
     body = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(body).rectangle((0, top, W, bottom), fill=255)
-    flesh = Image.new('L', (W, H), 0)              # the cells; the web is what is left between
-    dc = ImageDraw.Draw(flesh)
-    cell_w = bh * 0.78
-    n = max(4, round(W / cell_w))
-    cells = []
-    for row, (ry, rh) in enumerate(((top + (bottom - top) * 0.29, (bottom - top) * 0.50),
-                                    (top + (bottom - top) * 0.73, (bottom - top) * 0.46))):
-        for i in range(n):
-            cx = (i + (0.5 if row else 0.0) + rnd.uniform(-0.14, 0.14)) * W / n
-            cy = ry + rnd.uniform(-0.06, 0.06) * bh
-            rx = (W / n) * rnd.uniform(0.42, 0.50)
-            ryy = rh * rnd.uniform(0.45, 0.54)
-            for dx in (-W, 0, W):                   # closes over the picture's width
-                dc.ellipse((cx + dx - rx, cy - ryy, cx + dx + rx, cy + ryy), fill=255)
-            cells.append((cx, cy, rx, ryy))
-    flesh = _ink(flesh, 2.4, 1.5, 21)              # ragged, the cells run into each other
-    web = flesh.point(lambda v: 255 - v)
-    # The red: pure and bright in the cells' middles, darker toward the web.
-    red = Image.new('RGB', (W, H), (226, 8, 22))
-    glow = Image.new('L', (W, H), 0)
-    dg = ImageDraw.Draw(glow)
-    for cx, cy, rx, ryy in cells:
-        for dx in (-W, 0, W):
-            dg.ellipse((cx + dx - rx * 0.6, cy - ryy * 0.6, cx + dx + rx * 0.6, cy + ryy * 0.6), fill=255)
-    glow = glow.filter(ImageFilter.GaussianBlur(bh * 0.05))
-    red = Image.composite(Image.new('RGB', (W, H), (255, 24, 30)), Image.new('RGB', (W, H), (176, 4, 14)), glow)
-    out.paste(red, (0, 0), body)
-    ink = ImageChops.multiply(web, body)
-    # Along the edges the web is a rough black line with barbs past the bar.
-    edge = Image.new('L', (W, H), 0)
-    de = ImageDraw.Draw(edge)
-    for ye, sign in ((top, -1), (bottom, 1)):
-        f = wave([(5, bh * 0.025, rnd.uniform(0, 6)), (11, bh * 0.018, rnd.uniform(0, 6))])
-        _stroke(de, [(x, ye + f(x)) for x in range(0, W + 1, 2)], lambda t: bh * 0.10)
-        for i in range(7):
-            x = W * (i + rnd.uniform(0.2, 0.8)) / 7
-            lean = rnd.uniform(-0.25, 0.25) * bh
-            reach = bh * rnd.uniform(0.05, 0.10)
-            pts = [(x + lean * t / 10, ye + sign * reach * t / 10) for t in range(11)]
-            _stroke(de, pts, lambda t: bh * 0.07 * (1.0 - 0.7 * t))
+    ImageDraw.Draw(body).polygon([(x, top + edge_t(x)) for x in range(0, W + 1, 4)] +
+                                 [(x, bottom + edge_b(x)) for x in range(W, -1, -4)], fill=255)
+    shade = Image.new('RGB', (W, H), (0, 0, 0))
+    ds = ImageDraw.Draw(shade)
+    for y in range(int(y0), int(y0 + bh)):
+        t = (y - top) / (bottom - top)
+        gloss = max(0.0, 1 - abs(t - 0.34) * 3.6)
+        dark = max(0.0, (t - 0.62) * 1.9)
+        ds.line((0, y, W, y), fill=(int(226 + 29 * gloss - 70 * dark), int(6 + 34 * gloss), int(18 + 26 * gloss - 8 * dark)))
+    mottle = _noise((W, H), 22, 14).point(lambda v: 205 + v * 50 // 255).convert('RGB')
+    out.paste(ImageChops.multiply(shade, mottle), (0, 0), body)
+    rim = body.filter(ImageFilter.MaxFilter(2 * k + 1))
+    out.paste((40, 2, 6, 255), (0, 0), ImageChops.subtract(rim, body))        # a thin dark edge
+    wire = Image.new('L', (W, H), 0)
+    dw = ImageDraw.Draw(wire)
+    body_h = bottom - top
+    # Wire along both edges, heavier here, hair thin there.
+    for edge, f, seed in ((top, edge_t, 0.4), (bottom, edge_b, 3.1)):
+        pulse = wave([(3, 0.55, seed), (7, 0.30, seed * 2.3), (16, 0.15, seed * 0.7)])
+        for x in range(0, W + 1, 2):
+            r = max(0.0, bh * 0.024 * (0.8 + pulse(x))) + bh * 0.007
+            y = edge + f(x)
+            dw.ellipse((x - r, y - r, x + r, y + r), fill=255)
+    # Knots where the wire is wound round the bar: a heavy turn across it, a lighter one the
+    # other way, barbs sticking out past its edges. Unevenly apart, as in 2008.
+    at = [W * (i + rnd.uniform(0.18, 0.82)) / FILL_KNOTS for i in range(FILL_KNOTS)]
+    for i, x in enumerate(at):
+        way = rnd.choice((-1, 1))
+        lean = way * rnd.uniform(0.35, 0.70) * body_h
+        n = 28
+        out_t, out_b = bh * rnd.uniform(0.04, 0.12), bh * rnd.uniform(0.04, 0.13)
+        pts = [(x - lean / 2 + lean * t / n + body_h * 0.10 * math.sin(2 * math.pi * t / n),
+                top - out_t + (body_h + out_t + out_b) * t / n) for t in range(n + 1)]
+        thick = bh * rnd.uniform(0.085, 0.125)
+        _stroke(dw, pts, lambda t, thick=thick: thick * (0.55 + 0.6 * math.sin(math.pi * t)))
+        lean2 = -way * rnd.uniform(0.5, 1.1) * body_h
+        ox = rnd.uniform(-0.25, 0.25) * body_h
+        pts = [(x + ox - lean2 / 2 + lean2 * t / n, top - bh * 0.03 + (body_h + bh * 0.06) * t / n) for t in range(n + 1)]
+        thick = bh * rnd.uniform(0.045, 0.07)
+        _stroke(dw, pts, lambda t, thick=thick: thick * (0.6 + 0.5 * math.sin(math.pi * t)))
+        for j in range(rnd.choice((2, 3))):       # a scribble of loose turns about the knot
+            sx, sy = x + rnd.uniform(-0.45, 0.45) * body_h, yc + rnd.uniform(-0.45, 0.45) * body_h
+            ex, ey = x + rnd.uniform(-0.55, 0.55) * body_h, yc + rnd.uniform(-0.55, 0.55) * body_h
+            bow = rnd.uniform(-0.25, 0.25) * body_h
+            pts = [(sx + (ex - sx) * t / 14 + bow * math.sin(math.pi * t / 14), sy + (ey - sy) * t / 14) for t in range(15)]
+            _stroke(dw, pts, lambda t: bh * 0.036)
+        for j in range(rnd.choice((1, 2, 2))):    # barbs
+            up = rnd.choice((-1, 1))
+            bx = x + rnd.uniform(-0.35, 0.35) * body_h
+            by = top if up < 0 else bottom
+            tip = bh * rnd.uniform(0.09, 0.15)
+            slant = rnd.uniform(-0.12, 0.12) * bh
+            pts = [(bx + slant * t / 10, by - up * bh * 0.04 + up * (tip + bh * 0.04) * t / 10) for t in range(11)]
+            _stroke(dw, pts, lambda t: bh * 0.06 * (1.0 - 0.8 * t))
+    # Between some knots a thin strand slants across the bar; under one gap a loop hangs free.
+    for i in range(FILL_KNOTS):
+        x0, x1 = at[i], at[(i + 1) % FILL_KNOTS] + (W if i == FILL_KNOTS - 1 else 0)
+        if i % 2 == 0:
+            n = 40
+            up = rnd.choice((-1, 1))
+            pts = [(x0 + (x1 - x0) * t / n, yc + up * body_h * 0.5 * math.cos(math.pi * t / n)
+                    + body_h * 0.06 * math.sin(3 * math.pi * t / n)) for t in range(n + 1)]
+            for shift in (0, -W):               # (the last gap runs over the picture's end)
+                _stroke(dw, [(x + shift, y) for x, y in pts], lambda t: bh * 0.034)
+        if i == 1:
+            n = 30
+            xa, xb = x0 + (x1 - x0) * 0.22, x0 + (x1 - x0) * 0.70
+            pts = [(xa + (xb - xa) * t / n, bottom - bh * 0.02 + bh * 0.16 * math.sin(math.pi * t / n) ** 0.8)
+                   for t in range(n + 1)]
+            _stroke(dw, pts, lambda t: bh * 0.040)
     band = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(band).rectangle((0, y0, W, y0 + bh), fill=255)
-    edge = ImageChops.multiply(_ink(edge, 1.6, 1.3, 23), band)
-    out.paste((10, 4, 5, 255), (0, 0), ImageChops.lighter(ink, edge))
+    ImageDraw.Draw(band).rectangle((0, y0 - 2 * k, W, y0 + bh + 2 * k), fill=255)
+    wire = ImageChops.multiply(_ink(wire, 2.0, 1.4, 23), band)
+    out.paste((10, 4, 5, 255), (0, 0), wire)
 
-    # ---- the wire over the empty bar
+    # ---- the wire over the empty bar (its own dice: the fill's drawing does not move its knots)
+    rnd = random.Random(WIRE_SEED)
     y0, bh = ATLAS_WIRE[0] * k, ATLAS_WIRE[1] * k
     yc = y0 + bh / 2
     bar = ATLAS_FILL[1] * k   # the bar's own height in this band, about its middle
@@ -523,6 +709,20 @@ def _health_atlas(size, box):
     ImageDraw.Draw(band).rectangle((0, y0, W, y0 + bh), fill=255)
     knots = ImageChops.multiply(_ink(knots, 1.8, 1.5, 24), band)
     out.paste((10, 6, 6, 255), (0, 0), knots)
+
+    # ---- the dark the 2008 bar comes out of its emblem with: black, clearing along its columns
+    row, rows, cols = ATLAS_SHADE
+    dark = Image.new('L', (W, H), 0)
+    dd = ImageDraw.Draw(dark)
+    for x in range(cols * k):
+        u = x / (cols * k - 4 * k)
+        dd.line((x, row * k, x, (row + rows) * k - 1), fill=int(240 * max(0.0, 1 - u) ** 1.4))
+    out.paste((8, 2, 3, 255), (0, 0), dark)
+
+    # ---- the threads beside the minimap's N
+    row, rows = ATLAS_THREADS
+    threads = _north_threads((W, rows * k))
+    out.paste((10, 8, 8, 255), (0, row * k), threads)
     return out.resize(size, Image.LANCZOS)
 
 
@@ -1721,10 +1921,13 @@ def _build_place(f):
 
 
 WIRE_DEPTH = 5     # in the fill's sprite, over its two layers
-BAR_SCALE = 2.6    # the bar's height: 10 units, 26 in the 2008 build (the emblem is 64)
+BAR_SCALE = 2.35   # the bar's height: 10 units; the 2008 bar with its wire is 0.285 of its
+                   # emblem's width, measured on the frames (2.6 in b26-b61: a third)
 NORM_Y = 34        # normHealth's place in healthHUD (its y)
-BAR_Y = 46         # ... now: the bar's middle (-5) at the emblem's (33)
-BAR_SHIFT = -3     # ... and its x: the bar starts at the emblem's edge
+BAR_Y = 33 + 5 * BAR_SCALE   # ... now: the bar's middle (-5) at the emblem's (33)
+BAR_SHIFT = -12    # ... and its x: the bar comes out from under the emblem's ring (no gap, as in 2008)
+SHADE_UNITS = 44   # the dark at the fill's start: its length ...
+SHADE_BODY = 0.72  # ... and its height of the fill's band (the drawn body and its edges' wire)
 WIRE_TALL = 1.5    # the wire over the empty bar: this much of the bar's height
 FLAT_LAYERS = (22, 28, 30, 46)   # normHealth's depths of the flat colour layers over the bar
 BODY = 0.70        # the drawn fill's body: this much of the band's height
@@ -1778,6 +1981,13 @@ def patch_health(data):
     data = add_shape_copy(data, shape, braid, fill, atlas, atlas, 0x40,
                           _matrix(along, 160 / rows, 0, int(round(140 - 160 / rows * row))))
     data = _define_before(data, atlas, braid)
+    # The dark at its start: one more copy, the atlas's shade (its middle four rows down the
+    # shape's height, its columns along the shape's whole length).
+    shade = braid + 1
+    row, rows, cols = ATLAS_SHADE
+    data = add_shape_copy(data, shape, shade, fill, atlas, atlas, 0x40,
+                          _matrix(600 * 20 / cols, 160 / 4, 0, int(round(140 - 40 * (row + rows // 2 - 2)))))
+    data = _define_before(data, atlas, shade)
 
     def edit(f):
         if f.get('char') == shape and f['depth'] == 8 and not f['move']:
@@ -1831,6 +2041,13 @@ def patch_health(data):
     data = edit_places(data, fill, hide)
     data = add_place(data, fill, {'move': 0, 'depth': WIRE_DEPTH, 'char': braid,
                                   'matrix': (65536, 81920, 0, 0, 0, -175)})
+    # The shade over the fill's start (in the fill's sprite: cut with the health as the fill is),
+    # over the drawn bar's body (the band's 0..10 less its margins).
+    top, bottom = 5 - 5 * SHADE_BODY, 5 + 5 * SHADE_BODY
+    tall = (bottom - top) / 8
+    data = add_place(data, fill, {'move': 0, 'depth': WIRE_DEPTH + 1, 'char': shade,
+                                  'matrix': (int(round(SHADE_UNITS / 600 * 65536)), int(round(tall * 65536)), 0, 0,
+                                             0, int(round((top - 7 * tall) * 20)))})
     # The thin red lines behind the bar's left end (mcScanlines) are not in the 2008 bar.
     if lines is not None:
         data = edit_places(data, lines, hide)

@@ -5,7 +5,17 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b61 that led to it, newest first:
+The test builds b1-b62 that led to it, newest first:
+
+### Changed (b62)
+- **The health bar drawn again, and more threads by the minimap's N (Интерфейс 2008)**. b61's bar was wrong (red beads in a black web). Two hundred of the demo's frames laid over each other blur the city away and leave the HUD sharp; the bar is drawn from that and from single frames:
+  - **The emblem**: a black ink ring with thin, pointed thorns unevenly round it, a see-through light band in it (white over the sky, grey over a dark street) scored with three fine circles, and a black middle. b21-b61 had a solid white band and four blunt ticks.
+  - **The fill**: a glossy, pure red bar bound in black wire: wire along both its edges, four knots unevenly apart where it is wound round the bar with loose turns about them, barbs past its edges, a thin strand slanting between some knots and a loop hanging under it. The pause list's and the pause screens' chosen row are the same bar.
+  - **The bar comes out of the emblem dark**: black at the emblem's ring, clearing to red over 44 units (a shape of its own in the fill's sprite, so the health cuts it as it cuts the fill). The bar starts under the ring (`BAR_SHIFT` -12, was -3 in b61) and is a little thinner (`BAR_SCALE` 2.35, was 2.6): with its wire 0.285 of the emblem's width, as measured on the frames.
+  - **The knots over the empty bar** have their own dice (`WIRE_SEED`), so drawing the fill anew does not move them: three crossed tangles a tile.
+  - **The threads by the N**: black strands run off both sides of the N along the ring, about 48 degrees to the right and 40 to the left, parting from it, forking, crossed by short barbs, thicker by the letter; they turn round the ring with the N. The N's own picture is 1.7 times bigger with its letter the same size (its blot of thorns and a dozen threads); the long ones are a layer of their own in the N's sprite.
+  - How: the health bar's shared picture (`protohud__I1C3.dds`, 512x256) keeps the fill and the wire in its two bands and takes the dark start and the threads in the rows they left (`ATLAS_SHADE`, `ATLAS_THREADS`); the bar's strip shape is copied once more for each (`add_shape_copy`), as it already is for the fill.
+  Checked by drawing the bar to the movie's own measures and the minimap from the generated movie and pictures, beside the demo's frames (`tests/test_proto_beta_health.py`: a made-up HUD movie through `patch_health` and `patch_minimap`). Not yet seen in the game.
 
 ### Changed (b61)
 - **The health bar and the minimap redrawn against the April 2008 frames at eight times their size (Интерфейс 2008)**:

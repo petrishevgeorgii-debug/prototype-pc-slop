@@ -127,15 +127,72 @@ class MenuPictureTests(unittest.TestCase):
             self.assertTrue(dark, name)
             self.assertFalse([c for c in solid if c[0] > 150 and c[1] < 80], name)    # no red
 
-    def test_the_health_fill_is_red_cells_in_a_black_web(self):
+    def test_the_health_fill_is_a_red_bar_bound_in_black_wire(self):
         atlas = pb._health_atlas((512, 256), (0, 0, 512, 256))
         row, rows = pb.ATLAS_FILL
         band = [atlas.getpixel((x, y)) for y in range(row + rows // 5, row + rows * 4 // 5) for x in range(0, 512, 2)]
-        red = [p for p in band if p[3] > 250 and p[0] > 170 and p[1] < 50 and p[2] < 60]
+        red = [p for p in band if p[3] > 250 and p[0] > 170 and p[1] < 60 and p[2] < 70]
         black = [p for p in band if p[3] > 250 and max(p[:3]) < 40]
-        self.assertGreater(len(red), len(band) * 0.40)        # mostly bright, pure red ...
-        self.assertGreater(len(black), len(band) * 0.12)      # ... in a web of black
+        self.assertGreater(len(red), len(band) * 0.55)        # mostly bright, pure red ...
+        self.assertGreater(len(black), len(band) * 0.08)      # ... bound in black wire
         self.assertFalse([p for p in band if p[3] > 250 and p[1] > 90])   # no orange, no cream
+        # the wire runs along both edges and sticks out past the body here and there
+        middle = row + rows // 2
+        for edge in (row + int(rows * 0.17), row + int(rows * 0.83)):
+            dark = [x for x in range(512) if any(atlas.getpixel((x, y))[3] > 200 and max(atlas.getpixel((x, y))[:3]) < 60
+                                                 for y in range(edge - 3, edge + 4))]
+            self.assertGreater(len(dark), 300)
+        past = [x for x in range(512) if atlas.getpixel((x, row + 3))[3] > 200 or atlas.getpixel((x, row + rows - 4))[3] > 200]
+        self.assertTrue(past)
+        self.assertLess(len(past), 200)
+        self.assertGreater(atlas.getpixel((256, middle))[3], 250)
+
+    def test_the_atlas_has_the_dark_of_the_bars_start_and_the_threads_by_the_n(self):
+        atlas = pb._health_atlas((512, 256), (0, 0, 512, 256))
+        row, rows, cols = pb.ATLAS_SHADE
+        self.assertGreater(pb.ATLAS_FILL[0] + pb.ATLAS_FILL[1] + 2, 0)
+        self.assertGreaterEqual(row, pb.ATLAS_FILL[0] + pb.ATLAS_FILL[1] + 4)       # clear of the fill ...
+        self.assertLessEqual(row + rows + 4, pb.ATLAS_WIRE[0])                    # ... and of the wire
+        middle = row + rows // 2
+        alphas = [atlas.getpixel((x, middle))[3] for x in range(cols + 8)]
+        self.assertGreater(alphas[0], 220)                    # black at the emblem ...
+        self.assertEqual(alphas[cols:], [0] * 8)              # ... clear at its end
+        self.assertTrue(all(a >= b - 2 for a, b in zip(alphas, alphas[1:])))
+        self.assertLess(max(atlas.getpixel((0, middle))[:3]), 30)
+        for y in (middle - 2, middle + 1):                    # the four rows the shape takes: the same
+            self.assertLess(abs(atlas.getpixel((10, y))[3] - alphas[10]), 3)
+        row, rows = pb.ATLAS_THREADS
+        self.assertGreaterEqual(row, pb.ATLAS_WIRE[0] + pb.ATLAS_WIRE[1] + 4)
+        self.assertLessEqual(row + rows, 256)
+        ink = [(x, y) for y in range(row, row + rows) for x in range(512) if atlas.getpixel((x, y))[3] > 200]
+        self.assertGreater(len(ink), 1200)
+        self.assertLess(max(max(atlas.getpixel(p)[:3]) for p in ink), 40)          # black
+        # on both sides of the N, none over its letter, none at the picture's ends (it repeats)
+        xs = [x for x, _ in ink]
+        half = pb.NORTH_ARC[0]
+        letter = [x for x in xs if abs(x - 256) < 512 * 4 / (2 * half)]
+        self.assertFalse(letter)
+        self.assertGreater(len([x for x in xs if x < 256]), 400)
+        self.assertGreater(len([x for x in xs if x > 256]), 400)
+        self.assertGreater(min(xs), 2)
+        self.assertLess(max(xs), 509)
+        for y in (row, row + rows - 1):
+            self.assertEqual(max(atlas.getpixel((x, y))[3] for x in range(512)), 0)
+        # further round the ring than the N's own picture reaches
+        self.assertGreater(max(abs(x - 256) for x in xs) * 2 * half / 512, 16 * pb.NORTH_SCALE + 10)
+
+    def test_the_emblem_is_a_black_ring_with_a_see_through_scored_band(self):
+        emblem = pb._bullseye((128, 128), (21, 9, 106, 121))
+        self.assertEqual(emblem.getpixel((64, 64))[3], 255)                       # the black middle
+        self.assertLess(max(emblem.getpixel((64, 64))[:3]), 30)
+        ring = emblem.getpixel((64, 64 - int(128 * 0.445 * 0.92)))
+        self.assertGreater(ring[3], 240)
+        self.assertLess(max(ring[:3]), 30)
+        band = [emblem.getpixel((64, 64 - r)) for r in range(int(57 * 0.57), int(57 * 0.78))]
+        self.assertGreater(min(min(p[:3]) for p in band), 200)                    # light ...
+        self.assertLess(min(p[3] for p in band), 140)                             # ... see-through between its lines
+        self.assertGreater(max(p[3] for p in band), min(p[3] for p in band) + 30)  # its fine circles
+        self.assertEqual(emblem.getpixel((2, 2))[3], 0)
 
     def test_the_ring_is_thin_and_plain_and_the_n_sits_on_thorns(self):
         ring = pb._ring((256, 256), (0, 0, 256, 256))
