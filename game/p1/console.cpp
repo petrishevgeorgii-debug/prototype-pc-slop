@@ -168,7 +168,9 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // THEORDER_BETA (run.py, from the launcher's Extras > Mods): 'c' the camera a little farther from
 // Alex and farther still at speed, as in the April 2008 build: the game's own camera calls (cm_*),
 // made from Lua every frame of the HUD screen; each guarded, so a build without one of them just
-// goes without. 'l' the engine's light: the game's second day profile (tod_BlendTo).
+// goes without. 'l' the engine's light: the game's second day profile (tod_BlendTo). 'h' and
+// 'e<hour x 10>' are the alpha mod's: Alex's health and the engine's hour for the presenter,
+// and the engine's evening light (tod_SetTimeOfDay).
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -246,6 +248,45 @@ __port_beta = function(flags)
       end
     end
   end
+  -- The alpha mod's evening (e and the hour x 10): the footage is a golden evening, and the game
+  -- has one: its day profile has key frames for all 24 hours (manhattan_tod: the sun at 19 is
+  -- low and orange), and the game itself starts at 12.5 with the clock running at speed 1. The
+  -- hour is looked at once a second and set back to the evening when it has left it. A script of
+  -- the game's that moves the clock itself (the hour is off again within seconds, three times)
+  -- is left to it for two minutes: nothing of the game's waits for an hour that never comes.
+  -- The hour goes to the port each frame ("tod <hour>"): the picture's grade follows it.
+  local tod = nil
+  local evening = string.match(flags, 'e(%d+)')
+  if evening and tod_SetTimeOfDay and tod_GetTimeOfDay then
+    local want = tonumber(evening) / 10
+    if not B.hourAt or t < B.hourAt or t - B.hourAt >= 1 then
+      B.hourAt = t
+      local ok, now = pcall(tod_GetTimeOfDay)
+      if ok and type(now) == 'number' then
+        local off = math.abs(now - want)
+        if off > 12 then off = 24 - off end
+        if off > 0.08 and not (B.rest and t < B.rest and t > B.rest - 120) then
+          if B.hourSet and t > B.hourSet and t - B.hourSet < 5 then B.fights = (B.fights or 0) + 1 else B.fights = 0 end
+          if B.fights >= 3 then
+            B.rest, B.fights = t + 120, 0
+            B.say = string.format('Alpha: the game moves its clock itself (the hour is %.1f): the evening waits two minutes', now)
+          else
+            local before = now
+            try(function() tod_SetTimeOfDay(want) end)
+            B.hourSet = t
+            local ok2, after = pcall(tod_GetTimeOfDay)
+            if ok2 and type(after) == 'number' then now = after end
+            if not B.hourTold and #errors == 0 then
+              B.hourTold = true
+              B.say = string.format('Alpha: the engine\'s evening light: the hour was %.1f, is %.1f', before, now)
+            end
+          end
+        end
+        B.hour = now
+      end
+    end
+    tod = B.hour
+  end
   -- The alpha mod's HUD has no health bar: Alex's health goes to the port each frame, as
   -- "hp <part of his full health>", before any message.
   local hp = nil
@@ -253,12 +294,25 @@ __port_beta = function(flags)
     local ok, now, full = pcall(function() return go_GetHealth(PLAYER_1), go_GetMaxHealth(PLAYER_1) end)
     if ok and type(now) == 'number' and type(full) == 'number' and full > 0 then
       hp = string.format('hp %.3f', math.max(0, math.min(1, now / full)))
+      -- ... and whether one of the game's scenes is on (its scripts run them on camera 0 with
+      -- the HUD away): no red then.
+      if cm_IsScriptedCameraActive then
+        local ok2, scene = pcall(cm_IsScriptedCameraActive, 0)
+        hp = hp .. ((ok2 and scene == true) and ' scene 1' or ' scene 0')
+        if not B.sceneTold and not B.say then  -- once in the log: what the game answers
+          B.sceneTold = true
+          B.say = 'Alpha: the scripted camera reads ' .. (ok2 and (type(scene) .. ' ' .. tostring(scene)) or ('an error: ' .. tostring(scene)))
+        end
+      end
     end
   end
   local say = nil
   if #errors > 0 then say = table.concat(errors, '; ')
   elseif B.say then say = B.say; B.say = nil end
-  if hp then return say and (hp .. '|' .. say) or hp end
+  -- the values for the port first ("hp 0.412 scene 0 tod 19.00"), then any message after a bar
+  local values = hp
+  if tod then values = (values and (values .. ' ') or '') .. string.format('tod %.2f', tod) end
+  if values then return say and (values .. '|' .. say) or values end
   return say
 end
 )LUA";
@@ -290,28 +344,52 @@ void BetaRun(const char* flags) {
     void* lua = *reinterpret_cast<void**>(static_cast<std::uint8_t*>(manager) + 0x18);
     static std::string last;
     const auto note = [&](const char* text) {  // each new message once in the log
-        if (text && last != text) {
+        if (text && *text && last != text) {
             last = text;
-            std::printf("Beta 2008: %s\n", text);
+            if (std::strncmp(text, "Alpha: ", 7) == 0) {
+                std::printf("%s\n", text);
+            } else {
+                std::printf("Beta 2008: %s\n", text);
+            }
             std::fflush(stdout);
         }
     };
     Guest::Call<void>(kPushString, manager, flags);
     if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
         const char* text = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
-        if (text && std::strncmp(text, "hp ", 3) == 0) {  // Alex's health for the presenter, then any message
-            char* end = nullptr;
-            const float health = std::strtof(text + 3, &end);
-            const TheOrderGameMenu* menu = Native::Menu();
-            if (menu && menu->game_value) menu->game_value(THEORDER_VALUE_HEALTH, health);
-            static bool told = false;
-            if (!told) {
-                std::printf("Alpha: Alex's health goes to the screen's edges (%.2f now)\n", health);
-                std::fflush(stdout);
-                told = true;
+        // The game's values for the presenter come first ("hp 0.412 scene 0 tod 19.00"), then any
+        // message after a bar.
+        const TheOrderGameMenu* menu = Native::Menu();
+        bool values = false;
+        while (text) {
+            int which = -1;
+            std::size_t skip = 0;
+            if (std::strncmp(text, "hp ", 3) == 0) {
+                which = THEORDER_VALUE_HEALTH, skip = 3;
+            } else if (std::strncmp(text, "tod ", 4) == 0) {
+                which = THEORDER_VALUE_HOUR, skip = 4;
+            } else if (std::strncmp(text, "scene ", 6) == 0) {
+                which = THEORDER_VALUE_SCENE, skip = 6;
+            } else {
+                break;
             }
-            text = end && *end == '|' ? end + 1 : nullptr;
+            char* end = nullptr;
+            const float value = std::strtof(text + skip, &end);
+            if (!end || end == text + skip) break;
+            if (menu && menu->game_value) menu->game_value(which, value);
+            values = true;
+            if (which == THEORDER_VALUE_HEALTH) {
+                static bool told = false;
+                if (!told) {
+                    std::printf("Alpha: Alex's health goes to the screen's edges (%.2f now)\n", value);
+                    std::fflush(stdout);
+                    told = true;
+                }
+            }
+            text = end;
+            while (*text == ' ') ++text;
         }
+        if (values) text = text && *text == '|' ? text + 1 : nullptr;
         note(text);
     }
     Guest::Call<void>(kSetTop, manager, top);

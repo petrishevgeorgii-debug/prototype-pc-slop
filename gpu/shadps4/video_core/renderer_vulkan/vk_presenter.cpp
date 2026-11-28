@@ -653,20 +653,33 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.vignette = 0.44f * mix;
         }
         if (look_alpha) {
-            static float mix = 0.0f;
+            // The footage is a golden evening. The mod's script sets the engine's own evening
+            // hour (game/p1/console.cpp, THEORDER_BETA with e) and says what hour the game
+            // has: under that light the grade is laid on thin (the light itself is warm and
+            // low); while the game is at another hour (the script is off, or the game moves
+            // its clock) the grade makes the evening by itself.
+            static float mix = 0.0f, evening = 0.0f;
             mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
-            pp_settings.alpha = mix;
+            const float hour = PortPointer::GameValue(1); // THEORDER_VALUE_HOUR
+            evening += ((hour >= 17.5f && hour <= 20.0f ? 1.0f : 0.0f) - evening) * 0.04f;
+            pp_settings.alpha = mix * (1.0f - 0.60f * evening);
             pp_settings.bloom = mix < 0.01f ? 0.0f : 0.5f * mix;
         }
         if (edge_alpha) {
             // Nothing above seven tenths of his health; all of it at an eighth. It follows the
-            // health over a few frames, and is gone in the menus.
-            static float edge = 0.0f;
-            const float health = PortPointer::GameValue(0);
-            const float want = PortPointer::MenusUp() || health < 0.0f ? 0.0f
+            // health over a few frames, and is gone in the menus and in the game's own scenes
+            // (a scripted camera: the HUD is away, and the opening's clear plate would show).
+            static float edge = 0.0f, drift = 0.0f;
+            const float health = PortPointer::GameValue(0); // THEORDER_VALUE_HEALTH
+            const bool scene = PortPointer::GameValue(2) > 0.5f; // THEORDER_VALUE_SCENE: no HUD, no red
+            const float want = PortPointer::MenusUp() || scene || health < 0.0f ? 0.0f
                                : std::clamp((0.70f - health) / 0.575f, 0.0f, 1.0f);
             edge += (want - edge) * 0.10f;
             pp_settings.edge = edge < 0.004f ? 0.0f : edge;
+            if (!menus_beta2008) {  // (the 2008 menus' film moves the seed itself)
+                drift = drift > 6000.0f ? 0.0f : drift + 1.0f;
+                pp_settings.seed = drift;
+            }
         }
         if (menus_beta2008) {
             static float menu = 0.0f, seed = 0.0f;

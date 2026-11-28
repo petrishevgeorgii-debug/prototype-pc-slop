@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 54        # of this script's output (part of the cache key)
+VERSION = 55        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -605,8 +605,10 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False):
     if alpha_hud and BETA_HUD in movies:      # the alpha mod's HUD (it takes the HUD from the 2008 mod's)
         try:
             import proto_alpha
-            out[BETA_HUD] = proto_alpha.patch_hud(movies[BETA_HUD])
-        except (ValueError, StopIteration, IndexError, struct.error):
+            made = proto_alpha.alpha_hud(movies[BETA_HUD])
+            if made:     # all of it or none: the map's zoom goes with it (made_alpha)
+                out[BETA_HUD] = made
+        except (ValueError, StopIteration, IndexError, KeyError, struct.error):
             pass  # another build of the HUD: it stays as it is
     elif beta_hud and BETA_HUD in movies:
         try:
@@ -1240,6 +1242,26 @@ def hud_pictures(alpha_hud):
     return proto_alpha.ALPHA_PICTURES, proto_alpha.ALPHA_FILTERS
 
 
+def made_alpha(out):
+    """Whether the last generate() into `out` made the alpha mod's HUD."""
+    try:
+        return bool(json.loads((Path(out) / 'menu.json').read_text(encoding='utf-8')).get('alpha'))
+    except (OSError, ValueError):
+        return False
+
+
+def permanent_pictures(beta_hud, alpha_hud):
+    """The pictures of the permanent package (fe_permanent): the 2008 mod's (its emblem, its
+    minimap marks), or with the alpha mod's HUD alone the alpha's (the zones' colours clear)."""
+    import proto_beta
+    if beta_hud:
+        return proto_beta.PERMANENT_PICTURES
+    if alpha_hud:
+        import proto_alpha
+        return proto_alpha.PERMANENT_PICTURES
+    return None
+
+
 def made_display(out):
     """Whether the last generate() into `out` made the Display screen."""
     try:
@@ -1290,14 +1312,14 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
     inputs.extend(menu_movies)
     # ... and the pause menu's into its package (fe_pause), the front end's into its own
     # (fe_frontend); the prompts' copy of either when they made one, as for the HUD's.
-    def package(name):
-        if not (beta_hud and loose):
+    def package(name, alpha=False):
+        if not ((beta_hud or (alpha and alpha_hud)) and loose):
             return None
         found = next((Path(r) / str(HUD).replace('\\', '/').lower() / name for r in base_roots
                       if (Path(r) / str(HUD).replace('\\', '/').lower() / name).is_file()), hud / name)
         return found if found.is_file() else None
     pause_package, front_package = package('fe_pause.p3d.rz'), package('fe_frontend.p3d.rz')
-    permanent_package = package('fe_permanent.p3d.rz')
+    permanent_package = package('fe_permanent.p3d.rz', alpha=True)
     # ... and Alex's model (his jacket's 2008 print): another override's copy first (a mod's)
     alex_package = None
     if beta_hud and loose:
@@ -1392,10 +1414,11 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                 import proto_beta
                 import proto_prompts
                 package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(permanent_package),
-                                                              proto_beta.PERMANENT_PICTURES)
+                                                              permanent_pictures(beta_hud, alpha_hud))
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_permanent.p3d.rz', package)
-                    log('Beta 2008: the 2008 emblem behind the pause screens, the minimap\'s icons as the 2008 build\'s marks')
+                    log('Beta 2008: the 2008 emblem behind the pause screens, the minimap\'s icons as the 2008 build\'s marks'
+                        if beta_hud else 'Alpha: the minimap without the zones\' colours over its map')
         else:
             found = archive_movies(archives, others=beta_hud)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]
@@ -1427,6 +1450,14 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                         count += n
                 log(f'Alpha: {count} HUD pictures as the alpha\'s' if count else
                     'Alpha: the HUD keeps the game\'s pictures (its package was not found in the archives)')
+                areas = 0
+                for path, entry_at, data, packed in archive_packages(archives, bases).get('fe_permanent', []):
+                    package, n = proto_beta.patch_pictures(data, permanent_pictures(False, True))
+                    if n:
+                        member_of(path, entry_at, package, packed)
+                        areas += n
+                if areas:
+                    log('Alpha: the minimap without the zones\' colours over its map')
             if beta_hud:
                 import proto_beta
                 packages = archive_packages(archives, bases)
@@ -1471,7 +1502,8 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         log(f'Menu: the game\'s options screens stay ({error})')
         clean()
         return None
-    stamp.write_text(json.dumps({'key': key, 'display': display}), encoding='utf-8')
+    stamp.write_text(json.dumps({'key': key, 'display': display, 'alpha': bool(alpha_hud and BETA_HUD in patched)}),
+                     encoding='utf-8')
     log(f'Menu: the port\'s settings in Options > Video and Controller{" and a Display screen" if display else ""} '
         f'({"loose files" if loose else "archive patches"})')
     log('Menu: the mouse in the menus, with the PC cursor' if cursor else
@@ -1482,7 +1514,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
     log(f'Menu: quit to the desktop from {" and ".join({"protomainmenu.gfx": "the main menu", "protoquit.gfx": "the pause menu"}[n] for n in quits)}'
         if quits else 'Menu: no quit to the desktop (the main menu and quit screens were not found or not recognised)')
     if alpha_hud:
-        log('Alpha: the HUD is the alpha\'s: a small map in the corner, no health bar' if BETA_HUD in patched else
+        log('Alpha: the HUD is the alpha\'s: the map on its plate in the corner, no health bar' if BETA_HUD in patched else
             'Alpha: the HUD stays (protohud.gfx not found or not recognised)')
     elif beta_hud:
         log('Beta 2008: the minimap\'s ring takes the alert\'s colour' if BETA_HUD in patched else

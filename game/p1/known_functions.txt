@@ -22,3 +22,5 @@
 0x5685a0 proto::ProfileSettings::OnRumbleSettingChanged
 0x568510 proto::SetPlayerRumbleEnabled
 0x91fdc0 proto::OrbisPad::Update
+0x553f30 proto::FEHudMiniMap::FEHudMiniMap
+0x554d10 proto::FEHudMiniMap::UpdateMap

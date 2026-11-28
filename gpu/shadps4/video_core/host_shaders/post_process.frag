@@ -43,9 +43,10 @@ layout (push_constant) uniform settings {
     float split;
     float sharp;
     float vignette;
-    // The alpha mod's picture (identity at 0, 0). alpha: the golden-orange picture of the earliest
-    // footage. edge: the screen's sides go red (0..1, the more the lower Alex's health: that
-    // build shows his health so, and has no bar).
+    // The alpha mod's picture (identity at 0, 0). alpha: the golden evening of the earliest
+    // footage (1: made of the game's noon; less over the engine's own evening light). edge: the
+    // picture is seen through an opening in red (0..1, the smaller the lower Alex's health:
+    // that build shows his health so, and has no bar); seed moves the opening's rim.
     float alpha;
     float edge;
 } pp;
@@ -71,6 +72,25 @@ vec3 degamma(vec3 rgb) {
 
 const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
 
+// The alpha minimap's plate on a 16:9 picture, in units of the picture's height: its middle, and
+// its eight sides (the way out of each, and how far it is from the middle). From
+// scripts/proto_alpha.py (MINIMAP_CENTRE, PLATE; tests/test_proto_alpha.py holds the two together).
+const vec2 plate_centre = vec2(0.11111, 0.84028);
+const vec3 plate_sides[8] = vec3[8](
+    vec3(0.0981, -0.9952, 0.09518), vec3(0.8107, -0.5855, 0.08632),
+    vec3(0.9971, -0.0767, 0.07936), vec3(0.8321, 0.5547, 0.08513),
+    vec3(0.3896, 0.9210, 0.09864), vec3(-0.6351, 0.7724, 0.07605),
+    vec3(-0.9413, 0.3375, 0.07011), vec3(-0.9596, -0.2813, 0.08450));
+
+// How far this pixel is out of the plate: 0 on it, 1 from three thousandths of the picture's
+// height off it.
+float off_plate() {
+    vec2 at = vec2(uv.x * 16.0 / 9.0, uv.y) - plate_centre;
+    float out_of = -1.0;
+    for (int i = 0; i < 8; ++i) out_of = max(out_of, dot(at, plate_sides[i].xy) - plate_sides[i].z);
+    return smoothstep(0.0, 0.003, out_of);
+}
+
 // The look, on the display-encoded picture as a grade would be.
 vec3 look(vec3 c) {
     float luma = dot(c, weights);
@@ -82,16 +102,21 @@ vec3 look(vec3 c) {
         luma = dot(c, weights);
     }
     if (pp.alpha > 0.0) {
-        // Fitted to the footage (scratch: 37 of its frames against four of the game's, the
-        // brightness tenth by tenth and the colour by brightness): the picture lifted and
-        // brighter with a soft top, and a cast of 1.45, 0.92, 0.48 on red, green and blue,
-        // which leaves the brightness as it is; the reds reach white first, so the lights go a
-        // pale yellow as the footage's do. A colour keeps its own hue about the cast.
+        // The footage's picture, worked out beside its frames set straight (b81; b80's was one
+        // cast over a lifted picture: a flat orange wash). The brightness: more contrast about
+        // the middle with the dark parts left deep, a little lighter above. The colour: a cast
+        // that follows the brightness, a strong orange in the dark and middle tones (the
+        // footage's ground and walls) going to a pale yellow in the lights (its sky, its
+        // paint); a colour keeps half of its own hue under it. Both casts leave the brightness
+        // as it is. At 1 this makes the footage's evening of the game's noon; over the engine's
+        // own evening light (game/p1/console.cpp, THEORDER_BETA with e) it is laid on thinner.
         vec3 k = clamp(c, 0.0, 1.0);
         float l = dot(k, weights);
-        float y = 0.05 + 1.215 * (1.0 - pow(1.0 - l, 1.26));
-        vec3 hue = mix(vec3(1.0), k / max(l, 1e-4), smoothstep(0.0, 0.02, l));
-        c = mix(c, y * hue * vec3(1.45, 0.919, 0.48), pp.alpha);
+        float y = mix(l, l * l * (3.0 - 2.0 * l), 0.75);
+        y = 1.0 - pow(1.0 - y, 1.25);
+        vec3 hue = mix(vec3(1.0), k / max(l, 1e-4), 0.5 * smoothstep(0.0, 0.02, l));
+        vec3 warm = mix(vec3(1.62, 0.83, 0.34), vec3(1.20, 0.98, 0.60), smoothstep(0.45, 1.0, y));
+        c = mix(c, y * hue * warm, pp.alpha);
         luma = dot(c, weights);
     }
     if (pp.curve > 0.0) {
@@ -183,12 +208,24 @@ void main() {
         // laid the glow over everything as a screen, which washed a bright scene out to white).
         if (pp.bloom > 0.0) c += pp.bloom * max(glow() - clamp(c, 0.0, 1.0), vec3(0.0));
         if (pp.edge > 0.0) {
-            // The sides of the screen in red, further in the lower the health; the picture's own
-            // light and dark show through it a little.
-            float side = abs(uv.x - 0.5) * 2.0 + 0.22 * pow(abs(uv.y - 0.5) * 2.0, 2.0);
-            float w = smoothstep(1.0 - 0.50 * pp.edge, 1.08, side) * min(1.0, pp.edge * 1.6);
+            // The footage's health: the picture is seen through an opening in flat, full red
+            // that closes in from the sides as Alex is hurt, and is an oval inside the screen
+            // when he is near death. The opening's rim is uneven and drifts a little (seed);
+            // faint rays run out from the middle through the red; the picture's own light shows
+            // through it slightly. The alpha minimap's plate (plate_sides) stays clear, as the
+            // footage's map lies over the red.
+            vec2 p = (uv - 0.5) * 2.0;
+            float turn = atan(p.y, p.x);
+            float r = length(p / vec2(mix(1.16, 0.66, pp.edge), mix(1.95, 0.93, pp.edge)));
+            r += 0.048 * sin(2.0 * turn + 0.7 + 0.25 * sin(pp.seed * 0.05)) + 0.038 * sin(3.0 * turn + 1.9 + pp.seed * 0.021)
+               + 0.028 * sin(7.0 * turn + 4.1 - pp.seed * 0.017) + 0.014 * sin(13.0 * turn + 0.3);
+            float w = smoothstep(1.0, 1.15, r) * min(1.0, pp.edge * 2.5);
+            float rays = 0.6 * pow(0.5 + 0.5 * sin(turn * 23.0 + 3.0 * sin(turn * 7.0 + 1.3)), 4.0)
+                       + 0.4 * pow(0.5 + 0.5 * sin(turn * 41.0 + 2.0 * sin(turn * 11.0)), 6.0);
             float light = dot(clamp(c, 0.0, 1.0), weights);
-            c = mix(c, vec3(0.82, 0.05, 0.06) * (0.55 + 0.6 * light), w * 0.92);
+            vec3 red = vec3(0.88, 0.05, 0.09) * (0.86 + 0.22 * light) + vec3(0.09, 0.10, 0.09) * rays * w;
+            w *= off_plate();
+            c = mix(c, red, w * (0.80 + 0.16 * w));
         }
         if (pp.vignette > 0.0) {
             float far = clamp(length((uv - 0.5) * vec2(1.0, 0.9)) - 0.25, 0.0, 1.0);

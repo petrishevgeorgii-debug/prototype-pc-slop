@@ -200,6 +200,31 @@ game's Lua, through the script manager the trainer uses. A helper defined once i
 `lua_tolstring` (`0x4d8390`). `find <text>` walks the globals: the game's script functions
 (`go_*`, `db_*`, `fe_*`, `cm_*`...) are globals.
 
+## The minimap's zoom and the day's hour (the alpha mod)
+
+`proto::FEHudMiniMap`'s update (`0x554d10`; its constructor `0x553f30` binds the HUD movie's
+variables by path: `_level0.mcAnchor.minimapHUD.map._xscale`, `.map._rotation`,
+`.map.map_image._x`, `.markersLayer0.position._x`, `.north._rotation`, `.player._rotation` ...)
+tells the movie the map's scale every frame: 220 hundredths while Alex's speed (the larger of x
+and z) is below 5, 160 below 10, else 75, eased by one a frame. No change to the movie's layout
+changes that, so `game/p1/minimap.cpp` changes the three zooms where the update keeps them (each
+as the float it loads, `0xcc0248`, `0xcc0244`, `0xcc0240`, read by this code alone, and as the
+value it stores at `+0x3dd0`). It is registered only with `THEORDER_MINIMAP_ZOOM=<standing>,
+<running>,<at speed>` (`run.py`, with the alpha HUD's movie); the world's units to the map's are
+`0.3375` (`0xcc0218`), and the marks' icons are drawn by the game itself into the movie's
+`marker placeholder` (`rendererString`), at the ring's edge when out of the map's reach.
+
+The day: `proto::TimeOfDayManager` (Lua: `tod_SetTimeOfDay(hours)`, `tod_GetTimeOfDay`,
+`tod_SetSpeed`, `tod_GetDayLength`, `tod_BlendTo(group, profile, seconds)`,
+`tod_SetBaseProfile(group, profile)`, `tod_StopTimeAt`). Its data is `proto::TimeOfDayVarGroup`
+in `art/locations/manhattan/manhattan_tod.p3d`: groups (`default[0]`, `Times Square`, `Infected`,
+the interiors), each with profiles (`day[0]`, `day[1]`, `Test`), each with five lights
+(`fillLight1`, `fillLight2`, `directional_sun`, `shadowLight`, `ambientLight1`: key frames of
+132 bytes, the hour first, then the colour, its strength and the direction) and the sky's, the
+clouds', the fog's and the frame effects' key frames, for hours 0 to 21. The game's start script
+sets `tod_SetTimeOfDay(12.5)` and `tod_SetSpeed(1)`. The alpha mod's script
+(`game/p1/console.cpp`, `THEORDER_BETA` with `e190`) keeps the hour at 19.0.
+
 ## Frame rates above 60
 
 The 60 FPS patch sets the flip rate to 0 (every vblank; 1 while a movie plays), and the game steps
