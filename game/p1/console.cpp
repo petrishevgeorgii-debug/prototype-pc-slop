@@ -290,21 +290,33 @@ __port_beta = function(flags)
   -- The alpha mod's evening (e and the hour x 10): the footage is a golden evening, and the game
   -- has one: its day profile has key frames for all 24 hours (manhattan_tod), and the game itself
   -- starts at 12.5 with the clock running at speed 1. The mod's hour is 16.0 (the launcher). The
-  -- hour is looked at once a second and set back to the evening when it has left it. A script of
-  -- the game's that moves the clock itself (the hour is off again within seconds, three times)
-  -- is left to it for two minutes: nothing of the game's waits for an hour that never comes.
+  -- hour is looked at every frame: the clock's own run is put back at once (the shadows stand
+  -- still), and an hour far off the mod's is set back at most once a second. A script of the
+  -- game's that moves the clock itself (the hour is far off again within seconds, three times,
+  -- or the clock's speed is not what it was) is left to it, the first for two minutes: nothing
+  -- of the game's waits for an hour that never comes.
   -- The hour goes to the port each frame ("tod <hour>"): the picture's grade follows it.
   local tod = nil
   local evening = string.match(flags, 'e(%d+)')
   if evening and tod_SetTimeOfDay and tod_GetTimeOfDay then
     local want = tonumber(evening) / 10
-    if not B.hourAt or t < B.hourAt or t - B.hourAt >= 1 then
-      B.hourAt = t
-      local ok, now = pcall(tod_GetTimeOfDay)
-      if ok and type(now) == 'number' then
-        local off = math.abs(now - want)
-        if off > 12 then off = 24 - off end
-        if off > 0.08 and not (B.rest and t < B.rest and t > B.rest - 120) then
+    local ok, now = pcall(tod_GetTimeOfDay)
+    if ok and type(now) == 'number' then
+      local off = math.abs(now - want)
+      if off > 12 then off = 24 - off end
+      local resting = B.rest and t < B.rest and t > B.rest - 120
+      -- The clock's own speed, as it was when the mod first looked: while it is that, the
+      -- game is not moving its clock by itself.
+      local speed = nil
+      if tod_GetSpeed then
+        local ok3, v = pcall(tod_GetSpeed)
+        if ok3 and type(v) == 'number' then speed = v end
+      end
+      if not B.speedSeen then B.speedSeen, B.speed = true, speed end
+      if off > 0.08 and not resting then
+        -- Far off: looked at once a second (see above).
+        if not B.hourAt or t < B.hourAt or t - B.hourAt >= 1 then
+          B.hourAt = t
           if B.hourSet and t > B.hourSet and t - B.hourSet < 5 then B.fights = (B.fights or 0) + 1 else B.fights = 0 end
           if B.fights >= 3 then
             B.rest, B.fights = t + 120, 0
@@ -321,8 +333,15 @@ __port_beta = function(flags)
             end
           end
         end
-        B.hour = now
+      elseif off > 0.00005 and not resting and speed == B.speed then
+        -- The clock runs (the game starts it at speed 1): the hour is put back every frame, not
+        -- when it is a twelfth of an hour off as until b93, when the shadows crept for a few
+        -- minutes and jumped back ("the shadows move little by little, as when the time
+        -- changes, and then return"). Not while the game runs its clock at another speed.
+        try(function() tod_SetTimeOfDay(want) end)
+        now = want
       end
+      B.hour = now
     end
     tod = B.hour
   end

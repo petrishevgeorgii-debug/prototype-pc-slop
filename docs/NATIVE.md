@@ -232,6 +232,14 @@ strengths: at 18.0 the city's sun is 1.5 and its ambient light 0.40, Times Squar
 and what the game draws with baked light (the spots on its asphalt, `env_alphacbv`: the colour
 is in the vertices) kept its noon brightness over it.
 
+The clock: `tod_SetTimeOfDay` (`0x588070`) stores the hour at `+0x48` and sets two flags
+(`+0x60`, `+0x61`: work the values out again; the second also has the day's and night's blend
+worked out, `0x58b7f0`, a few floats); `tod_SetSpeed` stores `+0x64`. The manager's update
+(`0x58c450`) moves the hour on by the speed and works the values out whenever the speed is above
+0 or a flag is set, so setting the hour every frame costs nothing a running clock does not. The
+mod does that (b94): the game's clock runs at speed 1, and put back only when it was a twelfth
+of an hour off (b81-b93) the shadows crept for minutes and jumped back.
+
 ## The colours of the maps' marks (the alpha mod)
 
 The marks on the minimap and the pause map are white pictures (`fe_permanent`:

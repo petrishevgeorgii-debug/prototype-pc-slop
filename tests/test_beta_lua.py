@@ -130,6 +130,35 @@ for i, line in ipairs(said) do print('said' .. i .. ' ' .. line) end
         self.assertEqual(out['said2'], 'tod 16.00')
         self.assertNotIn('hp', ' '.join(out.values()))                       # (no health for the screen's edges since b93)
 
+    def test_the_clocks_own_run_is_put_back_every_frame(self):
+        # The game's clock runs (an hour in two minutes here): until b93 the hour crept to a
+        # twelfth of an hour off and jumped back, and the shadows with it.
+        out = run('''
+local hour, speed, worst, sets = 12.5, 1, 0, 0
+function tod_GetTimeOfDay() return hour end
+function tod_SetTimeOfDay(h) hour = h; sets = sets + 1 end
+function tod_GetSpeed() return speed end
+for i = 1, 1200 do
+  hour = hour + speed / 7200
+  frames('e160', 1)
+  if i > 1 then worst = math.max(worst, math.abs(hour - 16)) end
+end
+print('worst ' .. worst)
+print('sets ' .. sets)
+print('lines ' .. #said)
+for i, line in ipairs(said) do if string.find(line, 'moves its clock', 1, true) then print('fight yes') end end
+-- a script of the game's runs the clock fast: left to it, then set back when it is far off
+speed, sets = 40, 0
+for i = 1, 10 do hour = hour + speed / 7200; frames('e160', 1) end
+print('fast ' .. sets .. ' ' .. hour)
+''')
+        self.assertLess(float(out['worst']), 0.0002)                         # the shadows stand still
+        self.assertGreater(int(out['sets']), 1000)
+        self.assertNotIn('fight', out)                                       # (not taken for the game moving its clock)
+        fast, hour = out['fast'].split()
+        self.assertEqual(int(fast), 0)                                       # another speed: not put back frame by frame
+        self.assertGreater(float(hour), 16.04)
+
     def test_a_vehicles_own_distance_is_left_alone(self):
         out = run('''
 frames('a', 600)
