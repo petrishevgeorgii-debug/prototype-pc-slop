@@ -262,25 +262,44 @@ and reds; the gold, tan, orange, brown and amber stay.
 
 ## The chase camera (the 2008 mod, the alpha mod)
 
-`proto::ChaseCamera` (the camera manager keeps five at `+0x28`; the Lua calls take the index, 0
-in play). Its constructor (`0x70e050`) sets the avatar's offset `(0, 0.1, 0)` at `+0x5c` (it is
-turned by the avatar's own matrix every frame, `0x71216b`: a point beside, above and ahead of
-Alex as he faces, which the camera looks at), the base distance at `+0x68` from the camera's
-data (`+0x788`), and a field of view of 1.396 (80 degrees across; `cm_GetChaseCamFOV` gives
-degrees, `cm_SetChaseCamFOV(degrees, seconds)` eases to one). `+0x6c` and `+0x70` are the
-highest and the lowest the camera's target goes, as heights of the world itself
+`proto::ChaseCamera` (the camera manager's pointer is at `0x135c5f0`; it keeps five from `+0x28`;
+the Lua calls take the index, 0 in play). Its constructor (`0x70e050`) sets the avatar's offset
+`(0, 0.1, 0)` at `+0x5c` (it is turned by the avatar's own matrix every frame, `0x71216b`: a
+point beside, above and ahead of Alex as he faces, which the camera looks at) and a field of
+view of 1.396 (80 degrees across; `cm_GetChaseCamFOV()` gives degrees, `cm_SetChaseCamFOV(degrees,
+seconds)` eases to one: the target is `+0xcb8`, written by nothing else). `+0x6c` and `+0x70`
+are the highest and the lowest the camera's target goes, as heights of the world itself
 (`cm_SetCameraMaxHeight(h)`, `cm_SetCameraMinHeight(h)`: the target's height is held between
 them at `0x70ed9e`, and the camera's pitch between `asin((h - target) / distance)` of each at
-`0x713aa4`). `cm_GetCameraBaseDist(i)`, `cm_SetCameraBaseDist(i, d)`,
-`cm_GetCameraAvatarOffset(i)`, `cm_SetCameraAvatarOffset(i, Vector)` read and write the fields
-as they are. The mods set them from Lua every frame of play (`game/p1/console.cpp`,
-`THEORDER_BETA`): `c`, the 2008 camera (the distance 1.18 times the game's and up to 1.40 at
-speed, the offset 0.65 to a side and 0.45 up, the lowest height 4.3 for the game's 3.4), and
-`a`, the alpha's, which comes first (1.5 times the game's distance, which reads 4.0, at any speed: Alex stands a
-third of the footage's picture and half of the game's; the offset's side 0, so he stands in the
-middle). A distance the game sets itself (a vehicle's) is left alone. The alpha's writes what
-the game's camera reads to the log once (`Alpha: the camera: ...`): the distance, the offset,
-the heights, the field of view, where Alex and the camera are.
+`0x713aa4`). The camera's yaw and pitch are `+0x214` and `+0x218` (radians, a positive pitch
+from above).
+
+**The settings by what Alex does.** From `+0x774` the camera keeps twelve sets of 0x54 bytes
+(`proto::chasecamera::SmoothingData`, the object `ChaseCamSmoothingData` of `art/startup_tod.p3d`,
+copied in at `0x71c3e0`; 21 floats). In a set, `+0x08` is the pitch the camera comes back to
+when the player leaves it alone (in the data 12 degrees in eight sets, 8 in one, 0 in three;
+kept in radians) with `+0x0c` and `+0x10` how fast and how near; `+0x14` is the distance (4.0
+in six sets, 4.5, 5.5 twice, 6.0 twice, 6.5) with `+0x18` and `+0x1c` the same for it (200 a
+second, 0.1). Every frame the update eases `+0xcb0`, the pitch in use, to the set's
+(`0x712a33`) and brings `+0x68`, the distance in use, to the set's (`0x712a94`), both through
+`0x8f53a0(now, wanted, a second's worth, seconds, how near)`.
+
+So `cm_SetCameraBaseDist`, which writes `+0x68`, holds only until the next update: at 200 a
+second the camera is back at the set's 4.0 within a frame or two. Until b95 the mods' cameras
+set their distance with it every frame from Lua, and got what the frame rate left: nearly
+nothing at 100 frames a second, half of it at 240. Since b96 the port's code changes the sets
+themselves (`Native::CameraSettings`, `game/p1/console.cpp`): every distance times a factor,
+every pitch that is one a few degrees more, remembered by camera and read again whenever the
+game writes a set anew; the Lua says the two numbers each frame (`cam <factor> <degrees>`
+before the hour) and still sets what the calls do hold: the offset (`cm_SetCameraAvatarOffset`),
+the lowest height, the field of view. `c`, the 2008 camera: 1.18 times the game's distances
+and up to 1.40 at speed, the offset 0.65 to a side and 0.45 up, the lowest height 4.3 for the
+game's 3.4. `a`, the alpha's, which comes first: 90 degrees across, 1.21 times the distances (at
+that Alex stands 0.34 of the picture's height, the footage's; the game's 4.0 at 80 degrees
+makes it 0.49), 5 degrees more pitch (17 for 12: the footage's horizon lies at a quarter of
+the picture's height or above it), the offset's side 0. The log has the game's own values once
+(`Alpha: the camera: ...`) and what the sets were made (`Cameras: the chase camera's settings:
+...`).
 
 ## Frame rates above 60
 

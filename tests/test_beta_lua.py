@@ -12,9 +12,10 @@ from paths import ROOT
 
 LUA = next((found for found in map(shutil.which, ('lua5.1', 'lua', 'luajit', 'lua5.3', 'lua5.4', 'texlua')) if found), None)
 
-# The game's side: a chase camera of distance 4, set 0.2 to a side and 0.1 up, Alex walking.
+# The game's side: a chase camera of distance 4, set 0.2 to a side and 0.1 up, 80 degrees across,
+# Alex walking. What the script says each frame is kept (`said`), its camera values apart (`cams`).
 GAME = r'''
-local cam = { dist = 4.0, offset = { x = 0.2, y = 0.1, z = 0 }, low = 3.4 }
+local cam = { dist = 4.0, offset = { x = 0.2, y = 0.1, z = 0 }, low = 3.4, fov = 80, fovs = 0 }
 function Vector(x, y, z) return { x = x, y = y, z = z } end
 PLAYER_1 = 1
 function cm_GetCameraBaseDist(i) return cam.dist end
@@ -23,21 +24,28 @@ function cm_GetCameraAvatarOffset(i) return cam.offset end
 function cm_SetCameraAvatarOffset(i, v) cam.offset = { x = v.x, y = v.y, z = v.z } end
 function cm_SetCameraMinHeight(h) cam.low = h end
 function cm_GetCameraMinHeight() return cam.low end
-function cm_GetChaseCamFOV() return 80 end
+function cm_GetChaseCamFOV() return cam.fov end
+function cm_SetChaseCamFOV(f, seconds) cam.fov = f; cam.fovs = cam.fovs + 1; cam.seconds = seconds end
 local clock, alex = 0, 0
 function time_GetElapsedRealTime() return clock end
 function go_GetPosition(who) return { x = alex, y = 2, z = 0 } end
-local said = {}
+local said, cams = {}, {}
 local function frames(flags, n, speed)
   for i = 1, n do
     clock = clock + 1 / 60
     alex = alex + (speed or 0) / 60
     local out = __port_beta(flags)
-    if out then said[#said + 1] = out end
+    cams[#cams + 1] = out and string.match(out, '^cam ([%d%.]+ [%-%d%.]+)') or 'none'
+    if out then
+      out = string.gsub(out, '^cam [%d%.]+ [%-%d%.]+ ?', '')
+      if string.sub(out, 1, 1) == '|' then out = string.sub(out, 2) end
+      if out ~= '' then said[#said + 1] = out end
+    end
   end
 end
 local function show(name)
-  print(string.format('%s %.3f %.3f %.3f %.3f %.2f', name, cam.dist, cam.offset.x, cam.offset.y, cam.offset.z, cam.low))
+  print(string.format('%s %.3f %.3f %.3f %.3f %.2f %.1f %d %s', name, cam.dist, cam.offset.x, cam.offset.y, cam.offset.z, cam.low,
+    cam.fov, cam.fovs, cams[#cams]))
 end
 '''
 
@@ -56,10 +64,11 @@ def run(script):
 
 @unittest.skipUnless(LUA, 'no Lua on this machine')
 class CameraTests(unittest.TestCase):
-    def numbers(self, text):
-        return [float(v) for v in text.split()]
+    def shown(self, text):
+        parts = text.split()
+        return [float(v) for v in parts[:7]], parts[7:]
 
-    def test_the_alphas_camera_is_far_and_straight_behind(self):
+    def test_the_alphas_camera_is_far_wide_from_higher_and_straight_behind(self):
         out = run('''
 frames('a', 600)
 show('alpha')
@@ -67,18 +76,21 @@ for i, line in ipairs(said) do print('said ' .. line) end
 frames('', 2)
 show('off')
 ''')
-        dist, x, y, z, low = self.numbers(out['alpha'])
-        self.assertAlmostEqual(dist, 4.0 * 1.5, places=2)       # Alex a third of the picture, not half
-        self.assertEqual((x, y, z), (0.0, 0.1, 0.0))             # in the middle; the height the game's
-        self.assertEqual(low, 3.4)                               # the game's own
+        (dist, x, y, z, low, fov, fovs), cam = self.shown(out['alpha'])
+        self.assertEqual(cam, ['1.2100', '5.00'])                 # for the port's code: 1.21 times as far, 5 degrees more
+        self.assertEqual(dist, 4.0)                               # (the camera's own distance is not set from here any more)
+        self.assertEqual((x, y, z), (0.0, 0.1, 0.0))              # in the middle; the height the game's
+        self.assertEqual(low, 3.4)                                # the game's own
+        self.assertEqual((fov, fovs), (90.0, 1.0))                # wider, asked for once
         # ... what the game's camera reads, once in the log
         self.assertIn("the game's distance 4.00", out['said'])
         self.assertIn('its offset 0.20 0.10 0.00', out['said'])
         self.assertIn('lowest 3.40', out['said'])
-        self.assertIn('FOV 80.00', out['said'])
-        self.assertIn('highest ?', out['said'])                   # a call this game does not have
-        # switched off: the game's camera again
-        self.assertEqual(self.numbers(out['off']), [4.0, 0.2, 0.1, 0.0, 3.4])
+        self.assertIn("FOV 80.00 (the mod's 90)", out['said'])
+        # switched off: the game's camera again, and nothing more for the port's code
+        (dist, x, y, z, low, fov, fovs), cam = self.shown(out['off'])
+        self.assertEqual((dist, x, y, z, low, fov), (4.0, 0.2, 0.1, 0.0, 3.4, 80.0))
+        self.assertEqual(cam, ['none'])
 
     def test_the_alphas_camera_eases_in_and_is_as_far_at_speed(self):
         out = run('''
@@ -87,8 +99,21 @@ show('first')
 frames('a', 600, 40)
 show('running')
 ''')
-        self.assertLess(self.numbers(out['first'])[0], 4.0 * 1.05)
-        self.assertAlmostEqual(self.numbers(out['running'])[0], 4.0 * 1.5, places=2)
+        self.assertLess(float(self.shown(out['first'])[1][0]), 1.02)
+        self.assertEqual(self.shown(out['running'])[1], ['1.2100', '5.00'])
+
+    def test_a_field_of_view_the_game_sets_is_left_alone(self):
+        out = run('''
+frames('a', 60)
+cm_SetChaseCamFOV(60, 0)        -- a script of the game's
+frames('a', 60)
+show('scripted')
+cm_SetChaseCamFOV(80, 0)        -- ... puts the game's back
+frames('a', 60)
+show('after')
+''')
+        self.assertEqual(self.shown(out['scripted'])[0][5], 60.0)
+        self.assertEqual(self.shown(out['after'])[0][5], 90.0)
 
     def test_the_2008_camera_is_as_it_was(self):
         out = run('''
@@ -97,12 +122,15 @@ show('still')
 frames('c', 600, 40)
 show('running')
 ''')
-        dist, x, y, z, low = self.numbers(out['still'])
-        self.assertAlmostEqual(dist, 4.0 * 1.18, places=2)
+        (dist, x, y, z, low, fov, fovs), cam = self.shown(out['still'])
+        self.assertEqual(cam, ['1.1800', '0.00'])
         self.assertAlmostEqual(x, 0.85, places=3)
         self.assertAlmostEqual(y, 0.55, places=3)
         self.assertEqual(low, 4.3)
-        self.assertAlmostEqual(self.numbers(out['running'])[0], 4.0 * 1.40, places=1)
+        self.assertEqual((fov, fovs), (80.0, 0.0))                # its field of view is the game's
+        far, pitch = self.shown(out['running'])[1]
+        self.assertAlmostEqual(float(far), 1.40, places=1)
+        self.assertEqual(pitch, '0.00')
         self.assertNotIn('said', out)
 
     def test_the_alphas_camera_comes_before_the_2008_one(self):
@@ -110,8 +138,17 @@ show('running')
 frames('ca', 600)
 show('both')
 ''')
-        self.assertAlmostEqual(self.numbers(out['both'])[0], 4.0 * 1.5, places=2)
-        self.assertEqual(self.numbers(out['both'])[1], 0.0)
+        values, cam = self.shown(out['both'])
+        self.assertEqual(cam, ['1.2100', '5.00'])
+        self.assertEqual(values[1], 0.0)
+
+    def test_the_camera_values_come_before_the_hour(self):
+        out = run('''
+local hour = 12.5
+function tod_GetTimeOfDay() return hour end
+print('line ' .. tostring(__port_beta('at')))
+''')
+        self.assertTrue(out['line'].startswith('cam 1.0105 5.00 tod 12.50|'))
 
     def test_the_alphas_hour_is_set_and_told(self):
         out = run('''
@@ -180,15 +217,6 @@ print('lines ' .. #said)
         self.assertIn("the game's own clock runs: the hour is 12.5, its speed 1.0, the day's length 1200.0", out['first'])
         self.assertEqual(out['last'], 'tod 18.50')                           # the hour for the grade, every frame
         self.assertEqual(int(out['lines']), 600)
-
-    def test_a_vehicles_own_distance_is_left_alone(self):
-        out = run('''
-frames('a', 600)
-cm_SetCameraBaseDist(0, 12)
-frames('a', 60)
-show('vehicle')
-''')
-        self.assertEqual(self.numbers(out['vehicle'])[0], 12.0)
 
 
 if __name__ == '__main__':

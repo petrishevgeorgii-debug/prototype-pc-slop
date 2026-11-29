@@ -169,8 +169,10 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // Alex and farther still at speed, as in the April 2008 build: the game's own camera calls (cm_*),
 // made from Lua every frame of the HUD screen; each guarded, so a build without one of them just
 // goes without. 'a' the alpha mod's camera, which comes before 'c': the earliest footage's, far
-// enough for Alex to stand a third of the picture's height (in the game he stands half of it)
-// and straight behind him; what the game's own camera reads goes to the log once, to set it by.
+// enough for Alex to stand a third of the picture's height (in the game he stands half of it),
+// straight behind him, wider (90 degrees across for 80) and from higher; what the game's own
+// camera reads goes to the log once, to set it by. Both cameras' distance and the alpha's pitch
+// are set in the camera's own settings by the port's code (CameraSettings).
 // 'l' the engine's light: the game's second day profile (tod_BlendTo). 'e<hour x 10>' is the
 // alpha mod's: the engine's hour (tod_SetTimeOfDay), which goes to the presenter as well; 't'
 // is its picture over the game's own running clock: the hour is read for the presenter alone. (Until
@@ -192,14 +194,16 @@ __port_beta = function(flags)
     local ok, v = pcall(time_GetElapsedRealTime)
     if ok and type(v) == 'number' then t = v end
   elseif os and os.clock then t = os.clock() end
+  -- The cameras. The chase camera keeps its settings by what Alex does (twelve sets: a distance,
+  -- a pitch it comes back to, how fast) and brings its own distance back to the set's within a
+  -- frame or two, so a distance set from here (cm_SetCameraBaseDist, until b95) held only as
+  -- far as the frame rate let it: at 100 frames a second none of it. The port's own code sets
+  -- the sets themselves (CameraSettings below), by what this says each frame: "cam <the
+  -- distance, times the game's> <degrees added to the pitch>".
   local alpha = string.find(flags, 'a', 1, true)
-  if (alpha or string.find(flags, 'c', 1, true)) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
+  local cam = nil
+  if (alpha or string.find(flags, 'c', 1, true)) and PLAYER_1 then
     try(function()
-      local now = cm_GetCameraBaseDist(0)
-      if not B.base then B.base = now end
-      -- On foot the distance is the game's own (or ours); in a vehicle the game sets another one,
-      -- which is left alone.
-      if B.set and math.abs(now - B.set) > 0.3 and math.abs(now - B.base) > 0.3 then return end
       local speed, p = 0, nil
       if go_GetPosition then
         p = go_GetPosition(PLAYER_1)
@@ -212,17 +216,19 @@ __port_beta = function(flags)
       end
       local target = math.min(speed / 30, 1)
       B.k = (B.k or 0) + (target - (B.k or 0)) * 0.04
-      -- The alpha's: one distance, at rest and at speed (the footage's Alex is as tall running
-      -- as standing), eased in over the first second. 1.5: the game's camera reads a distance
-      -- of 4.0 and 80 degrees across (b92's log), at which Alex stands half the picture's
-      -- height, and the footage's stands a third of it (0.34 on twelve frames).
-      local d = B.base * (1.18 + 0.22 * B.k)
+      -- The 2008 camera: a little farther, and farther still at speed. The alpha's: the
+      -- footage's Alex stands a third of the picture's height (0.34 on twelve frames), as tall
+      -- running as standing, in a wider picture seen from higher. The game's camera is 4.0 away
+      -- and 80 degrees across (b92's log), Alex half the picture's height, and comes back to a
+      -- pitch of 12 degrees: 90 degrees across, 1.21 times as far and 5 degrees more make the
+      -- footage's. Eased in over the first second.
+      local far, pitch = 1.18 + 0.22 * B.k, 0
       if alpha then
-        B.far = (B.far or 1) + (1.5 - (B.far or 1)) * 0.05
-        d = B.base * B.far
+        B.far = (B.far or 1) + (1.21 - (B.far or 1)) * 0.05
+        far, pitch = B.far, 5
       end
-      cm_SetCameraBaseDist(0, d)
-      B.set = d
+      cam = string.format('cam %.4f %.2f', far, pitch)
+      B.camOn = true
       if cm_GetCameraAvatarOffset and cm_SetCameraAvatarOffset and Vector then
         if not B.offset then
           local o = cm_GetCameraAvatarOffset(0)
@@ -239,6 +245,20 @@ __port_beta = function(flags)
       -- (the lowest the camera's target goes, in the world's own height: the game's own is 3.4;
       -- the alpha's camera leaves it)
       if cm_SetCameraMinHeight and not alpha then cm_SetCameraMinHeight(4.3) end
+      -- The alpha's wider picture: the camera's own field of view, eased to over a second. A
+      -- field of view a script of the game's has set (neither the game's first nor the mod's)
+      -- is left alone until the script puts the game's back.
+      if alpha and cm_GetChaseCamFOV and cm_SetChaseCamFOV and not B.fovBroken then
+        local ok, fov = pcall(cm_GetChaseCamFOV)
+        if ok and type(fov) == 'number' then
+          if not B.fov then B.fov = fov end
+          if math.abs(fov - B.fov) < 0.5 and math.abs(B.fov - 90) > 0.5 then
+            if pcall(cm_SetChaseCamFOV, 90, 1.0) then B.fovSet = true else B.fovBroken = true end
+          end
+        else
+          B.fovBroken = true
+        end
+      end
       if alpha and not B.cameraTold then  -- once in the log: what the game's camera reads
         B.cameraTold = true
         local function read(f, ...)
@@ -252,22 +272,21 @@ __port_beta = function(flags)
           end
           return tostring(v)
         end
-        B.cameraSay = string.format('Alpha: the camera: the game\'s distance %.2f (now %.2f), its offset %s, lowest %s, highest %s, FOV %s; Alex at %s, the camera at %s',
-          B.base, d, B.offset and string.format('%.2f %.2f %.2f', B.offset.x, B.offset.y, B.offset.z) or '?',
-          read(cm_GetCameraMinHeight), read(cm_GetCameraMaxHeight), read(cm_GetChaseCamFOV),
+        B.cameraSay = string.format('Alpha: the camera: the game\'s distance %s, its offset %s, lowest %s, FOV %s (the mod\'s 90); Alex at %s, the camera at %s',
+          read(cm_GetCameraBaseDist, 0), B.offset and string.format('%.2f %.2f %.2f', B.offset.x, B.offset.y, B.offset.z) or '?',
+          read(cm_GetCameraMinHeight), B.fov and string.format('%.2f', B.fov) or '?',
           p and string.format('%.2f %.2f %.2f', p.x, p.y, p.z) or '?', read(cm_GetCurrentCameraPosition))
       end
     end)
-  elseif B.base and B.set and cm_SetCameraBaseDist then
-    try(function()  -- switched off: the game's camera again
-      cm_SetCameraBaseDist(0, B.base)
+  elseif B.camOn then
+    try(function()  -- switched off: the game's camera again (its sets go back by themselves: no "cam")
       if B.offset and cm_SetCameraAvatarOffset and Vector then
         cm_SetCameraAvatarOffset(0, Vector(B.offset.x, B.offset.y, B.offset.z))
       end
       if cm_SetCameraMinHeight then cm_SetCameraMinHeight(3.4) end
+      if B.fovSet and B.fov and cm_SetChaseCamFOV then cm_SetChaseCamFOV(B.fov, 1.0) end
     end)
-    B.set = nil
-    B.far = nil
+    B.camOn, B.far, B.fovSet = nil, nil, nil
   end
   -- The engine's light (l): the game's own second day profile (tod_BlendTo("default[0]",
   -- "day[1]", seconds); the game plays in "day[0]" and its scripts name no other use of the
@@ -367,11 +386,101 @@ __port_beta = function(flags)
   if #errors > 0 then say = table.concat(errors, '; ')
   elseif B.say then say = B.say; B.say = nil
   elseif B.cameraSay then say = B.cameraSay; B.cameraSay = nil end
-  -- the values for the port first ("tod 16.00"), then any message after a bar
-  if tod then return say and (string.format('tod %.2f', tod) .. '|' .. say) or string.format('tod %.2f', tod) end
+  -- the values for the port first ("cam 1.2100 5.00 tod 16.00"), then any message after a bar
+  local values = cam
+  if tod then values = (values and (values .. ' ') or '') .. string.format('tod %.2f', tod) end
+  if values then return say and (values .. '|' .. say) or values end
   return say
 end
 )LUA";
+
+// ---------------------------------------------------------------- the chase camera's settings
+// proto::ChaseCamera (the camera manager's pointer is at 0x135c5f0, its five chase cameras from
+// +0x28) keeps twelve sets of settings from +0x774, 0x54 bytes each (proto::chasecamera::
+// SmoothingData, copied from the game's data at 0x71c3e0): which one is used goes by what Alex
+// does. In a set, +0x08 is the pitch the camera comes back to when left alone (12 degrees on
+// foot, kept in radians; the update at 0x712a33 eases +0xcb0 to it) and +0x14 its distance (4.0
+// on foot, 6.0 and 6.5 in others; 0x712a94 brings the camera's own +0x68 to it at +0x18 a
+// second, 200: at once). So the mods' cameras are set here, in the sets: every distance times
+// `reach`, every pitch that is one (a set without has 0) and `pitch` degrees more. What the game
+// has is remembered by camera, and read again whenever the game has written a set anew.
+constexpr std::uint64_t kCameraManager = 0x135c5f0;
+constexpr std::size_t kChaseCamera = 0x28, kCameraSets = 0x774, kCameraSet = 0x54, kSetPitch = 0x08, kSetDistance = 0x14;
+constexpr int kCameraSetCount = 12;
+
+bool CameraKnown() {
+    static const bool known =
+        // the update reads a set's pitch, and its distance; the sets' place; the manager's pointer
+        Matches(0x712a33, {0xc5, 0xfa, 0x10, 0x83, 0xb0, 0x0c, 0x00, 0x00, 0x4d, 0x6b, 0xf4, 0x54,
+                           0xc4, 0xa1, 0x7a, 0x10, 0x8c, 0x33, 0x7c, 0x07, 0x00, 0x00}) &&
+        Matches(0x70e720, {0x89, 0xf0, 0x48, 0x6b, 0xc0, 0x54, 0x48, 0x8d, 0x84, 0x07, 0x74, 0x07, 0x00, 0x00, 0xc3}) &&
+        Matches(0x70c5a0, {0x83, 0xfe, 0x04, 0x77, 0x12, 0x48, 0x63, 0xc6, 0x48, 0x8b, 0x44, 0xc7}) &&
+        Matches(0x58899b, {0x48, 0x8d, 0x05, 0x4e, 0x3c, 0xdd, 0x00, 0x48, 0x8b, 0x38});
+    return known;
+}
+
+/// The value a set should have: the game's, changed. `game` and `set` remember the game's value
+/// and the one written; returns whether `now` had to be written.
+bool CameraValue(float& now, float& game, float& set, bool& seen, float want_of(float)) {
+    if (!seen || std::memcmp(&now, &set, sizeof(float)) != 0) game = now; // first, or the game wrote it anew
+    seen = true;
+    const float want = want_of(game);
+    set = want;
+    if (std::memcmp(&now, &want, sizeof(float)) == 0) return false;
+    now = want;
+    return true;
+}
+
+} // namespace
+
+namespace Native {
+
+void CameraSettings(float reach, float pitch_degrees) {
+    static bool applied = false;
+    const bool plain = reach == 1.0f && pitch_degrees == 0.0f;
+    if (plain && !applied) return;
+    if (!CameraKnown()) return;
+    void* manager = Guest::At<void*>(kCameraManager);
+    void* camera = manager ? Guest::Field<void*>(manager, kChaseCamera) : nullptr;
+    if (!camera) return;
+    static void* last = nullptr;
+    static float game_reach[kCameraSetCount], set_reach[kCameraSetCount], game_pitch[kCameraSetCount], set_pitch[kCameraSetCount];
+    static bool seen_reach[kCameraSetCount], seen_pitch[kCameraSetCount];
+    if (camera != last) {
+        last = camera;
+        std::memset(seen_reach, 0, sizeof(seen_reach));
+        std::memset(seen_pitch, 0, sizeof(seen_pitch));
+    }
+    static float s_reach = 1.0f, s_pitch = 0.0f;
+    s_reach = reach, s_pitch = pitch_degrees;
+    int written = 0;
+    for (int i = 0; i < kCameraSetCount; ++i) {
+        const std::size_t at = kCameraSets + kCameraSet * static_cast<std::size_t>(i);
+        // a distance that is one: a set the game has not filled yet reads 0
+        written += CameraValue(Guest::Field<float>(camera, at + kSetDistance), game_reach[i], set_reach[i], seen_reach[i],
+                               [](float v) { return v > 1.0f && v < 40.0f ? v * s_reach : v; });
+        // a pitch that is one, in radians (6 to 35 degrees)
+        written += CameraValue(Guest::Field<float>(camera, at + kSetPitch), game_pitch[i], set_pitch[i], seen_pitch[i],
+                               [](float v) { return v > 0.1f && v < 0.61f ? v + s_pitch * 0.0174532925f : v; });
+    }
+    applied = !plain;
+    static bool told = false;
+    if (!told && !plain && written && game_reach[0] > 1.0f) {
+        told = true;
+        int pitched = 0;
+        for (int i = 0; i < kCameraSetCount; ++i) pitched += game_pitch[i] > 0.1f && game_pitch[i] < 0.61f;
+        std::printf("Cameras: the chase camera's settings: on foot the distance %.2f (the game's %.2f), the pitch it comes back to "
+                    "%.1f degrees (the game's %.1f); %d of the %d sets have a pitch\n",
+                    static_cast<double>(set_reach[0]), static_cast<double>(game_reach[0]),
+                    static_cast<double>(set_pitch[0] * 57.29578f), static_cast<double>(game_pitch[0] * 57.29578f), pitched,
+                    kCameraSetCount);
+        std::fflush(stdout);
+    }
+}
+
+} // namespace Native
+
+namespace {
 
 void BetaRun(const char* flags) {
     void* manager = Guest::Call<void*>(kScriptManager);
@@ -413,19 +522,33 @@ void BetaRun(const char* flags) {
     Guest::Call<void>(kPushString, manager, flags);
     if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
         const char* text = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
-        // The game's values for the presenter come first ("tod 16.00"), then any message after a
-        // bar.
+        // The game's values come first ("cam 1.2100 5.00 tod 16.00": the cameras' settings, the
+        // hour for the presenter), then any message after a bar.
         const TheOrderGameMenu* menu = Native::Menu();
         bool values = false;
-        while (text && std::strncmp(text, "tod ", 4) == 0) {
+        float reach = 1.0f, pitch = 0.0f;
+        while (text) {
             char* end = nullptr;
-            const float value = std::strtof(text + 4, &end);
-            if (!end || end == text + 4) break;
-            if (menu && menu->game_value) menu->game_value(THEORDER_VALUE_HOUR, value);
+            if (std::strncmp(text, "tod ", 4) == 0) {
+                const float value = std::strtof(text + 4, &end);
+                if (!end || end == text + 4) break;
+                if (menu && menu->game_value) menu->game_value(THEORDER_VALUE_HOUR, value);
+            } else if (std::strncmp(text, "cam ", 4) == 0) {
+                const float first = std::strtof(text + 4, &end);
+                if (!end || end == text + 4) break;
+                char* second = nullptr;
+                const float more = std::strtof(end, &second);
+                if (!second || second == end) break;
+                if (first >= 0.5f && first <= 3.0f && more >= -30.0f && more <= 30.0f) reach = first, pitch = more;
+                end = second;
+            } else {
+                break;
+            }
             values = true;
             text = end;
             while (*text == ' ') ++text;
         }
+        Native::CameraSettings(reach, pitch);
         if (values) text = text && *text == '|' ? text + 1 : nullptr;
         note(text);
     }

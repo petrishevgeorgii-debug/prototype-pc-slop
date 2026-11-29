@@ -17,6 +17,7 @@
 #include "game/guest.h"
 #include "game/native.h"
 #include "game/native_registry.h"
+#include "game/p1/console.h"
 #include "port_settings.h"
 
 namespace PortSettings {
@@ -462,6 +463,67 @@ int main() {
     BuildGame();
     native_game_install(&host);
     CHECK(LuaCall({Str("port_Count"), Num(0)}).type == 5);
+
+    // The chase camera's settings (game/p1/console.cpp, CameraSettings): a stand-in camera with
+    // the game's twelve sets, behind the manager's pointer.
+    {
+        Put(0x712a33, {0xc5, 0xfa, 0x10, 0x83, 0xb0, 0x0c, 0x00, 0x00, 0x4d, 0x6b, 0xf4, 0x54,
+                       0xc4, 0xa1, 0x7a, 0x10, 0x8c, 0x33, 0x7c, 0x07, 0x00, 0x00});
+        Put(0x70e720, {0x89, 0xf0, 0x48, 0x6b, 0xc0, 0x54, 0x48, 0x8d, 0x84, 0x07, 0x74, 0x07, 0x00, 0x00, 0xc3});
+        Put(0x70c5a0, {0x83, 0xfe, 0x04, 0x77, 0x12, 0x48, 0x63, 0xc6, 0x48, 0x8b, 0x44, 0xc7});
+        Put(0x58899b, {0x48, 0x8d, 0x05, 0x4e, 0x3c, 0xdd, 0x00, 0x48, 0x8b, 0x38});
+        static std::uint8_t manager[0x100], camera[0x1000], other[0x1000];
+        const float degree = 0.0174532925f;
+        const float distances[12] = {4.0f, 4.0f, 4.0f, 6.0f, 6.0f, 4.0f, 4.5f, 5.5f, 5.5f, 4.0f, 4.0f, 6.5f};
+        const float pitches[12] = {12, 12, 12, 12, 12, 12, 0, 0, 8, 12, 0, 12};
+        const auto distance = [](std::uint8_t* c, int i) -> float& { return *reinterpret_cast<float*>(c + 0x774 + 0x54 * i + 0x14); };
+        const auto pitch = [](std::uint8_t* c, int i) -> float& { return *reinterpret_cast<float*>(c + 0x774 + 0x54 * i + 0x08); };
+        const auto close = [](float a, float b) { return a - b < 1e-4f && b - a < 1e-4f; };
+        for (std::uint8_t* c : {camera, other}) {
+            for (int i = 0; i < 12; ++i) distance(c, i) = distances[i], pitch(c, i) = pitches[i] * degree;
+        }
+        // no manager and no camera yet: nothing is done, nothing breaks
+        std::uint8_t* at = nullptr;
+        std::memcpy(g_base + 0x135c5f0, &at, sizeof(at));
+        Native::CameraSettings(1.21f, 5.0f);
+        at = manager;
+        std::memcpy(g_base + 0x135c5f0, &at, sizeof(at));
+        Native::CameraSettings(1.21f, 5.0f);
+        CHECK(distance(camera, 0) == 4.0f);
+        at = camera;
+        std::memcpy(manager + 0x28, &at, sizeof(at));
+        Native::CameraSettings(1.21f, 5.0f);
+        CHECK(close(distance(camera, 0), 4.84f) && close(distance(camera, 3), 7.26f) && close(distance(camera, 11), 7.865f));
+        CHECK(close(pitch(camera, 0), 17 * degree) && close(pitch(camera, 8), 13 * degree));
+        CHECK(pitch(camera, 6) == 0.0f && pitch(camera, 10) == 0.0f);   // a set without a pitch keeps none
+        CHECK(distance(other, 0) == 4.0f);
+        // again, and with another distance (the 2008 camera's at speed): from the game's, not from the last
+        Native::CameraSettings(1.21f, 5.0f);
+        CHECK(close(distance(camera, 0), 4.84f) && close(pitch(camera, 0), 17 * degree));
+        Native::CameraSettings(1.40f, 0.0f);
+        CHECK(close(distance(camera, 0), 5.6f) && close(pitch(camera, 0), 12 * degree));
+        // the game writes a set anew (its data come in again): that is the game's value now
+        distance(camera, 0) = 4.5f;
+        pitch(camera, 0) = 10 * degree;
+        Native::CameraSettings(1.21f, 5.0f);
+        CHECK(close(distance(camera, 0), 4.5f * 1.21f) && close(pitch(camera, 0), 15 * degree));
+        CHECK(close(distance(camera, 1), 4.84f));
+        // a set the game has not filled is left
+        distance(camera, 2) = 0.0f;
+        Native::CameraSettings(1.21f, 5.0f);
+        CHECK(distance(camera, 2) == 0.0f);
+        distance(camera, 2) = 4.0f;
+        // switched off: the game's own again
+        Native::CameraSettings(1.0f, 0.0f);
+        CHECK(close(distance(camera, 0), 4.5f) && close(distance(camera, 3), 6.0f) && close(pitch(camera, 0), 10 * degree)
+              && close(pitch(camera, 8), 8 * degree) && distance(camera, 2) == 4.0f);
+        // another camera (the game made a new one): its own values
+        at = other;
+        std::memcpy(manager + 0x28, &at, sizeof(at));
+        Native::CameraSettings(1.21f, 5.0f);
+        CHECK(close(distance(other, 0), 4.84f) && close(pitch(other, 0), 17 * degree));
+        CHECK(close(distance(camera, 0), 4.5f));
+    }
 
     if (failures) {
         std::fprintf(stderr, "native test: %d failures\n", failures);
