@@ -237,8 +237,15 @@ The clock: `tod_SetTimeOfDay` (`0x588070`) stores the hour at `+0x48` and sets t
 worked out, `0x58b7f0`, a few floats); `tod_SetSpeed` stores `+0x64`. The manager's update
 (`0x58c450`) moves the hour on by the speed and works the values out whenever the speed is above
 0 or a flag is set, so setting the hour every frame costs nothing a running clock does not. The
-mod does that (b94): the game's clock runs at speed 1, and put back only when it was a twelfth
-of an hour off (b81-b93) the shadows crept for minutes and jumped back.
+mod does that when it keeps an hour (b94; `e160`, the launcher's Day and night switched off):
+put back only when it was a twelfth of an hour off (b81-b93) the shadows crept for seconds and
+jumped back. The clock's run (`0x588970`): the hour moves on by `seconds / day length x 24 x
+speed x 0.5`, at a speed of 1 or less only while a flag of the game's is set (`[0x135c5f0] + 8`,
+bit 0). The day's length is the first value of `proto::TimeOfDayVars` in `manhattan_tod.p3d`,
+1200 (then 8, 20, 9, 18: the dawn's and the dusk's hours), so at the start script's speed 1 a
+whole day takes 40 minutes. Since b95 the alpha picture leaves the clock to the game (`t`: the
+script only reads the hour, for the presenter's grade, and writes the hour, the speed and the
+day's length to the log once).
 
 ## The colours of the maps' marks (the alpha mod)
 

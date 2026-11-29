@@ -24,19 +24,22 @@ class AlphaTests(unittest.TestCase):
     def test_each_switch_asks_for_its_own_part(self):
         self.assertEqual(asked(alpha_models=True), ('1', 'unzipped', '0', '', None))
         self.assertEqual(asked(alpha_models=True, alpha_zipped=True), ('1', 'zipped', '0', '', None))
-        self.assertEqual(asked(alpha_picture=True), ('0', 'unzipped', '0', L.ALPHA_EVENING, 'alpha'))
+        self.assertEqual(asked(alpha_picture=True), ('0', 'unzipped', '0', L.ALPHA_CLOCK, 'alpha'))             # the game's clock runs
+        self.assertEqual(asked(alpha_picture=True, alpha_daynight=False), ('0', 'unzipped', '0', L.ALPHA_EVENING, 'alpha'))  # ... or the hour is kept
+        self.assertEqual(asked(alpha_daynight=True)[3], '')                 # (the switch alone asks for nothing)
+        self.assertIs(L.DEFAULTS['alpha_daynight'], True)
         self.assertEqual(asked(alpha_interface=True), ('0', 'unzipped', '1', '', None))    # (no health to the screen's edges since b93)
         self.assertEqual(asked(alpha_models=True, alpha_picture=True, alpha_interface=True, beta_camera=True),
-                         ('1', 'unzipped', '1', 'c' + L.ALPHA_EVENING, 'alpha'))
+                         ('1', 'unzipped', '1', 'c' + L.ALPHA_CLOCK, 'alpha'))
 
     def test_the_alphas_camera_is_a_flag_of_its_own(self):
         self.assertEqual(asked(alpha_camera=True)[3], 'a')
         self.assertEqual(asked(alpha_camera=True, beta_camera=True, alpha_interface=True)[3], 'ac')
-        self.assertEqual(L.ALPHA_EVENING, 'e160')
+        self.assertEqual((L.ALPHA_EVENING, L.ALPHA_CLOCK), ('e160', 't'))
 
     def test_the_remaster_picture_comes_before_the_alphas(self):
         self.assertEqual(asked(alpha_picture=True, remaster_look=True, beta_light=True), ('0', 'unzipped', '0', '', 'remaster'))
-        self.assertEqual(asked(alpha_picture=True, beta_look=True, beta_light=True)[3:], (L.ALPHA_EVENING, 'alpha'))
+        self.assertEqual(asked(alpha_picture=True, beta_look=True, beta_light=True)[3:], (L.ALPHA_CLOCK, 'alpha'))
 
     def test_the_alphas_font_goes_with_its_hud(self):
         font = lambda **values: L.game_environment({**L.DEFAULTS, 'per_game': {k: dict(v) for k, v in L.GAME_DEFAULTS.items()},

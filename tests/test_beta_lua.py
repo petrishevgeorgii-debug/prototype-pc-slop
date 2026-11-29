@@ -159,6 +159,28 @@ print('fast ' .. sets .. ' ' .. hour)
         self.assertEqual(int(fast), 0)                                       # another speed: not put back frame by frame
         self.assertGreater(float(hour), 16.04)
 
+    def test_over_the_games_running_clock_the_hour_is_only_read(self):
+        out = run('''
+local hour, sets = 12.5, 0
+function tod_GetTimeOfDay() return hour end
+function tod_SetTimeOfDay(h) hour = h; sets = sets + 1 end
+function tod_GetSpeed() return 1 end
+function tod_GetDayLength() return 1200 end
+for i = 1, 600 do
+  hour = hour + 0.01
+  frames('t', 1)
+end
+print('sets ' .. sets)
+print('first ' .. said[1])
+print('last ' .. said[#said])
+print('lines ' .. #said)
+''')
+        self.assertEqual(int(out['sets']), 0)                                # the clock is the game's
+        self.assertTrue(out['first'].startswith('tod 12.51|'))
+        self.assertIn("the game's own clock runs: the hour is 12.5, its speed 1.0, the day's length 1200.0", out['first'])
+        self.assertEqual(out['last'], 'tod 18.50')                           # the hour for the grade, every frame
+        self.assertEqual(int(out['lines']), 600)
+
     def test_a_vehicles_own_distance_is_left_alone(self):
         out = run('''
 frames('a', 600)

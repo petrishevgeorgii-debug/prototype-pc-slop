@@ -172,7 +172,8 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // enough for Alex to stand a third of the picture's height (in the game he stands half of it)
 // and straight behind him; what the game's own camera reads goes to the log once, to set it by.
 // 'l' the engine's light: the game's second day profile (tod_BlendTo). 'e<hour x 10>' is the
-// alpha mod's: the engine's hour (tod_SetTimeOfDay), which goes to the presenter as well. (Until
+// alpha mod's: the engine's hour (tod_SetTimeOfDay), which goes to the presenter as well; 't'
+// is its picture over the game's own running clock: the hour is read for the presenter alone. (Until
 // b93 'h' sent Alex's health too, for a red opening that closed in on the picture as he was
 // hurt: it came up over the game's scenes, and was asked to be taken out.)
 const char kBeta[] = R"LUA(
@@ -344,6 +345,23 @@ __port_beta = function(flags)
       B.hour = now
     end
     tod = B.hour
+  elseif string.find(flags, 't', 1, true) and tod_GetTimeOfDay then
+    -- The alpha mod's picture over the game's own running clock (t): the hour is only read, for
+    -- the picture's grade; what the clock is goes to the log once.
+    local ok, now = pcall(tod_GetTimeOfDay)
+    if ok and type(now) == 'number' then
+      tod = now
+      if not B.clockTold then
+        B.clockTold = true
+        local function read(f)
+          if not f then return '?' end
+          local ok2, v = pcall(f)
+          return ok2 and type(v) == 'number' and string.format('%.1f', v) or '?'
+        end
+        B.say = string.format('Alpha: the game\'s own clock runs: the hour is %.1f, its speed %s, the day\'s length %s',
+          now, read(tod_GetSpeed), read(tod_GetDayLength))
+      end
+    end
   end
   local say = nil
   if #errors > 0 then say = table.concat(errors, '; ')

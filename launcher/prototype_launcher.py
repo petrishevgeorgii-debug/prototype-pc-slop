@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 94
+BETA = 95
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's hour: the engine's hour its picture is played at (THEORDER_BETA: e and the
@@ -68,6 +68,10 @@ TITLE_ID = 'CUSA06545'
 # the game's light is weak (Times Square's a quarter of the city's) and whatever is drawn with
 # baked light (the spots on the asphalt) stood out bright on a black street.
 ALPHA_EVENING = 'e160'
+# ... or, with the day and the night left to run (alpha_daynight, since b95: "just bring the flow
+# of day and night back, only keep the colour correction"), the game's own clock: t, the hour is
+# only read, for the picture's grade.
+ALPHA_CLOCK = 't'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
 ORIGINAL_SHA256 = {
     'eboot.bin': '664269bbadb9681d9e69db4306ae788435c67799d0867aeb635ce18137311473',
@@ -168,6 +172,7 @@ DEFAULTS = {
     'alpha_models': False, 'alpha_zipped': False, 'alpha_picture': False, 'alpha_interface': False,
     'alpha_font': True,  # (the alpha's font, as the 2008 one: with the alpha HUD unless switched off)
     'alpha_camera': False,  # (the footage's camera: THEORDER_BETA a)
+    'alpha_daynight': True,  # (with the alpha picture: the game's clock runs; off, the hour is kept at 16.0)
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -315,13 +320,13 @@ def game_environment(values):
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
     remaster = bool(values.get('remaster_look'))
     # The alpha mod: its models (scripts/proto_models.py), its picture (THEORDER_LOOK=alpha, and
-    # e160: the engine's afternoon light, the hour 16.0), its HUD (scripts/proto_alpha.py), its
-    # camera (a: it comes before the 2008 one).
+    # t: over the game's own running clock, or e160: the engine's afternoon light kept, the hour
+    # 16.0), its HUD (scripts/proto_alpha.py), its camera (a: it comes before the 2008 one).
     alpha = bool(values.get('alpha_picture')) and not remaster
     own_look = remaster or alpha
     env['THEORDER_BETA'] = ('a' if values.get('alpha_camera') else '') + ('c' if values.get('beta_camera') else '') + \
         ('l' if values.get('beta_light') and not own_look else '') + \
-        (ALPHA_EVENING if alpha else '')
+        ((ALPHA_CLOCK if values.get('alpha_daynight', True) else ALPHA_EVENING) if alpha else '')
     env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_interface') else '0'
     env['THEORDER_ALPHA_MODELS'] = '1' if values.get('alpha_models') else '0'
     env['THEORDER_ALPHA_SWEATER'] = 'zipped' if values.get('alpha_zipped') else 'unzipped'

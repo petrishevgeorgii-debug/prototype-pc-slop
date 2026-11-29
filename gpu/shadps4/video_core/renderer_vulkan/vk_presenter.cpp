@@ -655,18 +655,26 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.vignette = 0.44f * mix;
         }
         if (look_alpha) {
-            // The footage is a golden evening. The mod's script sets the engine's own hour
-            // (game/p1/console.cpp, THEORDER_BETA with e) and says what hour the game has. The
-            // later the hour, the more of the evening is the light's own (it is warm and low):
-            // from 15.0 to 18.0 the grade is laid on thinner and the middle tones are raised by
-            // a tone curve (b87: "the alpha picture is too dark"; the grade's deep blacks over
-            // an evening light fell far below the footage's brightness). At the mod's 16.0 that
-            // is a third of the way; at another hour (the script is off, or the game moves its
-            // clock) the grade makes the evening by itself.
+            // The footage is a golden evening. The mod's script says what hour the game has
+            // (game/p1/console.cpp, THEORDER_BETA with t: the game's own clock runs; with e the
+            // script keeps an hour). By day, 8.0 to 15.0, the grade makes the evening by itself.
+            // The lower the sun, the more of the evening is the light's own and the darker the
+            // picture: from 15.0 to 18.0 the grade is laid on thinner and the middle tones are
+            // raised by a tone curve (b87: "the alpha picture is too dark"; the grade's deep
+            // blacks over an evening light fell far below the footage's brightness), and so it
+            // stays through the night, until the morning takes it back from 6.0 to 8.0. Without
+            // an hour (the script is off) the grade is the day's.
             static float mix = 0.0f, evening = 0.0f;
             mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
             const float hour = PortPointer::GameValue(1); // THEORDER_VALUE_HOUR
-            const float late = hour < 15.0f || hour > 20.0f ? 0.0f : std::min(1.0f, (hour - 15.0f) / 3.0f);
+            float late = 1.0f;
+            if (hour < 0.0f || (hour >= 8.0f && hour <= 15.0f)) {
+                late = 0.0f;
+            } else if (hour > 15.0f && hour < 18.0f) {
+                late = (hour - 15.0f) / 3.0f;
+            } else if (hour >= 6.0f && hour < 8.0f) {
+                late = (8.0f - hour) / 2.0f;
+            }
             evening += (late - evening) * 0.04f;
             pp_settings.alpha = mix * (1.0f - 0.40f * evening);
             pp_settings.tone = 1.0f - 0.24f * mix * evening;
