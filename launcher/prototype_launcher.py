@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 90
+BETA = 91
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's evening: the engine's hour its picture is played at (THEORDER_BETA: e and the

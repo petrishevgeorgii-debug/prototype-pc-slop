@@ -488,7 +488,8 @@ class PictureTests(unittest.TestCase):
     def test_the_alphas_pictures(self):
         self.assertEqual(set(pa.ALPHA_PICTURES), {'protohud__I1D0.dds', 'protohud__I1D3.dds', 'protohud__I1C3.dds',
                                                   'protohud__IF3.dds', 'protohud__IF8.dds'})
-        self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds', 'protohud__IF0.dds'})
+        self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds', 'protohud__IF0.dds', 'protohud__I54.dds',
+                                                 *(f'protohud__{n}.dds' for n in ('I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21'))})
         for name in ('protohud__I1D3.dds', 'protohud__IF3.dds', 'protohud__IF8.dds'):
             self.assertEqual(pa.ALPHA_PICTURES[name]((64, 64), (0, 0, 64, 64)).getchannel('A').getextrema(), (0, 0))
         self.assertGreater(min(pa.MAP_STREET), 220)             # white streets
@@ -498,6 +499,260 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(len(pa.ALPHA_ZOOM), 3)
         for mine, game in zip(pa.ALPHA_ZOOM, (220, 160, 75)):
             self.assertTrue(20 <= mine < game, (mine, game))
+
+
+def frames_of(data, sprite_id=None):
+    """The places of a sprite's timeline (or the main one's), frame by frame: [[fields]]."""
+    def walk(lo, hi):
+        out = [[]]
+        for code, _, body, end in pm.tags(data, lo, hi):
+            if code in (26, 70):
+                out[-1].append(pb._parse_place(data, body, code, end))
+            elif code == 1:
+                out.append([])
+        return out
+    if sprite_id is None:
+        return walk(pm.movie_start(data), len(data))
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == sprite_id:
+            return walk(body + 4, end)
+    return None
+
+
+def scale_of(f):
+    return round(f['matrix'][0] / 65536 * pa.WHEEL_UNIT, 1)
+
+
+def wheel_movie(ring_free=True):
+    """The power wheel and the quick select as the game lays them out: a node with three states
+    (the figure alone; orange lines and outline; a dark red disc and a glow), its orange wedge in
+    the wheel; a slot whose wedge flashes white and fades through red under an outline."""
+    S = 65536
+    one = (S, S, 0, 0, 0, 0)
+    label = lambda name: pm.tag(43, name + b'\0')
+    ORANGE, D_DISC, D_GLOW, D_WEDGE, D_FLASH, D_LINE = (255, 164, 72, 0), 110, 111, 112, 113, 114
+    FIGS, CHOSEN, SCAN_S, WEDGE, NODE, WHEEL, LINE_S, WRAP, SLOT, QUICK, POWERS = 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130
+    node = pm.tag(39, struct.pack('<HH', NODE, 3) + label(b'IDLE')
+                  + placed(5, FIGS, one, name=b'icon', cx=((256, 256, 256, 192), None))
+                  + placed(7, CHOSEN, one, name=b'mcSelectedIcon', cx=((256, 256, 256, 0), None)) + SHOW
+                  + label(b'ACTIVATED') + placed(3, SCAN_S, one, cx=((0, 0, 0, 218), ORANGE))
+                  + placed(7, None, None, cx=((0, 0, 0, 192), ORANGE), move=1) + SHOW
+                  + label(b'SELECTED') + placed(1, D_DISC, (1.1 * S, 1.1 * S, 0, 0, 0, 0), cx=((0, 0, 0, 256), (150, 0, 0, 0)))
+                  + placed(2, D_GLOW, (S, S, 0, 0, 0, -24), cx=((0, 0, 0, 159), (255, 0, 0, 0)))
+                  + placed(3, None, None, cx=((0, 0, 0, 31), (255, 51, 0, 0)), move=1)
+                  + placed(5, None, None, cx=((0, 0, 0, 230), (255, 204, 153, 0)), move=1) + SHOW + END)
+    slot = pm.tag(39, struct.pack('<HH', SLOT, 3)
+                  + placed(4, WRAP, (S, S, 0, 0, 0, -80), name=b'iconWrapper', cx=((256, 256, 256, 0), (255, 220, 168, 0)))
+                  + placed(1, D_FLASH, (S, S, 0, 0, 1280, 640), cx=((0, 0, 0, 0), None))
+                  + placed(2, LINE_S, one, cx=((256, 256, 256, 0), None)) + SHOW
+                  + placed(1, None, None, cx=((0, 0, 0, 192), (255, 255, 235, 0)), move=1)
+                  + placed(2, None, None, cx=((0, 0, 0, 256), (255, 255, 255, 0)), move=1) + SHOW
+                  + placed(1, None, None, cx=((0, 0, 0, 230), (200, 0, 0, 0)), move=1)
+                  + placed(2, None, None, cx=((256, 256, 256, 230), (255, 204, 153, 0)), move=1) + SHOW + END)
+    head = b'GFX\x08' + b'\0\0\0\0' + b'\x08\0' + struct.pack('<HH', 0x1e00, 1)
+    body = (b''.join(image(100 + i, 'protohud__%s.dds' % n) for i, n in enumerate(('I50', 'I52', 'I31', 'I25', 'I27')))
+            + shape(FLAT) + shape(D_DISC, 100) + shape(D_GLOW, 101) + shape(D_WEDGE, 102) + shape(D_FLASH, 103) + shape(D_LINE, 104)
+            + sprite(FIGS, place(1, FLAT)) + sprite(CHOSEN, place(1, FLAT)) + sprite(SCAN_S, place(1, FLAT))
+            + sprite(WEDGE, place(1, D_WEDGE)) + node
+            + sprite(WHEEL, *([] if ring_free else [place(2, FLAT)]),
+                     place(4, WEDGE, (-60, -3940), name=b'selectWedge0', cx=((0, 0, 0, 256), ORANGE)),
+                     place(26, NODE, (-60, -3940), name=b'Node0'))
+            + sprite(LINE_S, place(1, D_LINE)) + sprite(WRAP, place(1, FIGS, name=b'icons')) + slot
+            + sprite(QUICK, place(16, SLOT, (0, -1600), name=b'slot0'))
+            + sprite(POWERS, place(1, QUICK, name=b'quickSelect'), place(26, WHEEL, (0, 138), name=b'powerring', scale=52429))
+            + place(200, POWERS, (12800, 7116), name=b'powersHUD'))
+    return pm.with_length(head + body + SHOW + END), dict(node=NODE, wheel=WHEEL, wedge=WEDGE, slot=SLOT, line=LINE_S)
+
+
+def tint_of(f):
+    """The colour a place gives a white shape, and its alpha."""
+    mul, add = f['cx']
+    return tuple(round(v * 255 / 256) for v in mul[:3]), mul[3]
+
+
+class WheelTests(unittest.TestCase):
+    """The power wheel and the quick select on the HUD's plates (patch_powers)."""
+
+    def setUp(self):
+        self.game, self.ids = wheel_movie()
+        self.made = pa.patch_powers(self.game)
+        self.plate = max(pb._char_ids(self.game)) + 1
+
+    def test_the_plate_has_four_points_to_the_corners_and_hollow_sides(self):
+        points = [(x / 20, y / 20) for x, y in pa._plate_points(50.0)]
+        far = max(math.hypot(x, y) for x, y in points)
+        self.assertAlmostEqual(far, 50.0, places=3)
+        corners = [p for p in points if math.hypot(*p) > 49.99]
+        self.assertEqual(len(corners), 4)
+        for x, y in corners:
+            self.assertAlmostEqual(abs(x), abs(y), places=3)              # toward the corners
+        side = min(math.hypot(x, y) for x, y in points)
+        self.assertTrue(0.55 * far < side < 0.65 * far, side)              # hollow: a square's would be 0.71
+        ring = [(x / 20, y / 20) for x, y in pa._ring_points(197.0, 1.6)]
+        self.assertTrue(all(196.1 < math.hypot(x, y) < 197.9 for x, y in ring))
+
+    def test_every_power_is_on_a_dark_plate_with_a_pale_edge_from_the_first_frame(self):
+        self.assertTrue(pa.has_wheel(self.made))
+        self.assertFalse(pa.has_wheel(self.game))
+        rest, used, pointed = frames_of(self.made, self.ids['node'])[:3]
+        edge = next(f for f in rest if f['depth'] == 1)
+        body = next(f for f in rest if f['depth'] == 2)
+        self.assertEqual((edge['char'], body['char'], edge['move'], body['move']), (self.plate, self.plate, 0, 0))
+        self.assertEqual((scale_of(edge), scale_of(body)), (pa.WHEEL_EDGE, pa.WHEEL_BODY))
+        self.assertEqual(tint_of(edge)[0], pa.LINE)
+        self.assertEqual(tint_of(body), (pa.MARK_DARK, pa.WHEEL_PLATE_ALPHA))
+        tag = pa.shape_tag(self.made, self.plate)                          # one outline, drawn large
+        outline = pa.shape_polygon(self.made[tag[1]:tag[2]])
+        self.assertEqual(len(outline), 96)
+        self.assertAlmostEqual(max(math.hypot(x, y) for x, y in outline) / 20, pa.WHEEL_UNIT, delta=0.05)
+        # in use: no scan lines, the edge and the outline gold
+        self.assertEqual(next(f for f in used if f['depth'] == 3)['cx'][0][3], 0)
+        self.assertEqual(tint_of(next(f for f in used if f['depth'] == 1 and f['move']))[0], pa.WHEEL_GOLD)
+        self.assertEqual(next(f for f in used if f['depth'] == 7)['cx'][1][:3], pa.WHEEL_GOLD)
+        # pointed at: the game's disc and glow only change the plate (no second thing at their depths), the edge white
+        white, dark = (next(f for f in pointed if f['depth'] == d) for d in (1, 2))
+        self.assertTrue(white['move'] and dark['move'] and 'char' not in white and 'char' not in dark and 'matrix' not in white)
+        self.assertEqual(tint_of(white), (pa.WHEEL_WHITE, 256))
+        self.assertEqual(tint_of(dark), (pa.MARK_DARK, pa.WHEEL_PLATE_ALPHA))
+        self.assertEqual(next(f for f in pointed if f['depth'] == 3)['cx'][0][3], 0)
+        self.assertEqual(next(f for f in pointed if f['depth'] == 5)['cx'][1][:3], pa.WHEEL_WHITE)
+
+    def test_the_pointed_power_lies_on_a_larger_white_plate_and_a_ring_runs_through_the_wheel(self):
+        wedge = frames_of(self.made, self.ids['wedge'])[0][0]
+        self.assertEqual((wedge['char'], scale_of(wedge)), (self.plate, pa.WHEEL_CHOSEN))
+        self.assertGreater(pa.WHEEL_CHOSEN, pa.WHEEL_EDGE)
+        wheel = frames_of(self.made, self.ids['wheel'])[0]
+        self.assertEqual(next(f for f in wheel if f.get('name') == b'selectWedge0')['cx'], ((0, 0, 0, 256), pa.WHEEL_WHITE + (0,)))
+        ring = next(f for f in wheel if f['depth'] == 2)
+        self.assertEqual((ring['char'], tint_of(ring)), (self.plate + 1, (pa.LINE, pa.WHEEL_RING_ALPHA)))
+        tag = pa.shape_tag(self.made, ring['char'])
+        outline = pa.shape_polygon(self.made[tag[1]:tag[2]])
+        self.assertAlmostEqual(max(math.hypot(x, y) for x, y in outline) / 20, pa.WHEEL_RING[0] + pa.WHEEL_RING[1] / 2, delta=0.1)
+
+    def test_the_four_slots_are_the_same_plates_and_flash_white_not_red(self):
+        rest, flash, fade = frames_of(self.made, self.ids['slot'])[:3]
+        under = next(f for f in rest if f['depth'] == 1)
+        self.assertEqual((under['char'], scale_of(under), under['matrix'][4:]), (self.plate, pa.WHEEL_EDGE, (0, -80)))   # about the figure
+        inner = frames_of(self.made, self.ids['line'])[0][0]
+        self.assertEqual((inner['char'], scale_of(inner), inner['matrix'][4:]), (self.plate, pa.WHEEL_BODY, (0, -80)))
+        first = next(f for f in flash if f['depth'] == 1)['cx']
+        self.assertEqual(first[0], (0, 0, 0, 192))                         # as much there as the game's flash was
+        self.assertTrue(all(abs(a - b) <= 8 for a, b in zip(first[1][:3], pa.WHEEL_WHITE)), first)
+        later = next(f for f in fade if f['depth'] == 1)['cx']
+        self.assertEqual((later[0][3], later[1][:3]), (230, tuple(round(w + (c - w) * (1 - 0 / 255)) for w, c in zip(pa.WHEEL_WHITE, pa.LINE))))
+        for frame in (flash, fade):                                        # the outline: the dark plate, never lighter
+            cx = next(f for f in frame if f['depth'] == 2)['cx']
+            self.assertEqual((cx[0][:3], cx[1][:3]), ((0, 0, 0), pa.MARK_DARK))
+            self.assertLessEqual(cx[0][3], pa.WHEEL_PLATE_ALPHA)
+        for frame in (rest, flash, fade):
+            for f in frame:
+                self.assertFalse(f.get('cx') and f['cx'][1] and f['cx'][1][0] > 150 and f['cx'][1][1] < 60, f)   # no red left
+
+    def test_a_wheel_laid_out_otherwise_stays(self):
+        other, _ = wheel_movie(ring_free=False)
+        self.assertEqual(pa.patch_powers(other), other)
+        self.assertEqual(pa.patch_powers(movie()), movie())                # a HUD without a wheel
+        self.assertEqual(pa.patch_powers(self.made), self.made)            # done once
+
+    def test_the_figures_are_bone_without_their_glow(self):
+        from PIL import Image
+        game = Image.new('RGBA', (4, 1))
+        for x, c in enumerate(((0, 0, 0, 255), (20, 20, 20, 200), (230, 220, 200, 120), (0, 0, 0, 0))):
+            game.putpixel((x, 0), c)
+        made = pa._bone_figure(game)(game.copy())
+        self.assertEqual(made.getpixel((0, 0)), pa.LINE + (255,))          # the black figure: bone
+        self.assertEqual(made.getpixel((1, 0)), pa.LINE + (200,))
+        self.assertEqual(made.getpixel((2, 0))[3], 0)                      # its pale glow: gone
+        self.assertEqual(made.getpixel((3, 0))[3], 0)
+        for name in ('I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21'):
+            self.assertIs(pa.ALPHA_FILTERS[f'protohud__{name}.dds'], pa._bone_figure)
+        ring = Image.new('RGBA', (1, 1), (220, 30, 20, 180))
+        r, g, b, a = pa._gold_ring(ring)(ring.copy()).getpixel((0, 0))
+        self.assertTrue(a == 180 and r > g > b and g > 0.6 * r, (r, g, b, a))
+
+
+def main_menu(free=True):
+    """The main menu's main timeline as the game's: the logo and its glow shown and gone, a
+    column, the bracket (mcMenu), the column's second copy, the buttons down the left."""
+    S = 65536
+    head = b'GFX\x08' + b'\0\0\0\0' + b'\x08\0' + struct.pack('<HH', 0x1e00, 1)
+    body = shape(FLAT) + sprite(60, place(1, FLAT))
+    clear, shown = ((256, 256, 256, 0), None), ((256, 256, 256, 256), None)
+    body += placed(17, 60, (1.16 * S, S, 0, 0, 12802, 7204), cx=shown) + placed(19, 60, (1.16 * S, 1.13 * S, 0, 0, 12692, 7394), cx=shown)
+    body += placed(21, 60, (S, S, 0, 0, 6089, 7114), cx=shown) + placed(23, 60, (S, S, 0, 0, 3246, 7088), name=b'mcMenu')
+    body += placed(25, 60, (S, S, 0, 0, 3382, 7134), cx=shown)
+    for i, name in enumerate((b'mcBtnDev', b'mcBtnQuit', b'mcBtnSwitchProfile', b'mcBtnExtra', b'mcBtnOptions', b'mcBtnContinue', b'mcBtnNew')):
+        body += placed(27 + i, 60, (S, S, 0, 0, 5517, 7795 - 582 * max(0, i - (1 if i > 1 else 0))), name=name)
+    if not free:
+        body += placed(26, 60, (S, S, 0, 0, 0, 0))
+    body += SHOW + placed(17, None, None, cx=clear, move=1) + placed(19, None, None, cx=clear, move=1) + SHOW
+    return pm.with_length(head + body + END)
+
+
+class MainMenuTests(unittest.TestCase):
+    """The main menu in the alpha's layout (patch_main_menu)."""
+
+    def setUp(self):
+        self.game = main_menu()
+        self.made = pa.patch_main_menu(self.game)
+        self.frames = frames_of(self.made)
+
+    def at(self, name=None, depth=None, frame=0):
+        return next(f for f in self.frames[frame] if (name and f.get('name') == name) or (depth is not None and f['depth'] == depth))
+
+    def test_the_list_is_in_the_middle_one_row_under_the_other(self):
+        left, top, step = pa.MAIN_LIST
+        dx, dy = pb.MAIN_TEXT
+        for row, names in enumerate(pa.MAIN_ROWS):
+            for name in names:
+                f = self.at(name.encode())
+                self.assertAlmostEqual(f['matrix'][4] / 20 + dx, left, delta=0.06, msg=name)        # its text's left edge
+                self.assertAlmostEqual(f['matrix'][5] / 20 + dy, top + row * step, delta=0.06, msg=name)
+                self.assertEqual(f['matrix'][:2], (65536, 65536))
+        self.assertTrue(400 < left < 640 and 300 < top < 400)
+
+    def test_the_logo_stays_and_the_bracket_and_the_columns_are_not_shown(self):
+        logo = self.at(depth=17)
+        self.assertAlmostEqual(logo['matrix'][4] / 20, pa.MAIN_LOGO[0], delta=0.06)
+        self.assertAlmostEqual(logo['matrix'][5] / 20, pa.MAIN_LOGO[1], delta=0.06)
+        self.assertAlmostEqual(logo['matrix'][1] / 65536, pa.MAIN_LOGO[2], places=3)
+        self.assertEqual(self.at(depth=17, frame=1)['cx'], ((256, 256, 256, 256), None))            # at rest: there (the game's: gone)
+        self.assertLess(pa.MAIN_LOGO[1] + 64 * pa.MAIN_LOGO[2], pa.main_plate()[1])                 # above the plate
+        glow = self.at(depth=19)                                                                    # the glow goes with it
+        self.assertAlmostEqual(glow['matrix'][4] / 20 - logo['matrix'][4] / 20, (12692 - 12802) / 20 * pa.MAIN_LOGO[2] / 1.16, delta=0.1)
+        for depth in (21, 23, 25):
+            self.assertEqual(self.at(depth=depth)['cx'][0][3], 0, depth)
+
+    def test_a_dark_plate_between_two_pale_lines_holds_the_list(self):
+        x0, y0, x1, y1 = pa.main_plate()
+        plate, upper, lower = (self.at(depth=d) for d in pa.MAIN_FREE)
+        square = max(pb._char_ids(self.game)) + 1
+        self.assertEqual({plate['char'], upper['char'], lower['char']}, {square})
+        tag = pa.shape_tag(self.made, square)
+        self.assertEqual(pa.shape_polygon(self.made[tag[1]:tag[2]]), [(0, 0), (20, 0), (20, 20), (0, 20)])
+        self.assertEqual((plate['matrix'][0] / 65536, plate['matrix'][1] / 65536), (x1 - x0, y1 - y0))
+        self.assertEqual((plate['matrix'][4] / 20, plate['matrix'][5] / 20), (x0, y0))
+        self.assertEqual(tint_of(plate), (pa.PLATE_DARK[0], pa.MAIN_PLATE_ALPHA))
+        for line, y in ((upper, y0), (lower, y1)):
+            self.assertEqual(tint_of(line)[0], pa.LINE)
+            self.assertAlmostEqual(line['matrix'][5] / 20 + pa.MAIN_LINE / 2, y, delta=0.06)
+            self.assertAlmostEqual(line['matrix'][1] / 65536, pa.MAIN_LINE, places=3)
+        self.assertTrue(pa.MAIN_FREE[0] < 27 <= 33 < pa.MAIN_FREE[1] < pa.MAIN_FREE[2])                 # the plate under the buttons, the lines over
+        # the shown rows' texts are on the plate, in from its left edge
+        left, top, step = pa.MAIN_LIST
+        self.assertTrue(x0 + 20 < left < x1 - 200)
+        self.assertTrue(y0 < top + 8 and top + (pa.MAIN_SHOWN - 1) * step + 23 < y1)
+        self.assertAlmostEqual((x0 + x1) / 2, 640, delta=0.5)                                       # in the screen's middle
+        self.assertTrue(pa.has_main_menu(self.made))
+        self.assertFalse(pa.has_main_menu(self.game))
+
+    def test_a_menu_laid_out_otherwise_is_left(self):
+        with self.assertRaises(ValueError):
+            pa.patch_main_menu(main_menu(free=False))
+        with self.assertRaises(ValueError):
+            pa.patch_main_menu(self.made)                                                           # done once
+        with self.assertRaises(ValueError):
+            pa.patch_main_menu(movie())
 
 
 class MarksTests(unittest.TestCase):

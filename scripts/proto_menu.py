@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 63        # of this script's output (part of the cache key)
+VERSION = 64        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -630,6 +630,12 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta
         try:
             import proto_beta
             out[BETA_MAIN] = proto_beta.patch_main_menu(out.get(BETA_MAIN) or movies[BETA_MAIN])
+        except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+            pass  # another build of the main menu: it keeps its layout
+    if alpha_hud and not beta_hud and BETA_MAIN in movies:      # the alpha mod's main menu: the logo, the list on a plate
+        try:
+            import proto_alpha
+            out[BETA_MAIN] = proto_alpha.patch_main_menu(out.get(BETA_MAIN) or movies[BETA_MAIN])
         except (ValueError, StopIteration, IndexError, KeyError, struct.error):
             pass  # another build of the main menu: it keeps its layout
     if beta_hud:  # every menu's chosen control in the mod's red (the HUD is not a menu: no film there)
@@ -1553,10 +1559,16 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         if quits else 'Menu: no quit to the desktop (the main menu and quit screens were not found or not recognised)')
     if alpha_hud:
         import proto_alpha
-        log(('Alpha: the HUD is the alpha\'s: the round map in a star of four thorns in the corner, '
+        log(('Alpha: the HUD is the alpha\'s: the map in a star of four arms in the corner, '
              + ('the health bar in the same hand' if proto_alpha.has_bar(patched[BETA_HUD]) else
-                'the game\'s own health bar (it is not laid out as expected)')) if BETA_HUD in patched else
+                'the game\'s own health bar (it is not laid out as expected)')
+             + ('; the power wheel and the quick select on its plates' if proto_alpha.has_wheel(patched[BETA_HUD]) else
+                '; the game\'s own power wheel (it is not laid out as expected)')) if BETA_HUD in patched else
             'Alpha: the HUD stays (protohud.gfx not found or not recognised)')
+        if not beta_hud:
+            log('Alpha: the main menu in the alpha\'s layout: the logo, the list on a plate between two lines'
+                if BETA_MAIN in patched and proto_alpha.has_main_menu(patched[BETA_MAIN]) else
+                'Alpha: the main menu keeps its layout (it is not laid out as expected)')
     elif beta_hud:
         log('Beta 2008: the HUD is the 2008 build\'s: its minimap a grid of streets in a ring that takes the alert\'s colour, the objective between two brackets' if BETA_HUD in patched else
             'Beta 2008: the HUD stays (protohud.gfx not found or not recognised)')

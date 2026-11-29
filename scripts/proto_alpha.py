@@ -373,7 +373,7 @@ def patch_hud(data):
         f['matrix'] = (round(sx * OVERLAY_SCALE), round(sy * OVERLAY_SCALE), r0, r1,
                        round(ox * 20) - at[4], round(oy * 20) - at[5])
         return True
-    return patch_health(pb.edit_places(data, overlay['char'], larger))
+    return patch_powers(patch_health(pb.edit_places(data, overlay['char'], larger)))
 
 
 # ---- the health bar, in the alpha's hand
@@ -512,6 +512,277 @@ def patch_health(data):
     for owner in sorted(owners):
         data = pb.edit_places(data, owner, larger)
     return data
+
+
+# ---- the power wheel and the quick select
+#
+# The game's wheel is eleven dark red discs with orange scan lines, the powers' figures black on
+# them, the pointed one on an orange disc; the quick select (the four slots on the keys 1 to 4, or
+# the pad's cross) is four wedges that flash white and fade through red. The alpha's are plates
+# of the HUD's, as the maps' marks: a square with four points to its corners and hollow sides,
+# dark with a pale edge, drawn in the movie itself (two filled outlines, the pale one under the
+# dark one: sharp at any size), the powers' figures in bone on them (ALPHA_FILTERS); the pointed
+# power's plate lies on a larger white one; a thin pale ring runs through the eleven; the power in
+# use keeps the game's turning ring, in gold. The four slots are the same plates.
+WHEEL_POWER = 0.8           # the plate (as MARK_POWER; a little fuller: a power's figure is large)
+WHEEL_BODY = 46.0           # the dark plate's points from its middle, in the wheel's units ...
+WHEEL_EDGE = 50.0           # ... the pale edge's under it ...
+WHEEL_CHOSEN = 58.0         # ... and the white plate's under the pointed power
+WHEEL_RING = (197.0, 1.6)   # the ring through the powers: its radius (theirs) and its line's width
+WHEEL_RING_ALPHA = 110
+WHEEL_PLATE_ALPHA = 240
+WHEEL_WHITE = (250, 248, 242)
+WHEEL_UNIT = 100.0          # the plate's outline is drawn this large (a twentieth of a unit is the finest step), and placed smaller
+WHEEL_GOLD = (245, 190, 70)  # the power in use: its outline and its turning ring
+
+
+def _plate_points(tip, power=WHEEL_POWER):
+    """The plate's outline in twips: its points `tip` units from its middle, to the corners."""
+    points = []
+    for i in range(96):
+        a = 2 * math.pi * i / 96
+        c, s = math.cos(a), math.sin(a)
+        x = math.copysign(abs(c) ** (2 / power), c) * tip
+        y = math.copysign(abs(s) ** (2 / power), s) * tip
+        points.append(((x - y) * math.sqrt(0.5) * 20, (x + y) * math.sqrt(0.5) * 20))
+    return points
+
+
+def _ring_points(radius, width):
+    """A ring as one outline in twips: round outside, back round inside."""
+    outer = [((radius + width / 2) * math.cos(2 * math.pi * i / 120) * 20, (radius + width / 2) * math.sin(2 * math.pi * i / 120) * 20)
+             for i in range(121)]
+    inner = [((radius - width / 2) * math.cos(2 * math.pi * i / 120) * 20, (radius - width / 2) * math.sin(2 * math.pi * i / 120) * 20)
+             for i in range(120, -1, -1)]
+    return outer + inner
+
+
+def _scaled(k, x=0.0, y=0.0):
+    return (round(k * 65536), round(k * 65536), 0, 0, round(x * 20), round(y * 20))
+
+
+def has_wheel(data):
+    """Whether a HUD movie has the alpha's power wheel: its ring lies in the wheel."""
+    wheel = pb._sprite_placing(data, b'powerring')
+    return wheel is not None and any(f['depth'] == 2 and 'char' in f and not f['move'] for f in pb._places(data, wheel) or [])
+
+
+def patch_powers(data):
+    """protohud.gfx with the power wheel and the quick select in the alpha's hand (see above);
+    unchanged in what is not laid out as the game's."""
+    ids = pb.image_ids(data)
+    shapes = lambda name: set(pb._shapes_with(data, ids[name])) if name in ids else set()
+    wheel = pb._sprite_placing(data, b'powerring')
+    node = pb._sprite_placing(data, b'Node0')
+    slot = pb._sprite_placing(data, b'slot0')
+    if wheel is None or node is None or any(f['depth'] == 2 for f in pb._places(data, wheel) or []):
+        return data
+    discs, glows, wedges = shapes('protohud__I50.dds'), shapes('protohud__I52.dds'), shapes('protohud__I31.dds')
+    first = [f for f in pb._places(data, node) if not f['move'] and 'char' in f]
+    disc = next((f for f in first if f['char'] in discs), None)
+    glow = next((f for f in first if f['char'] in glows), None)
+    frames, labels = pb._sprite_frames(data, node)
+    if not disc or not glow or not disc['depth'] < glow['depth'] or 'ACTIVATED' not in labels \
+            or any(f['depth'] in (disc['depth'], glow['depth']) and f['move'] for f in pb._places(data, node)):
+        return data
+    lines = next((f['depth'] for f in first if glow['depth'] < f['depth'] and f.get('cx') and f['cx'][1]
+                  and f['cx'][1][:3] == (255, 164, 72)), None)
+    icon = next((f['depth'] for f in first if f.get('name') == b'icon'), None)
+    chosen = next((f['depth'] for f in first if f.get('name') == b'mcSelectedIcon'), None)
+    # one plate, WHEEL_UNIT to a point: every plate is it at its own size, in its own colour
+    plate = max(pb._char_ids(data)) + 1
+    ring = plate + 1
+    tags = pm.tag(2, polygon_shape(plate, _plate_points(WHEEL_UNIT))) + pm.tag(2, polygon_shape(ring, _ring_points(*WHEEL_RING)))
+    made = _define_first(data, tags)
+    if made is data:
+        return data
+    data = made
+
+    # A power's node has three states along its timeline: at rest (the figure alone), in use
+    # (orange scan lines and outline) and pointed at (a dark red disc and a glow come in). The
+    # plate is there from the first frame (two places added to it: the pale edge under the dark
+    # plate); the disc's and the glow's own places, later, only change them: the pointed power's
+    # edge is white. In use the edge is gold.
+    def a_node(f):
+        if f.get('char') in discs and not f['move']:                # pointed at: the edge white
+            f['move'] = 1
+            del f['char']
+            f.pop('matrix', None)
+            f['cx'] = _tint(WHEEL_WHITE)
+            return True
+        if f.get('char') in glows and not f['move']:                # ... the plate as it is
+            f['move'] = 1
+            del f['char']
+            f.pop('matrix', None)
+            f['cx'] = _tint(MARK_DARK, WHEEL_PLATE_ALPHA)
+            return True
+        if f['depth'] == lines and 'cx' in f:                        # the scan lines: at no step
+            mul, add = f['cx']
+            mul = mul or (256, 256, 256, 256)
+            f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
+            return True
+        if f['depth'] == icon and f.get('cx') and f['cx'][1]:       # the pointed power's figure: white for cream
+            f['cx'] = (f['cx'][0], WHEEL_WHITE + (f['cx'][1][3],))
+            return True
+        if f['depth'] == chosen and f.get('cx') and f['cx'][1]:     # the power in use: its outline gold for orange
+            f['cx'] = (f['cx'][0], WHEEL_GOLD + (f['cx'][1][3],))
+            return True
+        return False
+    data = pb.edit_places(data, node, a_node)
+    data = pb.add_frames(data, node, {
+        0: [{'move': 0, 'depth': disc['depth'], 'char': plate, 'matrix': _scaled(WHEEL_EDGE / WHEEL_UNIT), 'cx': _tint(LINE, 235)},
+            {'move': 0, 'depth': glow['depth'], 'char': plate, 'matrix': _scaled(WHEEL_BODY / WHEEL_UNIT), 'cx': _tint(MARK_DARK, WHEEL_PLATE_ALPHA)}],
+        labels['ACTIVATED']: [{'move': 1, 'depth': disc['depth'], 'cx': _tint(WHEEL_GOLD)}]})
+    # the pointed power's disc: a larger white plate under its own
+    for owner in {f['char'] for f in pb._places(data, wheel) if (f.get('name') or b'').startswith(b'selectWedge') and 'char' in f}:
+        def a_wedge(f):
+            if f.get('char') in wedges and not f['move']:
+                f['char'], f['matrix'] = plate, _scaled(WHEEL_CHOSEN / WHEEL_UNIT)
+                return True
+            return False
+        data = pb.edit_places(data, owner, a_wedge)
+
+    def white(f):
+        if (f.get('name') or b'').startswith(b'selectWedge') and f.get('cx') and f['cx'][1]:
+            f['cx'] = (f['cx'][0], WHEEL_WHITE + (f['cx'][1][3],))
+            return True
+        return False
+    data = pb.edit_places(data, wheel, white)
+    data = pb.add_place(data, wheel, {'move': 0, 'depth': 2, 'char': ring, 'matrix': _scaled(1.0),
+                                      'cx': _tint(LINE, WHEEL_RING_ALPHA)})
+    return patch_quick(data, slot, plate)
+
+
+def patch_quick(data, slot, plate):
+    """The quick select's four slots as the wheel's plates: the wedge that flashed white and
+    faded through red is the pale edge (white as it flashes, bone after), the wedge's outline
+    the dark plate over it; both come and go as the game's did."""
+    if slot is None:
+        return data
+    ids = pb.image_ids(data)
+    wedge = set(pb._shapes_with(data, ids['protohud__I25.dds'])) if 'protohud__I25.dds' in ids else set()
+    outline = set(pb._shapes_with(data, ids['protohud__I27.dds'])) if 'protohud__I27.dds' in ids else set()
+    first = [f for f in pb._places(data, slot) if not f['move'] and 'char' in f]
+    under = next((f for f in first if f['char'] in wedge), None)
+    icon = next((f for f in first if f.get('name') == b'iconWrapper' and 'matrix' in f), None)
+    over = None
+    for f in first:
+        inside = [g for g in pb._places(data, f['char']) or [] if 'char' in g and g['char'] in outline]
+        if inside:
+            over = f
+    if not under or not over or not icon or not under['depth'] < over['depth'] < icon['depth']:
+        return data
+    x, y = icon['matrix'][4] / 20, icon['matrix'][5] / 20          # the plate about the power's figure
+
+    def a_slot(f):
+        if f['depth'] == under['depth']:
+            if not f['move']:
+                f['char'], f['matrix'] = plate, _scaled(WHEEL_EDGE / WHEEL_UNIT, x, y)
+            if 'cx' in f:
+                mul, add = f['cx']
+                seen = (mul or (256, 256, 256, 256))[3]
+                red = 1.0 - (add[1] / 255 if add else 1.0)          # the game's flash: white, then through red
+                f['cx'] = ((0, 0, 0, seen), tuple(round(w + (c - w) * red) for w, c in zip(WHEEL_WHITE, LINE)) + (0,))
+            return 'cx' in f or not f['move']
+        if f['depth'] == over['depth'] and 'cx' in f:
+            seen = (f['cx'][0] or (256, 256, 256, 256))[3]
+            f['cx'] = ((0, 0, 0, min(seen, WHEEL_PLATE_ALPHA)), MARK_DARK + (0,))
+            return True
+        return False
+    data = pb.edit_places(data, slot, a_slot)
+
+    def a_plate(f):
+        if f.get('char') in outline and not f['move']:
+            f['char'], f['matrix'] = plate, _scaled(WHEEL_BODY / WHEEL_UNIT, x, y)
+            return True
+        return False
+    return pb.edit_places(data, over['char'], a_plate)
+
+
+def _define_first(data, tags):
+    """The movie with `tags` (whole tags) put before its first sprite's definition."""
+    start = pm.movie_start(data)
+    for code, head, body, tag_end in pm.tags(data, start, len(data)):
+        if code == 39:
+            return pm.with_length(bytes(data[:head]) + tags + bytes(data[head:]))
+    return data
+
+
+# ---- the main menu's layout
+#
+# The game's main menu is a list down the left edge in a bracket of fine red lines, the logo shown
+# once as the menu comes in and gone at rest. The alpha's is in the HUD's hand, as its health
+# bar: the logo stays, in the middle of the upper half, and under it the list lies on a dark
+# plate between two pale lines, in the middle of the screen (the buttons are the game's own,
+# shared with its other menus, so their texts stay set from the left; the bracket and the
+# column behind the game's list are not shown). The plate and the lines are drawn in the movie
+# itself. Positions in the screen's 1280 x 720.
+MAIN_LOGO = (640.0, 204.0, 0.80)        # the logo's middle and scale
+MAIN_LIST = (506.0, 330.0, 31.0)        # the list: its texts' left edge, the first row's top, a row
+MAIN_ROWS = (('mcBtnNew',), ('mcBtnContinue',), ('mcBtnOptions',), ('mcBtnExtra',), ('mcBtnQuit', 'mcBtnSwitchProfile'), ('mcBtnDev',))
+MAIN_SHOWN = 5                          # the rows the plate is made for (the last is the developers')
+MAIN_PLATE = (468.0, 812.0)             # the plate's left and right edge
+MAIN_PLATE_ALPHA = 150
+MAIN_LINE = 1.6
+MAIN_LOGO_DEPTH, MAIN_GLOW_DEPTH, MAIN_COLUMN_DEPTHS = 17, 19, (21, 25)   # as scripts/proto_beta.py has them
+MAIN_FREE = (26, 36, 37)                # depths of the main timeline nothing is at: the plate (under the buttons), the two lines
+
+
+def main_plate():
+    """(left, top, right, bottom) of the list's plate."""
+    left, top, step = MAIN_LIST
+    return (MAIN_PLATE[0], top - 4.0, MAIN_PLATE[1], top + (MAIN_SHOWN - 1) * step + 36.0)
+
+
+def patch_main_menu(data):
+    """protomainmenu.gfx in the alpha's layout (see above); raises ValueError when the movie is
+    not laid out as the game's."""
+    rest, names, used = {}, {}, set()
+    start = pm.movie_start(data)
+    for code, _, body, end in pm.tags(data, start, len(data)):
+        if code in (26, 70):
+            f = pb._parse_place(data, body, code, end)
+            used.add(f['depth'])
+            if 'name' in f:
+                names[f['name'].decode('latin-1')] = f['depth']
+            if 'matrix' in f:
+                rest[f['depth']] = pb._from_swf(f['matrix'])
+    if MAIN_LOGO_DEPTH not in rest or 'mcBtnNew' not in names or 'mcMenu' not in names or used & set(MAIN_FREE):
+        raise ValueError('a main menu laid out otherwise')
+    left, top, step = MAIN_LIST
+    targets = {}
+    for row, buttons in enumerate(MAIN_ROWS):
+        for name in buttons:
+            targets[name] = pb._text_at(left, top + row * step, 1.0, 0)
+    logo = pb._turned(MAIN_LOGO[2], 0, MAIN_LOGO[:2])
+    targets[MAIN_LOGO_DEPTH] = logo
+    if MAIN_GLOW_DEPTH in rest:             # the logo's glow follows it
+        targets[MAIN_GLOW_DEPTH] = pb._compose(pb._compose(logo, pb._inverse(rest[MAIN_LOGO_DEPTH])), rest[MAIN_GLOW_DEPTH])
+    gone = tuple(d for d in (*MAIN_COLUMN_DEPTHS, names['mcMenu']) if d in rest)
+    data = pb.relayout_root(data, targets, opaque_last=(MAIN_LOGO_DEPTH,), clear=gone)
+    # the plate and its two lines: one white square a unit across, placed three times
+    square = max(pb._char_ids(data)) + 1
+    x0, y0, x1, y1 = main_plate()
+    places = b''
+    for depth, y, tall, tint in ((MAIN_FREE[0], y0, y1 - y0, _tint(PLATE_DARK[0], MAIN_PLATE_ALPHA)),
+                                 (MAIN_FREE[1], y0 - MAIN_LINE / 2, MAIN_LINE, _tint(LINE, 235)),
+                                 (MAIN_FREE[2], y1 - MAIN_LINE / 2, MAIN_LINE, _tint(LINE, 235))):
+        places += pm.tag(26, pb._build_place({'move': 0, 'depth': depth, 'char': square, 'cx': tint,
+                                              'matrix': (round((x1 - x0) * 65536), round(tall * 65536), 0, 0, round(x0 * 20), round(y * 20))}))
+    shape = pm.tag(2, polygon_shape(square, [(0, 0), (20, 0), (20, 20), (0, 20)]))
+    start = pm.movie_start(data)
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code == 1:                       # before the main timeline's first frame is shown
+            return pm.with_length(bytes(data[:head]) + shape + places + bytes(data[head:]))
+    raise ValueError('a main menu without a frame')
+
+
+def has_main_menu(data):
+    """Whether a main menu movie has the alpha's layout: the plate lies on its main timeline."""
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (26, 70) and pb._parse_place(data, body, code, end)['depth'] == MAIN_FREE[0]:
+            return True
+    return False
 
 
 BEHIND_BOUNDS = (-141.0, 115.0, -112.0, 116.0)   # the picture behind the map: its shape in the game's HUD
@@ -653,7 +924,36 @@ ALPHA_PICTURES = {
     'protohud__IF3.dds': pb._clear,     # the emblem's red glow
     'protohud__IF8.dds': pb._clear,     # the red scan lines of the emblem and the bar
 }
-ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem}
+def _bone_figure(original):
+    """A power's figure for the wheel's dark plate: the game's black figure in the HUD's bone,
+    its pale glow gone."""
+    def f(image):
+        from PIL import Image, ImageChops
+        r, g, b, a = image.convert('RGBA').split()
+        light = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        figure = ImageChops.multiply(a, light.point(lambda v: 255 if v < 60 else max(0, 255 - (v - 60) * 4)))
+        out = Image.new('RGBA', image.size, LINE + (0,))
+        out.putalpha(figure)
+        return out
+    return f
+
+
+def _gold_ring(original):
+    """The turning ring round the power in use: the game's red one in gold."""
+    def f(image):
+        from PIL import Image, ImageChops
+        r, g, b, a = image.convert('RGBA').split()
+        light = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        out = Image.merge('RGB', [light.point(lambda v, c=c: v * c // 255) for c in WHEEL_GOLD]).convert('RGBA')
+        out.putalpha(a)
+        return out
+    return f
+
+
+ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem, 'protohud__I54.dds': _gold_ring}
+# The powers' figures (the wheel's and the quick select's): bone on the dark plate.
+ALPHA_FILTERS.update({f'protohud__{name}.dds': _bone_figure for name in (
+    'I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21')})
 def _map_icon(original):
     """A mark of the pause map in the HUD's colours: what is red, blue or cyan in the game's
     picture in pale bone, as light as it was (the dark of an icon stays dark, its glow stays a
