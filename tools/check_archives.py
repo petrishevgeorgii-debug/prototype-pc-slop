@@ -64,7 +64,9 @@ def mods(game, out, log, beta_hud=False, alpha_hud=False):
     root = proto_prompts.generate(game, out / 'prompts', proto_controls.layout(''), log=log)
     if root:
         roots = [str(root)]
-    if proto_menu.generate(game, out / 'menu', log=log, base_roots=roots, beta_hud=beta_hud, alpha_hud=alpha_hud):
+    # (with the 2008 mod its font is on too, as in the launcher: the pause list is fitted to it)
+    if proto_menu.generate(game, out / 'menu', log=log, base_roots=roots, beta_hud=beta_hud, alpha_hud=alpha_hud,
+                           beta_font=beta_hud):
         roots = [str(out / 'menu'), *roots]
     if beta_hud:
         if proto_films.generate(game, out / 'films', log=log, base_roots=roots):

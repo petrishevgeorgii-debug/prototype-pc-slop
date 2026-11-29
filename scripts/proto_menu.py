@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 56        # of this script's output (part of the cache key)
+VERSION = 57        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -567,7 +567,7 @@ def identify(movie):
     return found[0] if len(found) == 1 else None
 
 
-def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False):
+def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta_font=False):
     """{name: patched movie} from {name: movie}: the Video and Controller rows, the overlay's
     toggles and, with `label` and every movie it needs, the Display screen."""
     out = {}
@@ -621,7 +621,7 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False):
     if beta_hud and BETA_PAUSE in movies:
         try:
             import proto_beta
-            out[BETA_PAUSE] = proto_beta.patch_pause(movies[BETA_PAUSE])
+            out[BETA_PAUSE] = proto_beta.patch_pause(movies[BETA_PAUSE], heavy_font=beta_font)
             if out[BETA_PAUSE] != movies[BETA_PAUSE]:
                 out['.pause'] = b'1'
         except (ValueError, StopIteration, IndexError, struct.error):
@@ -1288,7 +1288,7 @@ def made_display(out):
         return False
 
 
-def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False, alpha_hud=False):
+def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False, alpha_hud=False, beta_font=False):
     """Writes the patched menu movies into `out` (cached); returns `out`, or None when they could
     not be made. Loose files (p1/art/hud/*.gfx) become files; archives get a patch each, which
     includes the patch of the same archive in the first of `base_roots` that has one (the
@@ -1348,7 +1348,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
             alex_package = None
     inputs.extend(p for p in (pause_package, front_package, permanent_package, alex_package) if p)
     key = hashlib.sha256(json.dumps({
-        'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud), 'alpha_hud': bool(alpha_hud),
+        'v': VERSION, 'loose': loose, 'label': label, 'beta_hud': bool(beta_hud), 'alpha_hud': bool(alpha_hud), 'beta_font': bool(beta_font and beta_hud),
         'files': [fingerprint(s) for s in (inputs if loose else archives)],
         'bases': {name: fingerprint(p) for name, p in bases.items()}},
         sort_keys=True).encode()).hexdigest()
@@ -1386,7 +1386,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                         continue
                     movies[extra.name] = movie
             target.mkdir(parents=True, exist_ok=True)
-            patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud, alpha_hud)
+            patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud, alpha_hud, beta_font)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             pause_bar = patched.pop('.pause', None)
@@ -1447,7 +1447,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                 return None
             display = all(n in found for n in DISPLAY_INPUTS)
             patched = patch_all({n: places[0][2] for n, places in found.items()}, label if display else None,
-                                trainer_label(language), beta_hud, alpha_hud)
+                                trainer_label(language), beta_hud, alpha_hud, beta_font)
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             pause_bar = patched.pop('.pause', None)

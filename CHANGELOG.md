@@ -5,7 +5,12 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b82 that led to it, newest first:
+The test builds b1-b83 that led to it, newest first:
+
+### Fixed (b83)
+- **The pause list's texts fit their column with the 2008 font** (seen on a frame of the game while a new pause menu was being drawn; that menu was dropped: "a bad idea to change the pause"). The list's buttons are text fields 153 units wide, 150 from the screen that lies over the list's right side (the map's frame, a section's panel), set for the game's narrow letters. In the heavy 2008 font "ЦЕПЬ СОБЫТИЙ" came to 155 and lost its last letter (measured on the frame: the font is 14.5 units to its em there, 2.2 between letters), and the map screen's hints ran on over the map ("ВЫБЕРИТЕ МЕНЮ": 171 units in the 126 it has). With that font only (`THEORDER_BETA_FONT`, now passed to `proto_menu.generate` as `beta_font`), the buttons' texts are 18 high for the game's 20 with 1 between their letters for its 2 (`edit_text_format`: the field's own height and its first text's size and spacing, which later texts keep): the longest Russian one comes to 130 and the longest English one, "WEB OF INTRIGUE", to 144; the hints, sign and text, are four fifths as large about their left ends and end short of the map. With the game's own font the list is as it was.
+- `tools/check_archives.py` makes the 2008 mod with its font, as the launcher does.
+- Not seen in the game. The pause menu's look is not changed.
 
 ### Changed (b82)
 - **The Alpha mod is out of the launcher** (said: "drop the alpha mod, improve the beta mod"). Its two switches are gone from Extras, Mods, and the launcher no longer sets its picture, its HUD or its evening hour; saved settings that had it on are not used. Its code stays (`THEORDER_LOOK=alpha`, `THEORDER_ALPHA_HUD=1` and `THEORDER_BETA` with `h` and `e190` still run it by hand).

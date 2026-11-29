@@ -18,6 +18,7 @@ the alert icon a red disc with a hooded head, the health bar's emblem a black an
 The camera, the cinematic camera on consumes and the picture are the port's own (game/p1/beta.cpp,
 the post-process shader); the launcher's Extras > Mods switches each part.
 """
+import re
 import struct
 
 import proto_menu as pm
@@ -2612,11 +2613,100 @@ def patch_main_menu(data):
     return relayout_root(data, targets, opaque_last=tuple(opaque), clear=(MAIN_COLUMN_DEPTH,))
 
 
-def patch_pause(data):
+def patch_pause(data, heavy_font=False):
     """protoingamepause.gfx with the 2008 pause list (_pause_bar) and, once the bar is in, the
-    list around it (_pause_list)."""
+    list around it (_pause_list). With the 2008 font (`heavy_font`: scripts/proto_font.py) the
+    list's texts are set to fit their column again (_pause_fit)."""
     barred = _pause_bar(data)
-    return _pause_list(barred) if barred != data else data
+    if barred == data:
+        return data
+    listed = _pause_list(barred)
+    return _pause_fit(listed) if heavy_font else listed
+
+
+# The pause list with the 2008 font. Its buttons' texts are fields 153 units wide, 150 from the
+# screen behind the list (the map's frame, a section's panel), set for the game's narrow letters.
+# In the heavy font "ЦЕПЬ СОБЫТИЙ" came to 155 (measured on a frame of the game: the font is 14.5
+# to its em there, 2.2 between letters) and lost its last letter; the map screen's hints (171 for
+# "ВЫБЕРИТЕ МЕНЮ" in the 126 they have) ran on over the map's frame. So, with that font only:
+PAUSE_LABEL_SIZE = 18          # the buttons' texts, of the game's 20 ...
+PAUSE_LABEL_SPACING = 1.0      # ... with this between their letters, of the game's 2: 130 for the longest
+PAUSE_HINTS = 0.80             # the hints, sign and text, this much smaller about their left ends
+
+
+def edit_text_format(data, char, size=None, spacing=None):
+    """The movie with an edit text's letters `size` high (in the HUD's units: the field's own
+    height and its first text's) and `spacing` between them (its first text's, which the texts
+    set later keep). Unchanged when the field is not there."""
+    start = pm.movie_start(data)
+    out, changed = bytearray(data[:start]), False
+    for code, head, body, tag_end in pm.tags(data, start, len(data)):
+        if code == 37 and struct.unpack_from('<H', data, body)[0] == char:
+            r = _BitReader(data, body + 2)
+            n = r.u(5)
+            r.u(4 * n)
+            p = r.end()
+            f1, f2 = data[p], data[p + 1]
+            tag = bytearray(data[body:tag_end])
+            if size is not None and f1 & 1:
+                q = p + 2 + 2
+                if f2 & 0x80:
+                    q = data.index(b'\0', p + 4) + 1
+                struct.pack_into('<H', tag, q - body, int(round(size * 20)))
+            tag = bytes(tag)
+            if size is not None:
+                tag = re.sub(rb'size="\d+"', b'size="%d"' % int(round(size)), tag)
+            if spacing is not None:
+                tag = re.sub(rb'letterSpacing="[-\d.]+"', b'letterSpacing="%f"' % spacing, tag)
+            out += pm.tag(37, tag)
+            changed = True
+            continue
+        out += data[head:tag_end]
+    return pm.with_length(bytes(out)) if changed else data
+
+
+def text_format(data, char):
+    """(the letters' height in the HUD's units, the first text's letter spacing or None) of an
+    edit text, or None."""
+    for code, _, body, tag_end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 37 and struct.unpack_from('<H', data, body)[0] == char:
+            r = _BitReader(data, body + 2)
+            n = r.u(5)
+            r.u(4 * n)
+            p = r.end()
+            height = struct.unpack_from('<H', data, p + 4)[0] / 20 if data[p] & 1 and not data[p + 1] & 0x80 else None
+            found = re.search(rb'letterSpacing="([-\d.]+)"', data[body:tag_end])
+            return height, float(found.group(1)) if found else None
+    return None
+
+
+def _pause_fit(data):
+    """The pause list's texts fitted to their column for the 2008 font (see PAUSE_LABEL_SIZE)."""
+    named = exports(data)
+    button, overlay = named.get('PauseButton'), named.get('PauseOverlay')
+    if button is None or overlay is None:
+        return data
+    labels = set()
+    for f in _places(data, button) or []:
+        if 'char' not in f:
+            continue
+        if f.get('name') == b'txtLabel' and text_field(data, f['char']):
+            labels.add(f['char'])
+        for g in _places(data, f['char']) or []:        # (its blurred copy's)
+            if g.get('name') == b'txtLabel' and 'char' in g and text_field(data, g['char']):
+                labels.add(g['char'])
+    for char in sorted(labels):
+        now = text_format(data, char)[1]     # (a text set closer already stays so)
+        data = edit_text_format(data, char, size=PAUSE_LABEL_SIZE,
+                                spacing=PAUSE_LABEL_SPACING if now is None else min(now, PAUSE_LABEL_SPACING))
+
+    def smaller(f):
+        if f['move'] or not f.get('name', b'').startswith(b'mcHint') or 'matrix' not in f:
+            return False
+        sx, sy, r0, r1, tx, ty = f['matrix']
+        f['matrix'] = (int(round(sx * PAUSE_HINTS)), int(round(sy * PAUSE_HINTS)), r0, r1, tx, ty)
+        return True
+    return edit_places(data, overlay, smaller)
 
 
 def _owners(data, char):

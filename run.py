@@ -278,7 +278,8 @@ def prototype_menu(env, game, out, derived):
     try:
         root = proto_menu.generate(game, out / 'menu', log=lambda m: print(m, flush=True), base_roots=others,
                                    language=language, beta_hud=get_env(env, 'BETA_HUD') == '1',
-                                   alpha_hud=get_env(env, 'ALPHA_HUD') == '1')
+                                   alpha_hud=get_env(env, 'ALPHA_HUD') == '1',
+                                   beta_font=get_env(env, 'BETA_FONT') == '1')
     except (OSError, ValueError, ImportError) as error:
         print(f'Menu: the game\'s options screens stay ({error})', flush=True)
         return

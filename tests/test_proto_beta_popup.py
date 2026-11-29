@@ -180,6 +180,78 @@ class PopupTests(unittest.TestCase):
         self.assertGreater(min(r, g, b), 200)
 
 
+def exported(*pairs):
+    return pm.tag(56, struct.pack('<H', len(pairs)) + b''.join(struct.pack('<H', char) + name + b'\0' for char, name in pairs))
+
+
+LABEL = b'<p align="left"><font face="BodyFont" size="20" color="#ffeacf" letterSpacing="%s" kerning="1">LABEL</font></p>'
+BUTTON, BLUR, OVERLAY_, HINT = 60, 61, 62, 63
+L_PLAIN, L_BLUR, L_CHOSEN, L_OFF = 70, 71, 72, 73
+
+
+def pause_movie():
+    head = b'GFX\x08' + b'\0\0\0\0' + b'\x08\0' + struct.pack('<HH', 0x1e00, 1)
+    body = (shape(FLAT)
+            + edit_text(L_PLAIN, (-2, 151.15, -2, 29.4), align=0, text=LABEL % b'2.000000')
+            + edit_text(L_BLUR, (-2, 149.75, -2, 29.35), align=0, text=LABEL % b'2.000000')
+            + edit_text(L_CHOSEN, (-2, 151.15, -2, 30.35), align=0, text=LABEL % b'2.000000')
+            + edit_text(L_OFF, (-2, 150.65, -2, 28.35), align=0, text=LABEL % b'0.000000')
+            + sprite(BLUR, place(1, L_BLUR, (-1964, -348), name=b'txtLabel'))
+            + sprite(BUTTON, place(1, L_PLAIN, (-1364, -288), name=b'txtLabel'), place(2, BLUR, (618, 60), name=b'mcTextBlur'),
+                     place(3, L_CHOSEN, (-1364, -288), name=b'txtLabel'), place(4, L_OFF, (-1374, -288), name=b'txtLabel'))
+            + sprite(HINT, place(1, FLAT))
+            + sprite(OVERLAY_, place(25, BUTTON, (506, -3244), name=b'mcBtn0'),
+                     place(106, HINT, (-842, 6930), name=b'mcHint2'), place(107, HINT, (-842, 7490), name=b'mcHint1'))
+            + exported((BUTTON, b'PauseButton'), (OVERLAY_, b'PauseOverlay')))
+    return pm.with_length(head + body + SHOW + END)
+
+
+class PauseFitTests(unittest.TestCase):
+    """The pause list with the 2008 font: its texts fitted to their column (_pause_fit)."""
+
+    def test_the_buttons_texts_are_smaller_and_closer_set(self):
+        out = pb._pause_fit(pause_movie())
+        for char in (L_PLAIN, L_BLUR, L_CHOSEN):
+            self.assertEqual(pb.text_format(pause_movie(), char), (20.0, 2.0))
+            self.assertEqual(pb.text_format(out, char), (float(pb.PAUSE_LABEL_SIZE), pb.PAUSE_LABEL_SPACING))
+            self.assertEqual(pb.text_field(out, char), pb.text_field(pause_movie(), char))   # the fields as they were
+        self.assertEqual(pb.text_format(out, L_OFF), (float(pb.PAUSE_LABEL_SIZE), 0.0))        # set closer already: stays
+        tag = next(out[b:e] for c, _, b, e in pm.tags(out, pm.movie_start(out), len(out))
+                   if c == 37 and struct.unpack_from('<H', out, b)[0] == L_PLAIN)
+        self.assertIn(b'size="%d"' % pb.PAUSE_LABEL_SIZE, tag)
+        self.assertNotIn(b'size="20"', tag)
+        self.assertEqual(struct.unpack_from('<I', out, 4)[0], len(out))
+
+    def test_the_hints_are_smaller_about_their_left_ends(self):
+        out = pb._pause_fit(pause_movie())
+        hints = {f['name']: f['matrix'] for f in pb._places(out, OVERLAY_) if f.get('name', b'').startswith(b'mcHint')}
+        self.assertEqual(len(hints), 2)
+        for name, at in ((b'mcHint2', (-842, 6930)), (b'mcHint1', (-842, 7490))):
+            self.assertAlmostEqual(hints[name][0] / 65536, pb.PAUSE_HINTS, places=3)
+            self.assertAlmostEqual(hints[name][1] / 65536, pb.PAUSE_HINTS, places=3)
+            self.assertEqual(hints[name][4:], at)
+        button = next(f for f in pb._places(out, OVERLAY_) if f.get('name') == b'mcBtn0')
+        self.assertEqual(button['matrix'][:2], (65536, 65536))                              # the buttons where they were
+
+    def test_the_longest_texts_fit_their_column(self):
+        # Measured on a frame of the game with the 2008 font: 14.54 to the em at 20, 2.24 between
+        # letters at 2; "ЦЕПЬ СОБЫТИЙ" is 8.97 em of ink and eleven gaps, "WEB OF INTRIGUE" 9.77 and fourteen.
+        for ink, gaps in ((8.97, 11), (9.77, 14)):
+            was = ink * 14.54 + 2.24 * gaps
+            now = ink * 14.54 * pb.PAUSE_LABEL_SIZE / 20 + 2.24 * pb.PAUSE_LABEL_SPACING / 2 * gaps
+            self.assertGreater(was, 149)            # the field is 153 wide with a gutter of 2 at each end
+            self.assertLess(now, 147)
+        # the hints: "ВЫБЕРИТЕ МЕНЮ" is 9.95 em at 17.2 to the em; after its sign it ends within the
+        # dark edge of the map's frame (249 to 260), short of the map itself
+        self.assertLess(93 + 30 * pb.PAUSE_HINTS + 9.95 * 17.2 * pb.PAUSE_HINTS, 258)
+        self.assertGreater(93 + 30 + 9.95 * 17.2, 280)          # (as it was: well over the map)
+
+    def test_without_the_list_nothing_changes(self):
+        bare = b'GFX\x08' + struct.pack('<I', 21) + b'\x08\0' + struct.pack('<HH', 0x1e00, 1) + SHOW + END
+        self.assertEqual(pb._pause_fit(bare), bare)
+        self.assertEqual(pb.edit_text_format(pause_movie(), 999, size=10), pause_movie())
+
+
 class ZoomTests(unittest.TestCase):
     def test_the_maps_zoom_goes_with_the_hud_that_was_made(self):
         with tempfile.TemporaryDirectory() as tmp:
