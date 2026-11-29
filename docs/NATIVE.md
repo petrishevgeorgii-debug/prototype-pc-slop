@@ -226,6 +226,19 @@ sets `tod_SetTimeOfDay(12.5)` and `tod_SetSpeed(1)`. The alpha mod's script
 (`game/p1/console.cpp`, `THEORDER_BETA` with `e180`) keeps the hour at 18.0 (the sun golden and as strong as at noon:
 1.0, 0.87, 0.61 at 1.5; 19.0, kept until b86, was too dark).
 
+## The colours of the maps' marks (the alpha mod)
+
+The marks on the minimap and the pause map are white pictures (`fe_permanent`:
+`hud_minimap_<kind>_diffuse`) drawn in a colour by their kind: a table of 25 colours
+(`0xAARRGGBB` at `0x1347eb0`; `fe_SetMinimapMarkerIconColourByType`'s code at `0x54b050` is
+`marker[+0x30] = table[kind]`) that a static initialiser fills with constants (`0x54dad1`: 25
+stores of ten bytes, `mov dword [rip + ...], imm32`): the events' green `9af895`, a pale blue
+`adeaf9`, the mission's gold `f5b800`, the enemies' reds `ff3300`, `990000`, `af0000`, a pinkish
+white `dccccc`, a blue `006ec9`, a teal `33dccc`, and so on. `game/p1/marks.cpp`
+(`THEORDER_MINIMAP_MARKS=alpha`, set by `run.py` with the alpha HUD's movie) changes those
+constants before the game runs them: bone, white, a dim bone and orange for the greens, blues
+and reds; the gold, tan, orange, brown and amber stay.
+
 ## Frame rates above 60
 
 The 60 FPS patch sets the flip rate to 0 (every vblank; 1 while a movie plays), and the game steps

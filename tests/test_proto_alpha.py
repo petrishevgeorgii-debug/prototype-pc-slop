@@ -500,6 +500,106 @@ class PictureTests(unittest.TestCase):
             self.assertTrue(20 <= mine < game, (mine, game))
 
 
+class MarksTests(unittest.TestCase):
+    """The maps' marks: the pause map's coloured pictures in bone (PAUSE_FILTERS), and the colours
+    the game gives its white ones by their kind (game/p1/marks.cpp)."""
+
+    def test_a_coloured_mark_is_bone_and_gold_white_and_black_stay(self):
+        from PIL import Image
+        game = Image.new('RGBA', (8, 1))
+        colours = [(200, 0, 0, 255), (255, 30, 20, 255), (160, 230, 255, 255), (0, 110, 201, 255), (10, 30, 60, 255),
+                   (245, 184, 0, 255), (255, 255, 255, 255), (0, 0, 0, 180)]
+        for x, c in enumerate(colours):
+            game.putpixel((x, 0), c)
+        made = pa._map_icon(game)(game.copy())
+        for x in range(5):                                    # red, bright red, cyan, blue, navy
+            r, g, b, a = made.getpixel((x, 0))
+            self.assertEqual(a, colours[x][3])
+            self.assertTrue(r >= g >= b and r - b < 40, (x, r, g, b))               # the bone's hue, no colour of its own
+        self.assertGreater(made.getpixel((1, 0))[0], 220)       # as light as it was ...
+        self.assertGreater(made.getpixel((0, 0))[0], made.getpixel((4, 0))[0] + 100)   # ... and the dark stays dark
+        for x in (5, 6, 7):
+            self.assertEqual(made.getpixel((x, 0)), colours[x])
+        self.assertEqual(set(pa.PAUSE_FILTERS), {f'protomap__{n}.dds' for n in ('I10', 'I24', 'I45', 'I48', 'I4C', 'IA', 'ID')})
+
+    def test_the_games_colours_for_the_marks_kinds(self):
+        import re
+        text = (Path(__file__).resolve().parents[1] / 'game/p1/marks.cpp').read_text()
+        table = lambda name: [int(v, 16) for v in re.findall(r'0x[0-9a-f]{8}', re.search(name + r'\[kMarks\] = \{(.*?)\};', text, re.S).group(1))]
+        game, alpha = table('kGame'), table('kAlpha')
+        self.assertEqual((len(game), len(alpha)), (25, 25))
+        site = [int(v, 16) for v in re.findall(r'0x[0-9a-f]{2}\b', re.search(r'Native::Kind::Custom, kSite,\s*\{(.*?)\},\s*nullptr', text, re.S).group(1))]
+        self.assertEqual(len(site), 250)
+        for i, colour in enumerate(game):                     # the checked bytes are the 25 stores of the game's colours
+            store = bytes(site[10 * i:10 * i + 10])
+            self.assertEqual(store[:2], b'\xc7\x05')
+            self.assertEqual(0x54dad1 + 10 * i + 10 + int.from_bytes(store[2:6], 'little', signed=True), 0x1347eb0 + 4 * i)
+            self.assertEqual(int.from_bytes(store[6:], 'little'), colour)
+        for was, now in zip(game, alpha):
+            a, r, g, b = now >> 24, (now >> 16) & 255, (now >> 8) & 255, now & 255
+            self.assertEqual(a, was >> 24)                                           # as see-through as it was
+            wr, wg, wb = (was >> 16) & 255, (was >> 8) & 255, was & 255
+            if was == 0xffff00cc:                                                    # (the magenta nothing shows)
+                self.assertEqual(now, was)
+            elif wg > wr or wb > wr:                                                 # green, teal, blue: bone or dim bone
+                self.assertTrue(r >= g >= b and r - b < 40, hex(now))
+            elif wr > 2 * max(wg, wb, 1):                                            # red: orange
+                self.assertTrue(r > g > b and g > 0.4 * r, hex(now))
+            self.assertFalse(g > r or b > r, hex(now))                                # nothing green or blue is left
+
+
+class MenusTests(unittest.TestCase):
+    """The alpha menus (post_process.frag, menu_alpha): the block is there, the settings' order is
+    the shader's, and the grade does what it says (its arithmetic done again here)."""
+
+    ROOT = Path(__file__).resolve().parents[1] / 'gpu/shadps4/video_core'
+
+    def test_the_presenters_settings_are_the_shaders(self):
+        import re
+        frag = (self.ROOT / 'host_shaders/post_process.frag').read_text()
+        block = re.search(r'uniform settings \{(.*?)\} pp;', frag, re.S).group(1)
+        shader = re.findall(r'^\s*(?:float|bool|uint|int)\s+(\w+);', block, re.M)
+        head = (self.ROOT / 'renderer_vulkan/host_passes/pp_pass.h').read_text()
+        struct_ = re.search(r'struct Settings \{(.*?)\n    \};', head, re.S).group(1)
+        host = re.findall(r'^\s*(?:float|u32)\s+(\w+)\s*=', struct_, re.M)
+        self.assertEqual(shader, host)
+        self.assertEqual(shader[-1], 'menu_alpha')
+        self.assertLessEqual(4 * len(shader), 128)             # push constants: 128 bytes are always there
+        presenter = (self.ROOT / 'renderer_vulkan/vk_presenter.cpp').read_text()
+        self.assertIn('THEORDER_ALPHA_HUD', presenter)
+        self.assertIn('!menus_beta2008) {\n        menus_alpha = true;', presenter)
+
+    @staticmethod
+    def grade(c):
+        step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(min(1.0, max(0.0, (v - a) / (b - a))))
+        r, g, b = c
+        most = max(c)
+        span = max(most - min(c), 1e-4)
+        hue = 60.0 * (g - b) / span
+        w = (1.0 if r >= most - 1e-6 else 0.0) * (1 - step(36, 44, hue)) * (1 - step(12, 28, -hue)) * step(0.18, 0.45, span / max(most, 1e-4))
+        orange = min(1.0, max(0.0, g / max(r, 1e-4)))
+        f = 0.95 * r ** 1.45
+        bright = f + (1 - f) * orange * step(0.3, 0.9, r)
+        pale = [p + (q - p) * orange for p, q in zip((0.9255, 0.9020, 0.8235), (0.9804, 0.9725, 0.9490))]
+        dim = 1 - step(0.18, 0.5, bright)
+        colour = [p + (q - p) * dim for p, q in zip(pale, (1.25, 0.875, 0.45))]
+        return tuple(v + (k * bright - v) * w for v, k in zip(c, colour))
+
+    def test_the_menus_red_is_bone_the_chosen_row_white_and_the_dim_gold(self):
+        frag = (self.ROOT / 'host_shaders/post_process.frag').read_text()
+        for piece in ('pp.menu_alpha > 0.0', '0.95 * pow(k.r, 1.45)', 'vec3(0.9255, 0.9020, 0.8235)', 'vec3(1.25, 0.875, 0.45)',
+                      'smoothstep(36.0, 44.0, hue)', 'w * pp.menu_alpha'):
+            self.assertIn(piece, frag)
+        text = self.grade((231 / 255, 0, 0))                                         # a menu's text
+        self.assertTrue(0.62 < text[0] < 0.85 and text[0] >= text[1] >= text[2] and text[0] - text[2] < 0.12, text)
+        chosen = self.grade((1.0, 179 / 255, 78 / 255))                              # the chosen row
+        self.assertTrue(min(chosen) > 0.88 and chosen[0] > text[0] + 0.15, chosen)
+        bar = self.grade((92 / 255, 0, 1 / 255))                                     # a row's bar, the film behind: dim gold
+        self.assertTrue(bar[0] > bar[1] > bar[2] and bar[0] < 0.3 and bar[2] < 0.6 * bar[0], bar)
+        for stays in ((0, 0, 0), (1, 1, 1), (0.5, 0.5, 0.5), (0.2, 0.5, 0.9), (0.96, 0.72, 0.0), (0.58, 0.97, 0.6), (0.93, 0.9, 0.82)):
+            self.assertEqual(self.grade(stays), stays)                               # black, white, grey, blue, gold, green, bone
+
+
 class PictureEdgeTests(unittest.TestCase):
     """The red opening (post_process.frag) leaves the minimap's plate clear: the shader's copy of
     the plate is the HUD's."""

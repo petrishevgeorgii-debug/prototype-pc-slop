@@ -66,6 +66,20 @@ class OutlinesTests(unittest.TestCase):
         self.assertTrue((pf.OUTLINES.parent / 'OFL-Montserrat.txt').is_file())
 
 
+class AlphaOutlinesTests(unittest.TestCase):
+    def test_the_alphas_outlines(self):
+        new = pf.load(pf.ALPHA_OUTLINES)
+        self.assertIn('Roboto Condensed Bold', new['name'])
+        for code in (*range(0x41, 0x5b), *range(0x61, 0x7b), *range(0x30, 0x3a), *range(0x410, 0x450), 0x401, 0x451):
+            self.assertIn(code, new['glyphs'], hex(code))
+        self.assertTrue((pf.ALPHA_OUTLINES.parent / 'OFL-Roboto.txt').is_file())
+        self.assertEqual(set(pf.STYLES), {'beta', 'alpha'})
+        # narrow: its capitals are much narrower for their height than the 2008 font's
+        wide = pf.load()
+        ratio = lambda f: sum(f['glyphs'][c][0] for c in range(0x41, 0x5b)) / f['cap']
+        self.assertLess(ratio(new), 0.75 * ratio(wide))
+
+
 class RestyleTests(unittest.TestCase):
     def setUp(self):
         self.new = pf.load()
@@ -170,6 +184,22 @@ class GenerateTests(unittest.TestCase):
             self.assertEqual(made['shapes'][marked.index(0xa3)], box(0, -9000, 9000, 0))
             self.assertNotEqual(made['shapes'][marked.index(0x48)], f['shapes'][marked.index(0x48)])
 
+    def test_the_alphas_font_is_another_and_takes_the_same_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            game = self.game(Path(tmp) / 'game')
+            out = Path(tmp) / 'font'
+            notes = []
+            pf.generate(game, out, log=notes.append)
+            target = out / 'p1' / 'art' / 'hud' / 'fonts_latin.gfx'
+            wide = fonts(target.read_bytes())['PrototypeBodyPS4']
+            self.assertEqual(pf.generate(game, out, log=notes.append, style='alpha'), str(out))    # made again: other outlines
+            narrow = fonts(target.read_bytes())['PrototypeBodyPS4']
+            at = CODES.index(0x48)
+            self.assertNotEqual(narrow['shapes'][at], wide['shapes'][at])
+            self.assertLess(pf._layout(narrow)[3][at], pf._layout(wide)[3][at])                    # a narrow H for a wide one
+            self.assertIn('Alpha: ', notes[-1])
+            self.assertIn('Roboto Condensed Bold', notes[-1])
+
     def test_no_loose_font_movies_nothing_is_made(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'font'
@@ -192,6 +222,17 @@ class RunTests(unittest.TestCase):
             run.prototype_font(env, game, out, derived)
             self.assertEqual(env['THEORDER_FILE_OVERRIDES'].split(';'), [str((out / 'font').resolve()), menu, prompts])
             self.assertEqual(derived, ['THEORDER_FILE_OVERRIDES'])
+            # the alpha's font comes before the 2008 one
+            notes = []
+            import builtins
+            env = {'THEORDER_BETA_FONT': '1', 'THEORDER_ALPHA_FONT': '1', 'THEORDER_FILE_OVERRIDES': menu}
+            real = builtins.print
+            builtins.print = lambda *a, **k: notes.append(' '.join(str(x) for x in a))
+            try:
+                run.prototype_font(env, game, out, [])
+            finally:
+                builtins.print = real
+            self.assertTrue(any(n.startswith('Alpha: ') and 'Roboto' in n for n in notes), notes)
             for env in ({'THEORDER_BETA_FONT': '0', 'THEORDER_FILE_OVERRIDES': menu}, {'THEORDER_FILE_OVERRIDES': menu}):
                 before = dict(env)
                 run.prototype_font(env, game, Path(tmp) / 'other', [])

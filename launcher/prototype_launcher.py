@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 88
+BETA = 89
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's evening: the engine's hour its picture is played at (THEORDER_BETA: e and the
@@ -160,10 +160,11 @@ DEFAULTS = {
     # The alpha mod (Extras > Mods), the port's third: the game as its earliest footage shows it.
     # Its models are PC mods the player keeps on his own computer (scripts/proto_models.py); its
     # picture is a look of its own, as the remaster's; its HUD takes the HUD from the 2008 mod's
-    # (the menus stay whose they are). (b80 and b81 kept the picture and the HUD as 'alpha_look'
+    # (the menus are the alpha's, bone and gold, only without the 2008 HUD, whose film comes first). (b80 and b81 kept the picture and the HUD as 'alpha_look'
     # and 'alpha_hud'; b82 took the mod out of the launcher: back in b84 under new names, so
     # that nothing a player left on then comes on by itself.)
     'alpha_models': False, 'alpha_zipped': False, 'alpha_picture': False, 'alpha_interface': False,
+    'alpha_font': True,  # (the alpha's font, as the 2008 one: with the alpha HUD unless switched off)
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -324,6 +325,8 @@ def game_environment(values):
     env['THEORDER_BETA_FILMS'] = '1' if values.get('beta_hud') and values.get('beta_menu_films', True) else '0'
     env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') and not own_look else '0'
     env['THEORDER_BETA_FONT'] = '1' if values.get('beta_hud') and values.get('beta_font', True) else '0'
+    # (the alpha's font comes before the 2008 one, as its HUD does: run.py)
+    env['THEORDER_ALPHA_FONT'] = '1' if values.get('alpha_interface') and values.get('alpha_font', True) else '0'
     if remaster:
         env['THEORDER_LOOK'] = 'remaster'
     elif alpha:

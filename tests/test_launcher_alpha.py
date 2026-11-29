@@ -33,6 +33,15 @@ class AlphaTests(unittest.TestCase):
         self.assertEqual(asked(alpha_picture=True, remaster_look=True, beta_light=True), ('0', 'unzipped', '0', '', 'remaster'))
         self.assertEqual(asked(alpha_picture=True, beta_look=True, beta_light=True)[3:], (L.ALPHA_EVENING, 'alpha'))
 
+    def test_the_alphas_font_goes_with_its_hud(self):
+        font = lambda **values: L.game_environment({**L.DEFAULTS, 'per_game': {k: dict(v) for k, v in L.GAME_DEFAULTS.items()},
+                                                    **values}).get('THEORDER_ALPHA_FONT')
+        self.assertIs(L.DEFAULTS['alpha_font'], True)
+        self.assertEqual(font(), '0')
+        self.assertEqual(font(alpha_interface=True), '1')
+        self.assertEqual(font(alpha_interface=True, alpha_font=False), '0')
+        self.assertEqual(font(alpha_font=True, beta_hud=True), '0')
+
     def test_what_b81_left_switched_on_does_not_come_on_by_itself(self):
         self.assertEqual(asked(alpha_look=True, alpha_hud=True), ('0', 'unzipped', '0', '', None))
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The 2008 beta mod's font: the game's texts set in a wide, heavy grotesque, as the April 2008
-build's were.
+"""The mods' fonts: the game's texts set in a wide, heavy grotesque, as the April 2008 build's
+were (the 2008 beta mod's), or in a narrow, heavy one, as the earliest footage's objectives
+(the alpha mod's: Roboto Condensed Bold, data/fonts/roboto-condensed-bold.json.gz; STYLES).
 
 The game's three text fonts (PrototypeTitlePS4, PrototypeSubtitle, PrototypeBodyPS4: Flash fonts
 in p1/art/hud/fonts_latin.gfx and gfxfontlib.gfx) keep their names, sizes, line heights and
@@ -26,11 +27,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_menu  # noqa: E402  (SWF tags)
 import proto_xbox as px  # noqa: E402  (Flash fonts: read_font, write_font, glyph shapes)
 
-VERSION = 2  # of this script's output (part of the cache key)
+VERSION = 3  # of this script's output (part of the cache key)
 HUD = px.HUD
 FONT_FILES = px.FONT_FILES
 FONTS = ('PrototypeTitlePS4', 'PrototypeSubtitle', 'PrototypeBodyPS4')
 OUTLINES = Path(__file__).resolve().parent.parent / 'data' / 'fonts' / 'montserrat-extrabold.json.gz'
+# The alpha mod's font (THEORDER_ALPHA_FONT=1): the earliest footage's only text, its objectives'
+# boxes, is a small, heavy, narrow grotesque: Roboto Condensed Bold (SIL Open Font License).
+ALPHA_OUTLINES = OUTLINES.with_name('roboto-condensed-bold.json.gz')
+# A style: its outlines, whose it is in the log, and what the log calls it.
+STYLES = {'beta': (OUTLINES, 'Beta 2008', 'the 2008 font'), 'alpha': (ALPHA_OUTLINES, 'Alpha', 'the alpha\'s font')}
 EM = 1024 * 20           # a Flash font's em
 FIT = 1.06               # a text may come out this much longer than it was
 SMALLEST = 0.86          # ... by setting the font no smaller than this of its capitals' height
@@ -147,7 +153,7 @@ def restyle(f, new):
     return {**f, 'shapes': shapes, 'rest': rest}, len(done)
 
 
-def patch_fonts(data, new, log=lambda m: None):
+def patch_fonts(data, new, log=lambda m: None, who='Beta 2008'):
     """A font movie with the game's text fonts restyled; unchanged when it has none of them."""
     start = proto_menu.movie_start(data)
     out, last, changed = bytearray(data[:start]), start, 0
@@ -158,7 +164,7 @@ def patch_fonts(data, new, log=lambda m: None):
         try:
             styled, count = restyle(f, new)
         except (ValueError, struct.error, IndexError) as error:
-            log(f'Beta 2008: the font {name} stays ({error})')
+            log(f'{who}: the font {name} stays ({error})')
             continue
         if not count:
             continue
@@ -176,11 +182,12 @@ def _fingerprint(path):
     return [str(path), s.st_size, s.st_mtime_ns]
 
 
-def _generate_archives(archives, out, stamp, base_roots, log):
+def _generate_archives(archives, out, stamp, base_roots, log, style='beta'):
     """generate() for a game in archives (p1/*.rcf): the font movies are members of them, told by
     the fonts they hold. Each archive with one gets a patch in `out`, which includes the patch of
     the same archive in the first of `base_roots` that has one (the menus', which includes the
     prompts'): the runtime reads one patch an archive, the first override's."""
+    outlines, who, what = STYLES[style]
     bases = {}
     for archive in archives:
         for root in base_roots:
@@ -188,7 +195,7 @@ def _generate_archives(archives, out, stamp, base_roots, log):
             if candidate.is_file():
                 bases[archive.name] = candidate
                 break
-    key = hashlib.sha256(json.dumps({'v': VERSION, 'outlines': _fingerprint(OUTLINES),
+    key = hashlib.sha256(json.dumps({'v': VERSION, 'outlines': _fingerprint(outlines),
                                      'archives': [_fingerprint(a) for a in archives],
                                      'bases': {n: _fingerprint(p) for n, p in sorted(bases.items())}},
                                     sort_keys=True).encode()).hexdigest()
@@ -200,7 +207,7 @@ def _generate_archives(archives, out, stamp, base_roots, log):
     stamp.unlink(missing_ok=True)
     for old in (out / 'p1').glob('*.rcf.patch'):
         old.unlink(missing_ok=True)
-    new = load()
+    new = load(outlines)
     names = [name.encode('latin-1') for name in FONTS]
     made = 0
     for archive in archives:
@@ -216,9 +223,9 @@ def _generate_archives(archives, out, stamp, base_roots, log):
             if data is None or not any(name in data for name in names):
                 continue
             try:
-                styled = patch_fonts(data, new, log)
+                styled = patch_fonts(data, new, log, who)
             except (ValueError, struct.error, IndexError) as error:
-                log(f'Beta 2008: a font movie in {archive.name} keeps its font ({error})')
+                log(f'{who}: a font movie in {archive.name} keeps its font ({error})')
                 continue
             if styled != data:
                 members.append((entry_at, b'RZ\0\0' + struct.pack('<III', 0, len(styled), 0) + zlib.compress(styled, 6)
@@ -228,18 +235,19 @@ def _generate_archives(archives, out, stamp, base_roots, log):
                                            bases.get(archive.name), members)
             made += len(members)
     if not made:
-        log('Beta 2008: the game\'s own font (no font movies found in the archives)')
+        log(f'{who}: the game\'s own font (no font movies found in the archives)')
         return None
     stamp.write_text(json.dumps({'key': key}), encoding='utf-8')
-    log(f'Beta 2008: the game\'s texts in the 2008 font ({new["name"]}, {made} font movies in the archives)')
+    log(f'{who}: the game\'s texts in {what} ({new["name"]}, {made} font movies in the archives)')
     return str(out)
 
 
-def generate(game, out, base_roots=(), log=print):
+def generate(game, out, base_roots=(), log=print, style='beta'):
     """Writes the restyled font movies into `out` (cached) and returns it, or None when the game
     folder has no loose font movies (an archive dump) or nothing could be changed. A font movie
     in one of `base_roots` (the prompts' overrides) is the one changed: `out` must then come
-    before them in THEORDER_FILE_OVERRIDES."""
+    before them in THEORDER_FILE_OVERRIDES. `style`: whose font (STYLES)."""
+    outlines, who, what = STYLES[style]
     relative = str(HUD).replace('\\', '/').lower()
     sources = {}
     for name in FONT_FILES:
@@ -251,18 +259,18 @@ def generate(game, out, base_roots=(), log=print):
     out = Path(out)
     stamp = out / 'font.json'
     archives = [] if sources else sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
-    if archives and OUTLINES.is_file():
-        return _generate_archives(archives, out, stamp, base_roots, log)
+    if archives and outlines.is_file():
+        return _generate_archives(archives, out, stamp, base_roots, log, style)
     for old in (out / 'p1').glob('*.rcf.patch'):
         old.unlink(missing_ok=True)
-    if not sources or not OUTLINES.is_file():
+    if not sources or not outlines.is_file():
         stamp.unlink(missing_ok=True)
         for name in FONT_FILES:
             (out / relative / name.lower()).unlink(missing_ok=True)
-        log('Beta 2008: the game\'s own font (no loose font movies in the game folder)' if OUTLINES.is_file()
-            else 'Beta 2008: the game\'s own font (the port\'s outlines are missing)')
+        log(f'{who}: the game\'s own font (no loose font movies in the game folder)' if outlines.is_file()
+            else f'{who}: the game\'s own font (the port\'s outlines are missing)')
         return None
-    key = hashlib.sha256(json.dumps({'v': VERSION, 'outlines': _fingerprint(OUTLINES),
+    key = hashlib.sha256(json.dumps({'v': VERSION, 'outlines': _fingerprint(outlines),
                                      'files': {n: _fingerprint(p) for n, p in sorted(sources.items())}},
                                     sort_keys=True).encode()).hexdigest()
     try:
@@ -270,15 +278,15 @@ def generate(game, out, base_roots=(), log=print):
             return str(out)
     except (OSError, ValueError):
         pass
-    new = load()
+    new = load(outlines)
     made = 0
     for name, source in sources.items():
         target = out / relative / name.lower()
         try:
             data = proto_menu.loose_movie(source)
-            styled = patch_fonts(data, new, log)
+            styled = patch_fonts(data, new, log, who)
         except (OSError, ValueError, struct.error, IndexError) as error:
-            log(f'Beta 2008: {name} keeps its font ({error})')
+            log(f'{who}: {name} keeps its font ({error})')
             styled = data = None
         if styled is None or styled == data:
             target.unlink(missing_ok=True)
@@ -288,8 +296,8 @@ def generate(game, out, base_roots=(), log=print):
         made += 1
     if not made:
         stamp.unlink(missing_ok=True)
-        log('Beta 2008: the game\'s own font (its font movies are not as expected)')
+        log(f'{who}: the game\'s own font (its font movies are not as expected)')
         return None
     stamp.write_text(json.dumps({'key': key}), encoding='utf-8')
-    log(f'Beta 2008: the game\'s texts in the 2008 font ({new["name"]}, {made} font movies)')
+    log(f'{who}: the game\'s texts in {what} ({new["name"]}, {made} font movies)')
     return str(out)

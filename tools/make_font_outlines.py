@@ -5,8 +5,10 @@ from a TrueType font (a developer's tool: it needs Pillow, numpy and scikit-imag
 reads only its result).
 
     tools/make_font_outlines.py Montserrat-ExtraBold.ttf data/fonts/montserrat-extrabold.json.gz "Montserrat ExtraBold"
+    tools/make_font_outlines.py RobotoCondensed-Bold.ttf data/fonts/roboto-condensed-bold.json.gz "Roboto Condensed Bold"
 
-(the font: Montserrat[wght].ttf of the Montserrat project at weight 800, fontTools' instancer)
+(the fonts: Montserrat[wght].ttf of the Montserrat project at weight 800, and Roboto[wdth,wght].ttf
+of the Roboto project at width 75 and weight 700, each by fontTools' instancer)
 
 Each glyph is drawn large by FreeType and its edge traced into closed polygons: a font made from
 a variable one keeps the overlapping parts of its letters, which a Flash glyph (filled by the
@@ -57,6 +59,16 @@ def trace(font, char):
     return round(advance * UPM / SIZE), out
 
 
+NOTICES = {
+    'Montserrat': 'Outlines traced from Montserrat ExtraBold, Copyright 2024 The Montserrat.Git Project Authors '
+                  '(https://github.com/JulietaUla/Montserrat.git), SIL Open Font License 1.1 '
+                  '(data/fonts/OFL-Montserrat.txt)',
+    'Roboto': 'Outlines traced from Roboto Condensed Bold (Roboto at width 75, weight 700), Copyright 2011 The '
+              'Roboto Project Authors (https://github.com/googlefonts/roboto-classic), SIL Open Font License 1.1 '
+              '(data/fonts/OFL-Roboto.txt)',
+}
+
+
 def main(source, target, name):
     font = ImageFont.truetype(source, SIZE)
     cap = font.getbbox('H', anchor='ls')
@@ -71,9 +83,7 @@ def main(source, target, name):
     missing = trace(font, '￿')[1]
     glyphs = {k: v for k, v in glyphs.items() if not (missing and v[1] == [[x for p in c for x in p] for c in missing])}
     data = {'name': name, 'upm': UPM, 'cap': round(-cap[1] * UPM / SIZE),
-            'notice': 'Outlines traced from Montserrat ExtraBold, Copyright 2024 The Montserrat.Git Project Authors '
-                      '(https://github.com/JulietaUla/Montserrat.git), SIL Open Font License 1.1 '
-                      '(data/fonts/OFL-Montserrat.txt)',
+            'notice': NOTICES[name.split()[0]],
             'glyphs': glyphs}
     with gzip.GzipFile(target, 'wb', mtime=0) as f:
         f.write(json.dumps(data, separators=(',', ':'), sort_keys=True).encode())

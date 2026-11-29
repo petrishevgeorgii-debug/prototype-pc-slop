@@ -290,6 +290,12 @@ def prototype_menu(env, game, out, derived):
         env['THEORDER_MINIMAP_ZOOM'] = ','.join(str(z) for z in zoom)
     else:
         env.pop('THEORDER_MINIMAP_ZOOM', None)
+    # The alpha mod's HUD is pale on dark: the colours the game gives the maps' marks by their
+    # kind (green, red, blue) are its bone, white and orange (game/p1/marks.cpp), with its movie.
+    if root and proto_menu.made_alpha(root):
+        env['THEORDER_MINIMAP_MARKS'] = 'alpha'
+    else:
+        env.pop('THEORDER_MINIMAP_MARKS', None)
     # The Display screen (loose game files): Display mode and V-Sync move there from Video.
     env['THEORDER_GAME_MENU_DISPLAY'] = '1' if root and proto_menu.made_display(root) else '0'
     if 'THEORDER_GAME_MENU_DISPLAY' not in derived:
@@ -365,19 +371,22 @@ def prototype_models(env, game, out, derived):
 
 
 def prototype_font(env, game, out, derived):
-    """PROTOTYPE, the 2008 beta mod's font (THEORDER_BETA_FONT=1): the game's texts in a wide,
-    heavy grotesque (scripts/proto_font.py: the game's font movies with the port's outlines for
-    their letters; the prompts' copy of a font movie, with its buttons, is the one changed)."""
-    if get_env(env, 'BETA_FONT') != '1':
+    """PROTOTYPE, a mod's font: the 2008 beta mod's (THEORDER_BETA_FONT=1: a wide, heavy
+    grotesque) or the alpha mod's (THEORDER_ALPHA_FONT=1: a narrow, heavy one; it comes first, as
+    its HUD does). scripts/proto_font.py: the game's font movies with the port's outlines for
+    their letters; the prompts' copy of a font movie, with its buttons, is the one changed."""
+    style = 'alpha' if get_env(env, 'ALPHA_FONT') == '1' else 'beta' if get_env(env, 'BETA_FONT') == '1' else None
+    if not style:
         return
     import proto_font
+    who = proto_font.STYLES[style][1]
     roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
     own = str((out / 'font').resolve())
     others = [r for r in roots if r != own]
     try:
-        root = proto_font.generate(game, out / 'font', base_roots=others, log=lambda m: print(m, flush=True))
+        root = proto_font.generate(game, out / 'font', base_roots=others, log=lambda m: print(m, flush=True), style=style)
     except (OSError, ValueError, ImportError) as error:
-        print(f'Beta 2008: the game\'s own font ({error})', flush=True)
+        print(f'{who}: the game\'s own font ({error})', flush=True)
         return
     if not root:
         return

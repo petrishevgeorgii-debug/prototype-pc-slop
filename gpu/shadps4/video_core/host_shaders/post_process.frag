@@ -49,6 +49,9 @@ layout (push_constant) uniform settings {
     // that build shows his health so, and has no bar); seed moves the opening's rim.
     float alpha;
     float edge;
+    // The alpha mod's menus (0..1): what is red or orange in the game's menus (they are red on
+    // black) in the HUD's pale bone, the dim parts in the evening's gold.
+    float menu_alpha;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -230,6 +233,28 @@ void main() {
         if (pp.vignette > 0.0) {
             float far = clamp(length((uv - 0.5) * vec2(1.0, 0.9)) - 0.25, 0.0, 1.0);
             c *= 1.0 - pp.vignette * far * sqrt(far);
+        }
+        if (pp.menu_alpha > 0.0) {
+            // The alpha menus: the game's menus in the hand of the mod's HUD (a dark plate, pale
+            // lines, a white fill). The game's menus are red on black, the chosen row orange:
+            // what is red or orange (red the largest, the hue from 28 degrees toward magenta to
+            // 36 toward yellow, with some colour to it) is set anew by its red: the brighter the
+            // paler, text in the HUD's bone, and the more orange the whiter, so the chosen row is
+            // white; what is dim (the film behind the menus, a row's bar, the frame's lines)
+            // keeps the evening's gold. Every other colour stays: a picture in a menu, the
+            // map's gold mark. Worked out on the game's own menus' frames (the main menu,
+            // Video, Load, Controller); the HUD is not a menu.
+            vec3 k = clamp(c, 0.0, 1.0);
+            float most = max(k.r, max(k.g, k.b)), span = max(most - min(k.r, min(k.g, k.b)), 1e-4);
+            float hue = 60.0 * (k.g - k.b) / span;
+            float w = step(most - 1e-6, k.r) * (1.0 - smoothstep(36.0, 44.0, hue)) * (1.0 - smoothstep(12.0, 28.0, -hue))
+                    * smoothstep(0.18, 0.45, span / max(most, 1e-4));
+            float orange = clamp(k.g / max(k.r, 1e-4), 0.0, 1.0);
+            float f = 0.95 * pow(k.r, 1.45);
+            float bright = f + (1.0 - f) * orange * smoothstep(0.3, 0.9, k.r);
+            vec3 pale = mix(vec3(0.9255, 0.9020, 0.8235), vec3(0.9804, 0.9725, 0.9490), orange);
+            vec3 colour = mix(pale, vec3(1.25, 0.875, 0.45), 1.0 - smoothstep(0.18, 0.5, bright));
+            c = mix(c, colour * bright, w * pp.menu_alpha);
         }
         if (pp.menu > 0.0) {
             // The 2008 menus: the game's menus, and the game behind the pause, in black and white

@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 61        # of this script's output (part of the cache key)
+VERSION = 62        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1336,7 +1336,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         found = next((Path(r) / str(HUD).replace('\\', '/').lower() / name for r in base_roots
                       if (Path(r) / str(HUD).replace('\\', '/').lower() / name).is_file()), hud / name)
         return found if found.is_file() else None
-    pause_package, front_package = package('fe_pause.p3d.rz'), package('fe_frontend.p3d.rz')
+    pause_package, front_package = package('fe_pause.p3d.rz', alpha=True), package('fe_frontend.p3d.rz')
     permanent_package = package('fe_permanent.p3d.rz', alpha=True)
     # ... and Alex's model (his jacket's 2008 print): another override's copy first (a mod's)
     alex_package = None
@@ -1411,6 +1411,14 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                     log('Beta 2008: the pause menu\'s list, its chosen button on a bar of barbed wire')
                 else:  # without the bar's picture the list stays the game's
                     (target / BETA_PAUSE.lower()).unlink(missing_ok=True)
+            elif pause_package and alpha_hud and not beta_hud:
+                import proto_alpha
+                import proto_beta
+                import proto_prompts
+                package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(pause_package), {}, proto_alpha.PAUSE_FILTERS)
+                if pictures:
+                    proto_prompts.write_rz(target / 'fe_pause.p3d.rz', package)
+                    log(f'Alpha: {pictures} of the pause map\'s marks in the HUD\'s bone')
             if front_package:
                 import proto_beta
                 import proto_prompts
@@ -1478,6 +1486,15 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                         areas += n
                 if areas:
                     log('Alpha: the minimap without the zones\' colours over its map')
+                marks = 0
+                import proto_alpha
+                for path, entry_at, data, packed in archive_packages(archives, bases).get('fe_pause', []):
+                    package, n = proto_beta.patch_pictures(data, {}, proto_alpha.PAUSE_FILTERS)
+                    if n:
+                        member_of(path, entry_at, package, packed)
+                        marks += n
+                if marks:
+                    log(f'Alpha: {marks} of the pause map\'s marks in the HUD\'s bone')
             if beta_hud:
                 import proto_beta
                 packages = archive_packages(archives, bases)

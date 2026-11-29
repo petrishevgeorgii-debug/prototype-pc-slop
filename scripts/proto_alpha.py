@@ -654,6 +654,27 @@ ALPHA_PICTURES = {
     'protohud__IF8.dds': pb._clear,     # the red scan lines of the emblem and the bar
 }
 ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem}
+def _map_icon(original):
+    """A mark of the pause map in the HUD's colours: what is red, blue or cyan in the game's
+    picture in pale bone, as light as it was (the dark of an icon stays dark, its glow stays a
+    glow); gold, white and black stay. The picture's alpha is the game's."""
+    def f(image):
+        from PIL import Image, ImageChops
+        r, g, b, a = image.convert('RGBA').split()
+        most = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        red = ImageChops.subtract(r, g).point(lambda v: 255 if v > 110 else 0)       # (gold: 60 apart)
+        cool = ImageChops.subtract(b, r).point(lambda v: 255 if v > 20 else 0)
+        which = ImageChops.lighter(red, cool)
+        bone = Image.merge('RGB', [most.point(lambda v, c=c: min(255, v * 23 // 20) * c // 255) for c in LINE])   # (a dark red is no dim grey)
+        out = Image.composite(bone, image.convert('RGB'), which).convert('RGBA')
+        out.putalpha(a)
+        return out
+    return f
+
+
+# The pause map's own marks (fe_pause): those the game drew in a colour (the white ones the game
+# tints itself: game/p1/marks.cpp).
+PAUSE_FILTERS = {f'protomap__{name}.dds': _map_icon for name in ('I10', 'I24', 'I45', 'I48', 'I4C', 'IA', 'ID')}
 # The zones' colours and the events' discs the minimap lays over its map: the footage's map is its
 # streets alone (as the 2008 mod's).
 PERMANENT_PICTURES = {f'hud_minimap_{name}_diffuse.dds': pb._clear for name in pb.MINIMAP_AREAS}
