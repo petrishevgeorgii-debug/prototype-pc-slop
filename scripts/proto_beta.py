@@ -1866,15 +1866,16 @@ def _decode_stored(gnf):
         return image.convert('RGBA').crop((0, 0, width, height)).transpose(Image.FLIP_TOP_BOTTOM)
 
 
-SMALL_PICTURE = 128 * 128  # up to this many pixels a picture is compressed with care (_bc3_small)
-
-
 def _bc3_small(image):
-    """BC3 blocks (linear, as proto_prompts.encode_bc3's) of a small RGBA picture, each block's two
+    """BC3 blocks (linear, as proto_prompts.encode_bc3's) of an RGBA picture, each block's two
     colours chosen as the two of its visible pixels furthest apart and every pixel given the
-    nearest of the four the block then holds. Pillow's writer, which the larger pictures go
-    through, takes a block's colours from its corners' range: a 32 x 32 icon of two colours came
-    out with its black a dark red and stray squares about it (b73's first try, on a sheet)."""
+    nearest of the four the block then holds. Pillow's writer takes a block's colours from its
+    corners' range: a 32 x 32 icon of two colours came out with its black a dark red and stray
+    squares about it (b73's first try, on a sheet), and the alpha minimap's skin, 512 across,
+    with a hundred pink and yellow pixels along its edge (found in b88 on the picture read back
+    out of the package: a pixel 221 off its colour, 37 with this). Every picture goes through
+    this one since b88 (until then those above 128 x 128 went through Pillow's): on each of the
+    two mods' pictures its colours and its alpha are as near the drawn picture or nearer."""
     px = image.convert('RGBA').load()
     out = bytearray()
 
@@ -1960,8 +1961,7 @@ def patch_pictures(data, pictures=None, filters=None):
             image = pictures[name]((width, height), box)
         stored = Image.new('RGBA', (wide, padded), (0, 0, 0, 0))
         stored.paste(image.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
-        encode = _bc3_small if wide * padded <= SMALL_PICTURE else proto_prompts.encode_bc3
-        blocks = proto_prompts.tile_bc(encode(stored), wide // 4, padded // 4, 16)
+        blocks = proto_prompts.tile_bc(_bc3_small(stored), wide // 4, padded // 4, 16)
         at = pos + 16 + gheader
         if at + len(blocks) > pos + total:
             continue

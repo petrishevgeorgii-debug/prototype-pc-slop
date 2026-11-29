@@ -9,11 +9,14 @@ off it were each found wrong by the mod's player (b81, b85, b86). What he sent i
 picture of a minimap someone drew after the same footage, and said to go by it: so the minimap
 here is that picture's (b87), overlaid on it point for point:
 
-  - the map's window is round, as the game's own, with a thin dark ring;
-  - round it a skin with a soft lighter edge and four thorns: up and a little to the left, to
-    the right and a little down, a long thin stem straight down, and straight to the left. From
-    the top thorn the edge runs straight over the window to a shoulder, a corner past its top
-    right; the other three sides are hollow curves that come in to the window;
+  - the map's window is round, as the game's own, and a tenth wider to the left, as the
+    picture's, with a thin dark ring;
+  - round it a skin with a soft lighter edge: a star of four arms with hollow sides that come
+    in to the window between them. The arm up and a little to the left and the one to the right
+    and a little down end in points; the arm to the left and the stem straight down are cut off
+    square. From the top arm the edge runs down and flattens over the window to a corner past
+    its top right (b88: the edge read off the picture enlarged under a grid and drawn back over
+    it; b86's and b87's, read by eye, were a kite with spikes);
   - the whole star is on the screen.
 
 From the footage stay the map itself (white streets a third as wide as their pitch on dark
@@ -52,27 +55,39 @@ OVERLAY_SCALE = 1.2                # the overlay's picture drawn this much large
 OVERLAY_HALF = 128                 # half the overlay's shape, in the HUD's units (its picture is 512 across)
 OFF = (-4000, -4000)               # where the parts the footage does not have are put
 GONE = (b'perceptionHUD', b'awarenessHUD')
-# The plate: round, as the picture's and the game's own (b85 and b86 had a tall hexagon read
-# off the footage).
-PLATE_HALF = 62.0                  # its radius
-# The eight sides about it that the red opening's shader keeps clear (post_process.frag): an
-# octagon the circle lies in, clockwise from its top left corner.
-PLATE = ((-25.68, -62.0), (25.68, -62.0), (62.0, -25.68), (62.0, 25.68), (25.68, 62.0), (-25.68, 62.0), (-62.0, 25.68), (-62.0, -25.68))
+# The plate: the picture's window, round about the map's middle (the game's own round window,
+# its marks on the rim) and a tenth wider to the left and the top left, where the picture's is
+# (b85 and b86 had a tall hexagon read off the footage, b87 a circle, which left a wide band of
+# skin on that side). WINDOW: its radius every 15 degrees, clockwise on the screen from the right.
+PLATE_HALF = 62.0                  # its radius where it is round
+WINDOW = (62, 62, 62, 62, 62, 62, 62, 62, 62, 62, 62, 66, 70.5, 72, 71, 69, 66, 63, 61.5, 61, 61.5, 62, 62, 62)
+# The eight sides about it that the red opening's shader keeps clear (post_process.frag): the
+# plate lies in them, touching each; clockwise from its top left corner.
+PLATE = ((-36.69, -61.64), (26.04, -61.64), (62.0, -25.68), (62.0, 25.68), (25.68, 62.0), (-25.68, 62.0), (-70.99, 16.69), (-70.99, -27.33))
 RIM = 3.0                          # the rim's width
 CLIP = 0.97                        # the map's mask: the outline this much smaller (its edge under the rim)
-# The skin's edge: its four thorns' tips about the plate's middle, a corner, and from each of
-# these to the next (clockwise) the points the edge passes, read off the picture enlarged under a
-# grid and checked by drawing them back over it: from the top thorn the edge runs straight and a
-# little down over the plate's top to a shoulder past its top right, a corner, and down to the
-# right thorn; the other three sides are hollow curves that come in to the plate between the
-# thorns. The bottom thorn is a long thin stem.
-TIPS = {'top': (-50, -109), 'right': (105, 46), 'bottom': (-4, 126), 'left': (-111, -8)}
-SHOULDER = (56, -61)
-SKIN = (('top', ((-38, -94), (-28, -80), (-18, -76), (10, -70), (35, -65))),
-        ('shoulder', ((59, -40), (61, -20), (65, 0), (74, 22), (88, 37))),
-        ('right', ((78, 42), (66, 45), (52, 48), (32, 62), (15, 75), (5, 92), (2, 108))),
-        ('bottom', ((-10, 108), (-11, 88), (-18, 72), (-35, 55), (-52, 42), (-68, 28), (-92, 8))),
-        ('left', ((-92, -15), (-75, -25), (-62, -42), (-53, -62), (-50, -85))))
+# The skin's edge, about the plate's middle: its corners, and from each to the next (clockwise)
+# the points the edge passes. Read off the picture its player sent, enlarged six times with its
+# contrast raised under a grid of ten units, and drawn back over it until the line lay on the
+# picture's own edge all the way round (b86 and b87 were read by eye off a picture enlarged four
+# times: their sides were up to 19 units out, the lower left most, where two of the picture's
+# marks lie over the edge: a kite with spikes for the picture's star). A star of four arms with
+# hollow sides that come in to the plate's ring between them (a unit to four off it): the top arm
+# and the right one end in points, the left arm and the stem below are cut off square, as the
+# picture's are; from the top arm the edge runs down and flattens over the plate's top to a
+# corner past its top right.
+CORNERS = {'top': (-54, -110), 'shoulder': (54, -63), 'right': (102, 46.5), 'stem right': (0, 110),
+           'stem left': (-15, 110), 'arm low': (-115, 1), 'arm high': (-115, -13)}
+SKIN = (('top', ((-49, -103), (-43, -93), (-33, -84), (-23, -77.5), (-8, -72), (7, -65), (19, -62), (36, -61))),
+        ('shoulder', ((54, -53), (57, -40), (61, -27), (63, -13), (67, 3), (72, 14.5), (81, 26), (91, 36))),
+        ('right', ((91, 44), (77, 41), (61, 43), (46, 49.5), (32, 58), (19, 66), (9, 73), (2, 81), (0, 91))),
+        ('stem right', ()),
+        ('stem left', ((-14, 96), (-16, 84.5), (-23, 71), (-31, 59.5), (-41, 49.5), (-55, 32), (-71, 13), (-81, 6), (-93, 2))),
+        ('arm low', ()),
+        ('arm high', ((-104, -14), (-94, -18), (-83, -27), (-73, -37), (-64, -47), (-58, -57), (-53, -68), (-51, -77),
+                      (-51, -87), (-53.5, -98))))
+TIPS = {name: CORNERS[name] for name in ('top', 'right')}    # the two arms that end in a point
+SHOULDER = CORNERS['shoulder']
 LINE = (236, 230, 210)             # the skin's edge: a lighter band along it, soft ...
 LINE_WIDTH = 3.0                   # ... its width ...
 LINE_ALPHA = 170                   # ... and alpha, over the skin's own
@@ -92,9 +107,17 @@ ALPHA_ZOOM = (120, 90, 56)
 
 def outline(scale=1.0):
     """The plate's outline about its middle, clockwise from its top: [(x, y)] in the HUD's units
-    on the screen, times `scale`."""
-    r = PLATE_HALF * scale
-    return [(r * math.sin(2 * math.pi * i / 64), -r * math.cos(2 * math.pi * i / 64)) for i in range(64)]
+    on the screen, times `scale`: a smooth curve through WINDOW's radii, four points to each."""
+    n = len(WINDOW)
+    points = []
+    for i in range(n * 4):
+        k, part = divmod(i + n * 3, 4)                       # from the top: 270 degrees
+        r0, r1, r2, r3 = (WINDOW[(k + j) % n] for j in (-1, 0, 1, 2))
+        u = part / 4
+        r = 0.5 * (2 * r1 + (r2 - r0) * u + (2 * r0 - 5 * r1 + 4 * r2 - r3) * u * u + (3 * r1 - r0 - 3 * r2 + r3) * u ** 3)
+        angle = math.radians((k % n + u) * 360 / n)
+        points.append((r * scale * math.cos(angle), r * scale * math.sin(angle)))
+    return points
 
 
 def _through(points, steps=10):
@@ -111,14 +134,13 @@ def _through(points, steps=10):
 
 
 def skin(scale=1.0, turn=0.0):
-    """The skin's edge with its four thorns and its shoulder: [(x, y)] about the plate's middle,
-    in the HUD's units on the screen, clockwise from the top thorn's tip; `turn`: turned by so
-    many degrees."""
-    corners = {**TIPS, 'shoulder': SHOULDER}
+    """The skin's edge with its four arms and its corner: [(x, y)] about the plate's middle, in
+    the HUD's units on the screen, clockwise from the top arm's tip; `turn`: turned by so many
+    degrees. (A side with no points of its own is straight: an arm's square end.)"""
     names = [name for name, _ in SKIN]
     points = []
     for i, (name, way) in enumerate(SKIN):
-        points += _through([corners[name], *way, corners[names[(i + 1) % len(names)]]])
+        points += _through([CORNERS[name], *way, CORNERS[names[(i + 1) % len(names)]]]) if way else [CORNERS[name]]
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     return [((x * c - y * s) * scale, (x * s + y * c) * scale) for x, y in points]
 
@@ -368,7 +390,7 @@ BAR_FILL = (244, 242, 234)
 BAR_PLATE_ALPHA = 226
 EMBLEM_GROW = 1.25      # the emblem's picture drawn this much larger: room for its thorns
 EMBLEM_SCALE = 0.31     # the emblem's star: the minimap's this much smaller ...
-EMBLEM_TURN = -29.8     # ... and turned, so that its right thorn runs into the bar
+EMBLEM_TURN = -30.8     # ... and turned, so that its right arm runs into the bar
 
 
 def _tint(colour, alpha=256):
