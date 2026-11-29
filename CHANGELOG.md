@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b97 that led to it, newest first:
+The test builds b1-b98 that led to it, newest first:
+
+### Changed (b98)
+- **The Alpha mod: the loading screen is the game's again, and the pause list is on plates** (said of b97, with a screenshot of the pause map: "not very good, and the loading screen is strange, better not change the loading screen").
+  - **The loading screen is not changed any more**: its layout, its colours and its turning sign's pictures are the game's. `patch_loading` and what it needed are taken out of `scripts/proto_alpha.py` and `scripts/proto_menu.py`.
+  - **The pause list, made over** (three ways were drawn over the screenshot; this one was picked): b97's bare names between lines, the chosen one on a see-through plate, are gone. Now **every button lies on a dark plate with a pale edge, its name in bone, and the chosen one on a white plate with its name dark**, as the power wheel's plates are; a button not to be had is dim. Each button has a box of its own behind it in the game's list (`mcBk0` to `mcBk8`: one sprite with the button's states, which the game's script turns with the button): the box's two pictures give way to the two plates there, whole and still (the game's chosen box faded through red). The blob that swelled under the chosen button is not shown at any step, nor the names' blurred shadow, nor the dashes under the groups; the names stand 8 in from the plates' left edge (the longest of the Russian list, 132 wide in the alpha's font on the screenshot, ends 10 short of the right one).
+  - **Checked here**: on a made-up list with the game's parts and states (`tests/test_proto_alpha_screens.py`: the plates' rectangles, edges and colours from inside their sprites, no tint or fade left in the box, the blob gone at every step, the names' places and colours, a list laid out otherwise left alone) and on the game's own movie (found, made, made once); loose files and archives (`tools/check_archives.py`: 18 files changed by the mods). Drawn before and after from the game's movie. **Not seen in the game yet.**
 
 ### Added (b97)
 - **The Alpha mod: the pause list and the loading screen** (chosen from what was offered after b95: "the alpha's pause and loading"). Both come with the Alpha HUD (not with the 2008 HUD, whose pause list comes first), and both work on a game kept in archives (`tools/check_archives.py`: 19 files changed by the mods for 17).

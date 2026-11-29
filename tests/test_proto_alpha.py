@@ -833,7 +833,7 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(names(pa.MINIMAP_MARKS), {'event_consume', 'event_glide', 'event_goto', 'event_infected', 'event_kill',
                                                     'event_locomotion', 'event_military', 'event_war', 'event_woi', 'enemystriketeam',
                                                     'objective_consume', 'objective_goto', 'objective_mission', 'objective_protect'})
-        self.assertEqual(set(pa.PERMANENT_FILTERS), set(pa.MINIMAP_MARKS) | set(pa.POPUP_PANELS) | set(pa.LOADING_SIGNS))
+        self.assertEqual(set(pa.PERMANENT_FILTERS), set(pa.MINIMAP_MARKS) | set(pa.POPUP_PANELS))
         large = pa.MINIMAP_DOTS['hud_minimap_enemylarge_diffuse.dds']((32, 32), None)
         small = pa.MINIMAP_DOTS['hud_minimap_enemysmall_diffuse.dds']((32, 32), None)
         count = lambda im: sum(1 for x in range(32) for y in range(32) if im.getpixel((x, y))[3] > 200 and min(im.getpixel((x, y))[:3]) > 200)
