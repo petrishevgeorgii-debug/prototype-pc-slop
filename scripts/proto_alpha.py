@@ -913,28 +913,7 @@ def patch_rest(data):
     if not mine or not kept:
         return data
 
-    def recolour(f):
-        cx = f.get('cx')
-        if not cx or not cx[1]:
-            return False
-        new = alpha_colour(cx[1])
-        if new == tuple(cx[1][:3]):
-            return False
-        f['cx'] = (cx[0], new + (cx[1][3],))
-        return True
-    for sprite in sorted(mine & set(sprites)):
-        if any(f.get('cx') and f['cx'][1] and alpha_colour(f['cx'][1]) != tuple(f['cx'][1][:3]) for f in sprites[sprite]):
-            data = pb.edit_places(data, sprite, recolour)
-    # the texts' own colours
-    for code, _, body, end in list(pm.tags(data, pm.movie_start(data), len(data))):
-        if code == 37 and struct.unpack_from('<H', data, body)[0] in mine:
-            at = pb._colour_at(data, body)
-            if at is None:
-                continue
-            new = alpha_colour(tuple(data[at:at + 3]))
-            if new != tuple(data[at:at + 3]):
-                data = _text_colour(data, struct.unpack_from('<H', data, body)[0], new)
-    return data
+    return recolour(data, mine)
 
 
 def _text_colour(data, char, colour):
@@ -1054,6 +1033,270 @@ def has_main_menu(data):
         if code in (26, 70) and pb._parse_place(data, body, code, end)['depth'] == MAIN_FREE[0]:
             return True
     return False
+
+
+# ---- the loading screen
+#
+# The game's loading screen is its logo at the bottom right, a red turning sign with "loading"
+# under it at the bottom in the middle, and a hint's text across the middle, on a dark scratched
+# ground. The alpha's is laid out as its main menu and in the hand of its HUD: the logo at the
+# top in the middle (the main menu's place and size), the hint on a dark plate between two pale
+# lines, the turning sign and its word on a small plate of the same kind under it; the cream and
+# the red are the HUD's white and bone (the menus' grade does not reach every loading screen).
+LOADING = 'protoloading.gfx'
+LOAD_LOGO = (640.0, 150.0, 0.80)                    # the logo's middle and its size
+LOAD_HINT = (120.0, 268.0, 1160.0, 432.0)           # the hint's plate: left, top, right, bottom
+LOAD_SIGN = (500.0, 574.0, 780.0, 680.0)            # the turning sign's
+LOAD_PLATE_ALPHA = 150
+LOAD_PARTS = (b'mcFrame', b'mcLogo', b'mcLoadIcon', b'mcHint')
+LOAD_DEPTHS = (1, 2, 3)                             # a plate and its two lines, under everything else of their part
+
+
+def _root_places(data):
+    """([fields of the main timeline's places], the depths in use)."""
+    places = []
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (26, 70):
+            places.append(pb._parse_place(data, body, code, end))
+    return places, {f['depth'] for f in places}
+
+
+def has_loading(data):
+    """Whether a loading screen has the alpha's layout: the hint lies on its plate."""
+    hint = next((f['char'] for f in _root_places(data)[0] if f.get('name') == b'mcHint' and 'char' in f), None)
+    inside = (pb._places(data, hint) or []) if hint is not None else []
+    return len(inside) > len(LOAD_DEPTHS) and all(any(f['depth'] == d and shape_tag(data, f.get('char', -1)) for f in inside) for d in LOAD_DEPTHS)
+
+
+def _plated(data, sprite, square, rect, alpha):
+    """The movie with a dark plate between two pale lines under everything else of a sprite of
+    one frame: what the sprite holds is moved up over LOAD_DEPTHS, and the white square
+    `square` is placed three times under it. `rect`: left, top, right, bottom, from the
+    sprite's own origin. Raises ValueError when the sprite is not a still one."""
+    inside = pb._places(data, sprite)
+    if not inside or any(f['move'] for f in inside) or pb._sprite_frames(data, sprite)[0] > 1:
+        raise ValueError('a part that is not still')
+    lift = max(0, max(LOAD_DEPTHS) + 1 - min(f['depth'] for f in inside))
+    if lift:
+        def up(f):
+            f['depth'] += lift
+            if 'clip' in f:
+                f['clip'] += lift
+            return True
+        data = pb.edit_places(data, sprite, up)
+    x0, y0, x1, y1 = rect
+    for depth, y, tall, tint in ((LOAD_DEPTHS[0], y0, y1 - y0, _tint(PLATE_DARK[0], alpha)),
+                                 (LOAD_DEPTHS[1], y0 - MAIN_LINE / 2, MAIN_LINE, _tint(LINE, 235)),
+                                 (LOAD_DEPTHS[2], y1 - MAIN_LINE / 2, MAIN_LINE, _tint(LINE, 235))):
+        data = pb.add_place(data, sprite, {'move': 0, 'depth': depth, 'char': square, 'cx': tint,
+                                           'matrix': (round((x1 - x0) * 65536), round(tall * 65536), 0, 0, round(x0 * 20), round(y * 20))})
+    return data
+
+
+def recolour(data, sprites=None):
+    """The movie with the colours its places give (a colour transform's added colour) and its
+    texts' own colours in the alpha's (alpha_colour); `sprites`: only those sprites' places and
+    the texts among them, None: every sprite's, the main timeline's and every text's."""
+    def new_colour(f):
+        cx = f.get('cx')
+        if not cx or not cx[1]:
+            return False
+        new = alpha_colour(cx[1])
+        if new == tuple(cx[1][:3]):
+            return False
+        f['cx'] = (cx[0], new + (cx[1][3],))
+        return True
+    found = []
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39:
+            found.append(struct.unpack_from('<H', data, body)[0])
+    for sprite in found:
+        if sprites is None or sprite in sprites:
+            places = pb._places(data, sprite) or []
+            if any(f.get('cx') and f['cx'][1] and alpha_colour(f['cx'][1]) != tuple(f['cx'][1][:3]) for f in places):
+                data = pb.edit_places(data, sprite, new_colour)
+    if sprites is None:
+        data = pb.edit_root_places(data, new_colour)
+    for code, _, body, end in list(pm.tags(data, pm.movie_start(data), len(data))):
+        if code == 37 and (sprites is None or struct.unpack_from('<H', data, body)[0] in sprites):
+            at = pb._colour_at(data, body)
+            if at is None:
+                continue
+            new = alpha_colour(tuple(data[at:at + 3]))
+            if new != tuple(data[at:at + 3]):
+                data = _text_colour(data, struct.unpack_from('<H', data, body)[0], new)
+    return data
+
+
+def patch_loading(data):
+    """protoloading.gfx in the alpha's layout (see above); raises ValueError when the movie is
+    not laid out as the game's, or has the layout already."""
+    places, used = _root_places(data)
+    named = {f['name']: f for f in places if 'name' in f and 'char' in f and 'matrix' in f and not f['move']}
+    if any(name not in named for name in LOAD_PARTS) or any(f['move'] for f in places) or has_loading(data):
+        raise ValueError('a loading screen laid out otherwise')
+    hint, sign = named[b'mcHint'], named[b'mcLoadIcon']
+    seen = (sign.get('cx') or (None, None))[0]
+    seen = seen[3] if seen else 256
+
+    def lay_out(f):
+        if f.get('name') == b'mcLogo' and 'matrix' in f:
+            x, y, size = LOAD_LOGO
+            f['matrix'] = (round(size * 65536), round(size * 65536), 0, 0, round(x * 20), round(y * 20))
+            return True
+        if f.get('name') == b'mcLoadIcon' and seen < 256:      # the sign's own see-through goes to its parts (below)
+            f['cx'] = ((256, 256, 256, 256), (f.get('cx') or (None, None))[1])
+            return True
+        return False
+    data = pb.edit_root_places(data, lay_out)
+    data = recolour(data)
+    if seen < 256:                                              # the turning sign and its word as faint as they were, the plate whole
+        def faint(f):
+            mul = (f.get('cx') or (None, None))[0] or (256, 256, 256, 256)
+            f['cx'] = ((mul[0], mul[1], mul[2], mul[3] * seen // 256), (f.get('cx') or (None, None))[1])
+            return True
+        data = pb.edit_places(data, sign['char'], faint)
+    # The plates lie in the hint's and in the sign's own sprites: they come and go with them
+    # (the game hides the hint between two hints, and the sign when the loading is done).
+    square = max(pb._char_ids(data)) + 1
+    made = _define_first(data, pm.tag(2, polygon_shape(square, [(0, 0), (20, 0), (20, 20), (0, 20)])))
+    if made is data:
+        raise ValueError('a loading screen without a part')
+    data = made
+    for place, rect in ((hint, LOAD_HINT), (sign, LOAD_SIGN)):
+        x, y = place['matrix'][4] / 20, place['matrix'][5] / 20
+        data = _plated(data, place['char'], square, (rect[0] - x, rect[1] - y, rect[2] - x, rect[3] - y), LOAD_PLATE_ALPHA)
+    return data
+
+
+def _bone_sign(original):
+    """A sign of the game's in the HUD's bone: its own shape and shading, its red gone."""
+    def f(image):
+        from PIL import Image, ImageChops
+        r, g, b, a = image.convert('RGBA').split()
+        light = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        out = Image.merge('RGB', [light.point(lambda v, c=c: round(c * (v / 255) ** 0.8)) for c in LINE])
+        out.putalpha(a)
+        return out
+    return f
+
+
+LOADING_SIGNS = {name: _bone_sign for name in ('protoloading__I12.dds', 'protoloading__I15.dds')}
+
+
+# ---- the pause menu's list
+#
+# The game's pause list is a column on the left: a GENTEK plate, five buttons and four more, each
+# a dark box with its name in dark gold, the chosen one lit by a soft blob that swells and
+# fades; two pairs of faint dashes close the two groups. The alpha's is in the hand of its main
+# menu and its HUD: the boxes are gone and the names stand bare on the dark column, bone (white
+# when chosen, dim when not to be had); each group lies between two pale lines; the chosen
+# button lies on a pale see-through plate between two fine lines, still, where the blob was.
+PAUSE = 'protoingamepause.gfx'
+PAUSE_BOXES = ('protoingamepause__I47.dds', 'protoingamepause__I4A.dds')
+PAUSE_GLOW = 'protoingamepause__I3A.dds'
+PAUSE_DASH = 'protoingamepause__I50.dds'
+PAUSE_COLUMN = (-43.0, 107.0)               # the column's left and right, from the list's own origin
+PAUSE_GROUPS = (-182.0, 13.0, 25.0, 180.0)  # the lines: over and under the first group, over and under the second
+PAUSE_ROW = (75.0, 16.0)                    # the chosen button's plate: half its width and its height (the button clips it to 36)
+PAUSE_ROW_ALPHA = 44
+PAUSE_LINES_DEPTH = 24                      # the lines' place in the list: over the boxes, under the buttons
+PAUSE_NAMES = {'unhighlight': LINE, 'highlight': WHEEL_WHITE, 'highlighted': WHEEL_WHITE, 'disabled': (110, 107, 98)}
+
+
+def has_pause(data):
+    """Whether a pause menu has the alpha's list: its lines lie in the list."""
+    overlay = pb.exports(data).get('PauseOverlay')
+    return overlay is not None and any(f['depth'] == PAUSE_LINES_DEPTH for f in pb._places(data, overlay) or [])
+
+
+def patch_pause(data):
+    """protoingamepause.gfx with the alpha's list (see above); unchanged when the movie is not
+    laid out as the game's."""
+    ids = pb.image_ids(data)
+    named = pb.exports(data)
+    overlay, button = named.get('PauseOverlay'), named.get('PauseButton')
+    pulse = pb._sprite_placing(data, b'mcButtonGlow')
+    glows = pb._shapes_with(data, ids[PAUSE_GLOW]) if PAUSE_GLOW in ids else []
+    if overlay is None or button is None or pulse is None or len(glows) != 1:
+        return data
+    holders = pb._owners(data, glows[0])
+    listed = pb._places(data, overlay) or []
+    grown = [f for f in pb._places(data, pulse) or [] if f.get('char') in holders and not f['move']]
+    if len(holders) != 1 or len(grown) != 1 or any(f['depth'] == PAUSE_LINES_DEPTH for f in listed) \
+            or not any(f.get('name') == b'mcBtn0' for f in listed):
+        return data
+    holder = holders[0]
+    # the boxes, and the faint blob under the buttons that are not chosen
+    for name in PAUSE_BOXES:
+        for shape in (pb._shapes_with(data, ids[name]) if name in ids else ()):
+            data = pb.hide_char(data, shape)
+
+    def unseen(chars):
+        def f(place):
+            if place.get('char') not in chars:
+                return False
+            mul = (place.get('cx') or (None, None))[0] or (256, 256, 256, 256)
+            place['cx'] = ((mul[0], mul[1], mul[2], 0), (place.get('cx') or (None, None))[1])
+            return True
+        return f
+    for owner in pb._owners(data, holder):
+        if owner != pulse:
+            data = pb.edit_places(data, owner, unseen({holder}))
+    # the game's dashes under the groups
+    dashes = {owner for shape in (pb._shapes_with(data, ids[PAUSE_DASH]) if PAUSE_DASH in ids else ()) for owner in pb._owners(data, shape)}
+    if dashes:
+        data = pb.edit_places(data, overlay, unseen(dashes))
+    # a white square, the chosen button's plate and the groups' lines: the movie's own, before the blob's sprite
+    square = max(pb._char_ids(data)) + 1
+    plate, lines = square + 1, square + 2
+    show, end = pm.tag(1, b''), pm.tag(0, b'')
+
+    def laid(depth, x0, y0, x1, y1, tint):
+        return pm.tag(26, pb._build_place({'move': 0, 'depth': depth, 'char': square, 'cx': tint,
+                                           'matrix': (round((x1 - x0) * 65536), round((y1 - y0) * 65536), 0, 0, round(x0 * 20), round(y0 * 20))}))
+    half, tall = PAUSE_ROW
+    thin = BAR_LINE / 2
+    row = laid(1, -half, -tall, half, tall, _tint(WHEEL_WHITE, PAUSE_ROW_ALPHA)) \
+        + laid(2, -half, -tall - thin, half, -tall + thin, _tint(LINE, 235)) + laid(3, -half, tall - thin, half, tall + thin, _tint(LINE, 235))
+    left, right = PAUSE_COLUMN
+    wide = MAIN_LINE / 2
+    group = b''.join(laid(i + 1, left, y - wide, right, y + wide, _tint(LINE, 235)) for i, y in enumerate(PAUSE_GROUPS))
+    tags = pm.tag(2, polygon_shape(square, [(0, 0), (20, 0), (20, 20), (0, 20)])) \
+        + pm.tag(39, struct.pack('<HH', plate, 1) + row + show + end) + pm.tag(39, struct.pack('<HH', lines, 1) + group + show + end)
+    made = pb._define_at(data, pulse, tags)
+    if made is data:
+        return data
+    data = made
+    depth = grown[0]['depth']
+
+    def still(f):                                   # the blob's swelling and fading: the plate, whole and still
+        if f['depth'] != depth:
+            return False
+        if 'char' in f and not f['move']:
+            f['char'] = plate
+        if 'matrix' in f:
+            f['matrix'] = (65536, 65536, 0, 0, 0, 0)
+        if 'cx' in f:
+            f['cx'] = ((256, 256, 256, 256), None)
+        return True
+    data = pb.edit_places(data, pulse, still)
+    data = pb.add_place(data, overlay, {'move': 0, 'depth': PAUSE_LINES_DEPTH, 'char': lines, 'matrix': (65536, 65536, 0, 0, 0, 0)})
+    # the names: the button's texts by its state, and what its places add to them
+    colours, state = {}, None
+    for code, _, body, tag_end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == button:
+            for c2, _, b2, e2 in pm.tags(data, body + 4, tag_end):
+                if c2 == 43:
+                    state = data[b2:data.index(b'\0', b2)].decode('latin-1').lower()
+                elif c2 in (26, 70) and state in PAUSE_NAMES:
+                    f = pb._parse_place(data, b2, c2, e2)
+                    if f.get('name') == b'txtLabel' and 'char' in f:
+                        colours[f['char']] = PAUSE_NAMES[state]
+    data = recolour(data, {button})
+    for char, colour in colours.items():
+        data = _text_colour(data, char, colour)
+    return data
 
 
 BEHIND_BOUNDS = (-141.0, 115.0, -112.0, 116.0)   # the picture behind the map: its shape in the game's HUD
@@ -1375,4 +1618,4 @@ PERMANENT_PICTURES = {f'hud_minimap_{name}_diffuse.dds': pb._clear for name in p
 PERMANENT_PICTURES.update(MINIMAP_DOTS)
 # ... and the red smears behind the game's popups, in the HUD and in the menus (fe_permanent too).
 POPUP_PANELS = {name: _dark_panel for name in ('protonewpopup__I38.dds', 'protopopup__I24.dds', 'protopopup__I29.dds')}
-PERMANENT_FILTERS = {**MINIMAP_MARKS, **POPUP_PANELS}
+PERMANENT_FILTERS = {**MINIMAP_MARKS, **POPUP_PANELS, **LOADING_SIGNS}

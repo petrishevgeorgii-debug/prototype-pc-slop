@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 66        # of this script's output (part of the cache key)
+VERSION = 67        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -462,6 +462,7 @@ LEGAL = 'protolegalscreen.gfx'
 BETA_HUD = 'protohud.gfx'
 BETA_PAUSE = 'protoingamepause.gfx'   # the pause menu's list (proto_beta.patch_pause)
 BETA_MAIN = 'protomainmenu.gfx'       # the main menu's layout (proto_beta.patch_main_menu)
+ALPHA_LOADING = 'protoloading.gfx'    # the loading screen's layout (proto_alpha.patch_loading)
 
 
 def main_pointer(data):
@@ -550,6 +551,7 @@ MARKERS = {
     LEGAL: (b'InitializeLauncher', b'LauncherContinue', b'fe_LaunchP2'),
     BETA_HUD: (b'SetAwarenessWatched', b'minimapHUD', b'mWatchedStateLabels'),
     BETA_PAUSE: (b'woi_GetIsWebInterfaceAvailable', b'fe_GetIsUpgradesStoreAvailable', b'mc_inPauseTransition'),
+    ALPHA_LOADING: (b'mcLoadIcon', b'mTypeGuide', b'mcTypewriter'),
     CONTROLS: (b'StdTypeWriter', b'protoPlainListButton', b'UpdateTypeWriter'),
     TRAINER_FILE: (b'$PROMOCODE', b'CODE_LENGTH', b'mcEntry'),
     OVERLAY: (b'VideoOptionsOverlay', b'ControllerOptionsOverlay', b'tglResolution'),
@@ -638,6 +640,20 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta
             out[BETA_MAIN] = proto_alpha.patch_main_menu(out.get(BETA_MAIN) or movies[BETA_MAIN])
         except (ValueError, StopIteration, IndexError, KeyError, struct.error):
             pass  # another build of the main menu: it keeps its layout
+    if alpha_hud and not beta_hud:      # ... its pause list and its loading screen, in the HUD's hand
+        import proto_alpha
+        if BETA_PAUSE in movies:
+            try:
+                made = proto_alpha.patch_pause(movies[BETA_PAUSE])
+                if made != movies[BETA_PAUSE]:
+                    out[BETA_PAUSE] = made
+            except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+                pass  # another build of the pause menu: it stays as it is
+        if ALPHA_LOADING in movies:
+            try:
+                out[ALPHA_LOADING] = proto_alpha.patch_loading(movies[ALPHA_LOADING])
+            except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+                pass  # another build of the loading screen: it keeps its layout
     if beta_hud:  # every menu's chosen control in the mod's red (the HUD is not a menu: no film there)
         import proto_beta
         for name, movie in movies.items():
@@ -1306,7 +1322,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
     sources = [hud / n for n in (*SCREENS, OVERLAY)]
     display_sources = [hud / n for n in DISPLAY_INPUTS]
     quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD, BETA_PAUSE) if beta_hud else ()),
-                                      *((BETA_HUD,) if alpha_hud and not beta_hud else ()))]
+                                      *((BETA_HUD, BETA_PAUSE, ALPHA_LOADING) if alpha_hud and not beta_hud else ()))]
     archives = sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
     loose = all(s.is_file() for s in sources)
     if not loose and not archives:
@@ -1368,7 +1384,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         pass
     target = out / str(HUD).replace('\\', '/').lower()
     names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))),
-             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
+             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, ALPHA_LOADING, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     alex_target = out / 'p1' / 'art' / 'alex' / 'alex.p3d.rz'
@@ -1573,6 +1589,12 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
             log('Alpha: the main menu in the alpha\'s layout: the logo, the list on a plate between two lines'
                 if BETA_MAIN in patched and proto_alpha.has_main_menu(patched[BETA_MAIN]) else
                 'Alpha: the main menu keeps its layout (it is not laid out as expected)')
+            log('Alpha: the pause list bare on its column, each group between two lines, the chosen button on a pale plate'
+                if BETA_PAUSE in patched and proto_alpha.has_pause(patched[BETA_PAUSE]) else
+                'Alpha: the pause list stays the game\'s (protoingamepause.gfx not found or not laid out as expected)')
+            log('Alpha: the loading screen in the alpha\'s layout: the logo at the top, the hint and the turning sign on plates'
+                if ALPHA_LOADING in patched and proto_alpha.has_loading(patched[ALPHA_LOADING]) else
+                'Alpha: the loading screen keeps its layout (protoloading.gfx not found or not laid out as expected)')
     elif beta_hud:
         log('Beta 2008: the HUD is the 2008 build\'s: its minimap a grid of streets in a ring that takes the alert\'s colour, the objective between two brackets' if BETA_HUD in patched else
             'Beta 2008: the HUD stays (protohud.gfx not found or not recognised)')
