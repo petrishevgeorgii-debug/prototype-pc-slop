@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// PROTOTYPE: the minimap's zoom (THEORDER_MINIMAP_ZOOM, the alpha mod's HUD).
+// PROTOTYPE: the minimap's zoom (THEORDER_MINIMAP_ZOOM: the 2008 mod's HUD, the alpha mod's).
 //
 // proto::FEHudMiniMap's update (0x554d10) picks the map's zoom by Alex's speed (the larger of
 // his speed along x and z): 220 hundredths below 5, 160 below 10, else 75, and eases the HUD
 // movie's map._xscale (and the marks' layers') toward it by one a frame. At 220 the game's
-// minimap shows two and a half streets across; the map of the game's earliest footage shows
-// five to seven (scripts/proto_alpha.py: ALPHA_ZOOM), and no layout of the movie can change
-// that: the movie is told the scale every frame.
+// minimap shows two and a half streets across; the April 2008 build's shows four to five
+// (scripts/proto_beta.py: BETA_ZOOM) and the earliest footage's five to seven
+// (scripts/proto_alpha.py: ALPHA_ZOOM), and no layout of the movie can change that: the movie
+// is told the scale every frame.
 //
 // So the three zooms themselves are changed, where the update keeps them: each as the float it
 // loads (0xcc0248, 0xcc0244, 0xcc0240: read by this code alone) and as the value it stores in
 // the minimap (+0x3dd0). THEORDER_MINIMAP_ZOOM=<standing>,<running>,<at speed> in hundredths
-// (run.py sets it with the alpha HUD); without it the game's zooms stay and nothing is installed.
+// (run.py sets it with a mod's HUD); without it the game's zooms stay and nothing is installed.
 
 #include <cstdint>
 #include <cstdio>

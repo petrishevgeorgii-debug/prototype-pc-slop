@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 55        # of this script's output (part of the cache key)
+VERSION = 56        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -614,7 +614,9 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False):
         try:
             import proto_beta
             out[BETA_HUD] = proto_beta.patch_hud(movies[BETA_HUD])
-        except (ValueError, StopIteration, IndexError, struct.error):
+            if proto_beta.has_minimap(out[BETA_HUD]):
+                out['.minimap'] = b'1'      # the map's zoom goes with the 2008 minimap (minimap_zoom)
+        except (ValueError, StopIteration, IndexError, KeyError, struct.error):
             pass  # another build of the HUD: it stays as it is
     if beta_hud and BETA_PAUSE in movies:
         try:
@@ -1250,6 +1252,22 @@ def made_alpha(out):
         return False
 
 
+def minimap_zoom(out):
+    """The minimap's zooms that go with the HUD the last generate() into `out` made (standing,
+    running, at speed, in hundredths: game/p1/minimap.cpp), or None for the game's own."""
+    try:
+        made = json.loads((Path(out) / 'menu.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if made.get('alpha'):
+        import proto_alpha
+        return proto_alpha.ALPHA_ZOOM
+    if made.get('beta'):
+        import proto_beta
+        return proto_beta.BETA_ZOOM
+    return None
+
+
 def permanent_pictures(beta_hud, alpha_hud):
     """The pictures of the permanent package (fe_permanent): the 2008 mod's (its emblem, its
     minimap marks), or with the alpha mod's HUD alone the alpha's (the zones' colours clear)."""
@@ -1372,6 +1390,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             pause_bar = patched.pop('.pause', None)
+            beta_minimap = patched.pop('.minimap', None)
             for name, data in patched.items():
                 (target / name.lower()).write_bytes(data)
             if hud_package:
@@ -1432,6 +1451,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
             pause_bar = patched.pop('.pause', None)
+            beta_minimap = patched.pop('.minimap', None)
             per_archive = {}
 
             def member_of(path, entry_at, data, packed):
@@ -1502,8 +1522,8 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         log(f'Menu: the game\'s options screens stay ({error})')
         clean()
         return None
-    stamp.write_text(json.dumps({'key': key, 'display': display, 'alpha': bool(alpha_hud and BETA_HUD in patched)}),
-                     encoding='utf-8')
+    stamp.write_text(json.dumps({'key': key, 'display': display, 'alpha': bool(alpha_hud and BETA_HUD in patched),
+                                 'beta': bool(beta_minimap)}), encoding='utf-8')
     log(f'Menu: the port\'s settings in Options > Video and Controller{" and a Display screen" if display else ""} '
         f'({"loose files" if loose else "archive patches"})')
     log('Menu: the mouse in the menus, with the PC cursor' if cursor else
@@ -1517,7 +1537,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         log('Alpha: the HUD is the alpha\'s: the map on its plate in the corner, no health bar' if BETA_HUD in patched else
             'Alpha: the HUD stays (protohud.gfx not found or not recognised)')
     elif beta_hud:
-        log('Beta 2008: the minimap\'s ring takes the alert\'s colour' if BETA_HUD in patched else
+        log('Beta 2008: the HUD is the 2008 build\'s: its minimap a grid of streets in a ring that takes the alert\'s colour, the objective between two brackets' if BETA_HUD in patched else
             'Beta 2008: the HUD stays (protohud.gfx not found or not recognised)')
     log('Menu: PROTOTYPE starts without the bundle\'s game menu' if LEGAL in patched else
         'Menu: the bundle\'s game menu stays (protolegalscreen.gfx not found or not recognised)')

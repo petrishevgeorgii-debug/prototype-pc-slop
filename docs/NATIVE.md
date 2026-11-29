@@ -200,7 +200,7 @@ game's Lua, through the script manager the trainer uses. A helper defined once i
 `lua_tolstring` (`0x4d8390`). `find <text>` walks the globals: the game's script functions
 (`go_*`, `db_*`, `fe_*`, `cm_*`...) are globals.
 
-## The minimap's zoom and the day's hour (the alpha mod)
+## The minimap's zoom (the 2008 mod, the alpha mod) and the day's hour
 
 `proto::FEHudMiniMap`'s update (`0x554d10`; its constructor `0x553f30` binds the HUD movie's
 variables by path: `_level0.mcAnchor.minimapHUD.map._xscale`, `.map._rotation`,
@@ -210,7 +210,7 @@ and z) is below 5, 160 below 10, else 75, eased by one a frame. No change to the
 changes that, so `game/p1/minimap.cpp` changes the three zooms where the update keeps them (each
 as the float it loads, `0xcc0248`, `0xcc0244`, `0xcc0240`, read by this code alone, and as the
 value it stores at `+0x3dd0`). It is registered only with `THEORDER_MINIMAP_ZOOM=<standing>,
-<running>,<at speed>` (`run.py`, with the alpha HUD's movie); the world's units to the map's are
+<running>,<at speed>` (`run.py`, with the 2008 minimap's movie: 130, 104, 64; or the alpha HUD's); the world's units to the map's are
 `0.3375` (`0xcc0218`), and the marks' icons are drawn by the game itself into the movie's
 `marker placeholder` (`rendererString`), at the ring's edge when out of the map's reach.
 

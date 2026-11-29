@@ -52,8 +52,11 @@ class MinimapTests(unittest.TestCase):
     def test_the_2008_layout(self):
         out = pb.patch_minimap(movie())
         sx, sy, _, _, tx, ty = named(out)[b'minimapHUD']['matrix']
-        self.assertAlmostEqual(sx / 65536, 1.25, places=2)
-        ring = (tx / 20 + 1.25 * pb.MINIMAP_RING[0], ty / 20 + 1.25 * pb.MINIMAP_RING[1])
+        self.assertAlmostEqual(sx / 65536, pb.MINIMAP_SCALE, places=2)
+        self.assertAlmostEqual(pb.MINIMAP_SCALE, 1.12, places=2)        # the footage's calm ring: 172 across
+        ring = (tx / 20 + pb.MINIMAP_SCALE * pb.MINIMAP_RING[0], ty / 20 + pb.MINIMAP_SCALE * pb.MINIMAP_RING[1])
+        self.assertTrue(pb.has_minimap(out))
+        self.assertFalse(pb.has_minimap(movie()))
         self.assertAlmostEqual(ring[0], pb.MINIMAP_CENTRE[0], delta=0.1)
         self.assertAlmostEqual(ring[1], pb.MINIMAP_CENTRE[1], delta=0.1)
         discs = named(out, 12)

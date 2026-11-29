@@ -282,11 +282,11 @@ def prototype_menu(env, game, out, derived):
     except (OSError, ValueError, ImportError) as error:
         print(f'Menu: the game\'s options screens stay ({error})', flush=True)
         return
-    # The alpha mod's HUD: the minimap's zoom is the engine's own (game/p1/minimap.cpp); it goes
-    # with the HUD's movie, so only when that was made.
-    if root and proto_menu.made_alpha(root):
-        import proto_alpha
-        env['THEORDER_MINIMAP_ZOOM'] = ','.join(str(z) for z in proto_alpha.ALPHA_ZOOM)
+    # The mods' HUDs show more of the city on the minimap than the game's: the map's zoom is the
+    # engine's own (game/p1/minimap.cpp), and goes with the HUD's movie, so only when that was made.
+    zoom = proto_menu.minimap_zoom(root) if root else None
+    if zoom:
+        env['THEORDER_MINIMAP_ZOOM'] = ','.join(str(z) for z in zoom)
     else:
         env.pop('THEORDER_MINIMAP_ZOOM', None)
     # The Display screen (loose game files): Display mode and V-Sync move there from Video.

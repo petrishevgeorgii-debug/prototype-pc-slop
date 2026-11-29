@@ -120,6 +120,7 @@ def patch_hud(data):
     data = patch_health(data)
     data = patch_powers(data)
     data = patch_quick_select(data)
+    data = patch_popup(data)
     return patch_minimap(data)
 
 
@@ -154,9 +155,16 @@ def patch_quick_select(data):
 # bigger ring further left, the disguise's disc beside it on the right at its middle height,
 # one disc only, and no awareness eye.
 MINIMAP_CENTRE = (139.0, 591.0)    # the ring's middle (the game's: 178, 589)
-MINIMAP_SCALE = 1.25               # its size: 166 across (the game's: 133)
+# The map's zoom in hundredths, standing, running and at speed (the game's: 220, 160, 75;
+# game/p1/minimap.cpp): the 2008 build's map is a grid, four to five streets across the ring
+# (their pitch 34 of the HUD's units: 17 of the footage's 640), where the game's shows one crossing.
+BETA_ZOOM = (130, 104, 64)
+# Its size. Measured again on the footage's calm (white) ring, enlarged under a grid: 172 across
+# outside, 152 inside. (1.25 in b22-b81: 190 and 172 in the game, a tenth too large. The yellow
+# and red rings of the footage are drawn heavier, 168 and 128; the movie only tints ours.)
+MINIMAP_SCALE = 1.12
 MINIMAP_RING = (8.55, -3.0)        # the ring's middle from the minimap's own origin
-DISGUISE_CENTRE = (263.0, 591.0)   # the disc's middle
+DISGUISE_CENTRE = (262.0, 599.0)   # the disc's middle: against the ring's right side, a little below its middle (the footage's: 262, 600)
 DISGUISE_SCALE = 1.05              # 70 across (the game's current disc: 50, at 0.75)
 
 
@@ -175,6 +183,19 @@ def edit_root_places(data, edit):
                 continue
         out += data[head:end]
     return pm.with_length(bytes(out)) if changed else data
+
+
+def has_minimap(data):
+    """Whether a HUD movie has the 2008 minimap's layout (patch_minimap): the map's zoom goes
+    with it (BETA_ZOOM)."""
+    found = []
+
+    def look(f):
+        if f.get('name') == b'minimapHUD' and 'matrix' in f and not f['move']:
+            found.append(f['matrix'][0])
+        return False
+    edit_root_places(data, look)
+    return bool(found) and abs(found[0] / 65536 - MINIMAP_SCALE) < 0.01
 
 
 def patch_minimap(data):
@@ -283,6 +304,273 @@ def patch_minimap(data):
     return add_place(data, north['char'], {'move': 0, 'depth': NORTH_LAYER, 'char': threads,
                                            'matrix': (int(round(2 * half / 600 * 65536)), int(round(tall / 8 * 65536)), 0, 0,
                                                       -half * 20, int(round((top - 7 * tall / 8) * 20)))})
+
+
+# The objective's popup as the April 2008 build shows it: a dark see-through box at the bottom
+# middle of the screen between two large worn white brackets, the text in white, centred. The
+# game's own (popupHUD) is the title and the text set to the right over red scan lines that slide
+# in. Measured on the footage, in the HUD's 1280 x 720:
+POPUP_BOX = (572.0, 140.0)         # the box, from bracket to bracket and its height
+POPUP_AT = (0.0, 10.0)             # its middle from the popup's own origin (640, 590 on the screen)
+POPUP_DARK = 118                   # how dark the box is, of 256
+POPUP_BRACKET = 30.0               # a bracket's width (its arms' length); it is as tall as the box
+POPUP_TEXT = 500.0                 # the text's width
+POPUP_PICTURE = 'protohud__I10B.dds'    # the bracket's picture: the game's piece by its health bar
+POPUP_FADE = 8                     # frames the box takes to come and to go
+POPUP_RISE = {b'mcTitle': 9.0, b'mcMessage': 10.0}   # the title and the text this much higher: both lie in the box
+
+
+def add_frames(data, sprite_id, frames):
+    """The movie with PlaceObject2 tags added along one sprite's timeline: `frames` is {frame:
+    [fields as _parse_place gives]}, each put before that frame's end."""
+
+    def walk(pos, end):
+        out, changed = bytearray(), False
+        for code, head, body, tag_end in pm.tags(data, pos, end):
+            if code == 39 and not changed and struct.unpack_from('<H', data, body)[0] == sprite_id:
+                inner, frame = bytearray(), 0
+                for c2, h2, b2, e2 in pm.tags(data, body + 4, tag_end):
+                    if c2 == 1:
+                        for fields in frames.get(frame, ()):
+                            inner += pm.tag(26, _build_place(fields))
+                        frame += 1
+                    inner += data[h2:e2]
+                out += pm.tag(39, data[body:body + 4] + bytes(inner))
+                changed = True
+                continue
+            out += data[head:tag_end]
+        return bytes(out), changed
+
+    start = pm.movie_start(data)
+    rest, changed = walk(start, len(data))
+    return pm.with_length(data[:start] + rest) if changed else data
+
+
+def _sprite_frames(data, sprite_id):
+    """(how many frames, {label: frame}) of a sprite, or (0, {})."""
+    for code, _, body, tag_end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == sprite_id:
+            count, labels = 0, {}
+            for c2, _, b2, _ in pm.tags(data, body + 4, tag_end):
+                if c2 == 43:
+                    labels[data[b2:data.index(b'\0', b2)].decode('latin-1')] = count
+                elif c2 == 1:
+                    count += 1
+            return count, labels
+    return 0, {}
+
+
+def _define_at(data, before_sprite, tags):
+    """The movie with `tags` (whole tags) put before the definition of sprite `before_sprite`."""
+    start = pm.movie_start(data)
+    out, done = bytearray(data[:start]), False
+    for code, head, body, tag_end in pm.tags(data, start, len(data)):
+        if code == 39 and not done and struct.unpack_from('<H', data, body)[0] == before_sprite:
+            out += tags
+            done = True
+        out += data[head:tag_end]
+    return pm.with_length(bytes(out)) if done else data
+
+
+def edit_text_field(data, char, width=None, align=None, colour=None):
+    """The movie with an edit text (DefineEditText) changed: its bounds `width` wide about their
+    middle, its lines' alignment (0 left, 1 right, 2 centre) in its layout and in its first
+    text, its colour (r, g, b). Unchanged when the field has no layout to change."""
+    start = pm.movie_start(data)
+    out, changed = bytearray(data[:start]), False
+    for code, head, body, tag_end in pm.tags(data, start, len(data)):
+        if code == 37 and struct.unpack_from('<H', data, body)[0] == char:
+            r = _BitReader(data, body + 2)
+            n = r.u(5)
+            x0, x1, y0, y1 = (r.s(n) for _ in range(4))
+            p = r.end()
+            f1, f2 = data[p], data[p + 1]
+            q = p + 2
+            if f1 & 1:
+                q += 2
+            if f2 & 0x80:
+                q = data.index(b'\0', q) + 1
+            if f1 & 1:
+                q += 2
+            at_colour = q if f1 & 4 else None
+            q += 4 if f1 & 4 else 0
+            q += 2 if f1 & 2 else 0
+            if not f2 & 0x20:
+                break
+            at_layout = q
+            if width is not None:
+                middle = (x0 + x1) // 2
+                x0, x1 = middle - int(round(width * 10)), middle + int(round(width * 10))
+            w = _BitWriter()
+            n = _nbits(x0, x1, y0, y1)
+            w.u(n, 5)
+            for v in (x0, x1, y0, y1):
+                w.s(v, n)
+            tail = bytearray(data[p:tag_end])
+            if colour is not None and at_colour is not None:
+                tail[at_colour - p:at_colour - p + 3] = bytes(colour)
+            if align is not None:
+                tail[at_layout - p] = align
+            tail = bytes(tail)
+            if align is not None:
+                word = {0: b'left', 1: b'right', 2: b'center'}[align]
+                for other in (b'left', b'right', b'center'):
+                    tail = tail.replace(b'align="' + other + b'"', b'align="' + word + b'"')
+            out += pm.tag(37, data[body:body + 2] + w.bytes() + tail)
+            changed = True
+            continue
+        out += data[head:tag_end]
+    return pm.with_length(bytes(out)) if changed else data
+
+
+def text_field(data, char):
+    """(x0, x1, y0, y1 in the HUD's units, alignment) of an edit text, or None."""
+    for code, _, body, tag_end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 37 and struct.unpack_from('<H', data, body)[0] == char:
+            r = _BitReader(data, body + 2)
+            n = r.u(5)
+            bounds = tuple(r.s(n) / 20 for _ in range(4))
+            p = r.end()
+            f1, f2 = data[p], data[p + 1]
+            q = p + 2 + (2 if f1 & 1 else 0)
+            if f2 & 0x80:
+                q = data.index(b'\0', q) + 1
+            q += (2 if f1 & 1 else 0) + (4 if f1 & 4 else 0) + (2 if f1 & 2 else 0)
+            return bounds + (data[q] if f2 & 0x20 else None,)
+    return None
+
+
+def patch_popup(data):
+    """protohud.gfx with the objective's popup as the 2008 build's (see POPUP_BOX): the game's
+    scan lines and red flash not shown, a dark box between two brackets in their place (it comes
+    and goes with the popup's own title and text), the title and the text centred in it, in
+    white. The bracket is the picture of the piece by the game's health bar (redrawn: _bracket),
+    which is shown nowhere else. Unchanged when the popup is not laid out as the game's."""
+    import proto_alpha
+    popup = _sprite_placing(data, b'popupHUD')
+    picture = image_ids(data).get(POPUP_PICTURE)
+    if popup is None or picture is None:
+        return data
+    pieces = _shapes_with(data, picture)
+    places = _places(data, popup)
+    texts = {f.get('name'): f['char'] for f in places if f.get('name') in (b'mcTitle', b'mcMessage') and 'char' in f}
+    art = sorted({f['depth'] for f in places if 'name' not in f and 'char' in f and not f['move']})
+    count, labels = _sprite_frames(data, popup)
+    if len(pieces) != 1 or len(texts) != 2 or not art or 'OUTRO' not in labels or count < labels['OUTRO'] + 2 * POPUP_FADE:
+        return data
+    fields = {}
+    for name, sprite in texts.items():
+        inner = [f for f in _places(data, sprite) or [] if 'char' in f and not f['move'] and text_field(data, f['char'])]
+        if len(inner) != 1:
+            return data
+        fields[name] = (sprite, inner[0])
+    free = [d for d in range(min(art) + 1, min(f['depth'] for f in places if f.get('name') in texts)) if d not in
+            {f['depth'] for f in places}]
+    if len(free) < 3:
+        return data
+    bracket = pieces[0]
+    # The bracket's piece is shown by the game at its health bars: not there any more.
+    for sprite in set(_char_ids(data)):
+        if any(f.get('char') == bracket for f in _places(data, sprite) or []):
+            def gone(f):
+                if f.get('char') != bracket:
+                    return False
+                f['cx'] = ((256, 256, 256, 0), None)
+                return True
+            data = edit_places(data, sprite, gone)
+    # The game's scan lines and flash: there, moved and faded by the timeline as before, never seen.
+    def unseen(f):
+        if f['depth'] not in art or 'name' in f:
+            return False
+        f['cx'] = ((256, 256, 256, 0), None)
+        return True
+    data = edit_places(data, popup, unseen)
+    # The title and the text: centred fields as wide as the box takes, in white, about the box's middle.
+    for name, (sprite, field) in fields.items():
+        data = edit_text_field(data, field['char'], width=POPUP_TEXT, align=2, colour=(255, 255, 255))
+        x0, x1, _, _, _ = text_field(data, field['char'])
+
+        def centred(f, char=field['char'], middle=(x0 + x1) / 2, rise=POPUP_RISE.get(name, 0.0)):
+            if f.get('char') != char or 'matrix' not in f:
+                return False
+            sx, sy, r0, r1, tx, ty = f['matrix']
+            f['matrix'] = (sx, sy, r0, r1, int(round((POPUP_AT[0] - middle) * 20)), ty - int(round(rise * 20)))
+            return True
+        data = edit_places(data, sprite, centred)
+    # The box and its brackets, under the texts.
+    box = max(_char_ids(data)) + 1
+    w, h = POPUP_BOX
+    corners = [(-w / 2 * 20, -h / 2 * 20), (w / 2 * 20, -h / 2 * 20), (w / 2 * 20, h / 2 * 20), (-w / 2 * 20, h / 2 * 20)]
+    data = _define_at(data, popup, pm.tag(2, proto_alpha.polygon_shape(box, corners)))
+    if box not in _char_ids(data):
+        return data
+    bounds = proto_alpha.shape_bounds(data, bracket)
+    if not bounds or bounds[1] <= bounds[0] or bounds[3] <= bounds[2]:
+        return data
+    bx, by = POPUP_BRACKET / (bounds[1] - bounds[0]), h / (bounds[3] - bounds[2])
+    ax, ay = POPUP_AT
+    left = (int(round(bx * 65536)), int(round(by * 65536)), 0, 0,
+            int(round((ax - w / 2 - bounds[0] * bx) * 20)), int(round((ay - h / 2 - bounds[2] * by) * 20)))
+    right = (-left[0], left[1], 0, 0, int(round((ax + w / 2 + bounds[0] * bx) * 20)), left[5])
+    depths = free[:3]
+
+    def shown(part):     # part: 0..1 of the box's own look
+        return [{'move': 1, 'depth': depths[0], 'cx': ((0, 0, 0, int(round(POPUP_DARK * part))), None)},
+                {'move': 1, 'depth': depths[1], 'cx': ((256, 256, 256, int(round(256 * part))), None)},
+                {'move': 1, 'depth': depths[2], 'cx': ((256, 256, 256, int(round(256 * part))), None)}]
+    frames = {0: [{'move': 0, 'depth': depths[0], 'char': box, 'matrix': (65536, 65536, 0, 0, int(round(ax * 20)), int(round(ay * 20))),
+                   'cx': ((0, 0, 0, 0), None)},
+                  {'move': 0, 'depth': depths[1], 'char': bracket, 'matrix': left, 'cx': ((256, 256, 256, 0), None)},
+                  {'move': 0, 'depth': depths[2], 'char': bracket, 'matrix': right, 'cx': ((256, 256, 256, 0), None)}]}
+    first = labels.get('INTRO', 1)
+    frames[first] = shown(0)                    # (a popup shown again starts from nothing)
+    for i in range(1, POPUP_FADE + 1):
+        frames[first + i] = shown(i / POPUP_FADE)
+        frames[labels['OUTRO'] + POPUP_FADE + i] = shown(1 - i / POPUP_FADE)
+    return add_frames(data, popup, frames)
+
+
+def has_popup(data):
+    """Whether a HUD movie has the 2008 popup's box (patch_popup)."""
+    popup = _sprite_placing(data, b'popupHUD')
+    picture = image_ids(data).get(POPUP_PICTURE)
+    if popup is None or picture is None:
+        return False
+    pieces = set(_shapes_with(data, picture))
+    return sum(1 for f in _places(data, popup) or [] if f.get('char') in pieces and not f['move']) == 2
+
+
+def _bracket(size, box):
+    """The popup's bracket (the picture of the piece by the game's health bar, drawn over the
+    whole picture: patch_popup sets it POPUP_BRACKET wide and as tall as the box): a heavy white
+    [ as the 2008 build's, its paint a little worn: chipped at its edges, a few scratches. Drawn
+    as it is seen and then fitted to the picture, so the wear is not stretched with it."""
+    import math
+    import random
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    k = 8                                                # pixels to one of the HUD's units, as drawn
+    W, H = int(POPUP_BRACKET * k), int(POPUP_BOX[1] * k)
+    stroke = 9.0 * k                                     # the bracket's line
+    m = Image.new('L', (W, H), 0)
+    d = ImageDraw.Draw(m)
+    d.rectangle((0, 0, stroke, H), fill=255)
+    d.rectangle((0, 0, W, stroke), fill=255)
+    d.rectangle((0, H - stroke, W, H), fill=255)
+    worn = _ink(m, 2.2, 1.5, 2008)                       # the paint's edge, bitten into
+    chips = _noise((W, H), 424, 3.0).point(lambda v: 0 if v < 46 else 255).filter(ImageFilter.GaussianBlur(0.8))
+    scratches = Image.new('L', (W, H), 255)
+    ds = ImageDraw.Draw(scratches)
+    rnd = random.Random(2008)
+    for _ in range(7):
+        x, y = rnd.uniform(0, W), rnd.uniform(0, H)
+        a = rnd.uniform(-0.5, 0.5) + (0 if rnd.random() < 0.5 else 1.57)
+        n = rnd.uniform(14, 46)
+        ds.line((x, y, x + n * math.cos(a), y + n * math.sin(a)), fill=0, width=2)
+    paint = ImageChops.multiply(ImageChops.multiply(worn, chips), scratches.filter(ImageFilter.GaussianBlur(0.6)))
+    tone = _noise((W, H), 77, 9).point(lambda v: 236 + (v - 128) // 10)
+    out = Image.merge('RGB', (tone, tone, tone.point(lambda v: v - 6))).convert('RGBA')
+    out.putalpha(paint)
+    return out.resize(size, Image.LANCZOS)
 
 
 NORTH_ORIGIN = (0, 16)     # the N's shape in its sprite: its corner ...
@@ -973,7 +1261,7 @@ BETA_PICTURES['protohud__I25.dds'] = _smoke_blob
 BETA_PICTURES['protohud__I27.dds'] = _clear
 
 
-BETA_PICTURES['protohud__I10B.dds'] = _clear       # the bracket by the health bar
+BETA_PICTURES[POPUP_PICTURE] = _bracket               # the piece by the health bar: the popup's bracket (patch_popup)
 
 
 def _menu_bar(size, box):
