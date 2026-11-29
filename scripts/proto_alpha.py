@@ -3,25 +3,22 @@
 """The alpha mod's HUD: the game's HUD as the earliest footage of the game shows it.
 
 That footage (filmed off a screen, a year and more before the game) has one thing on the screen:
-a small map in the bottom left corner. Traced on its sharpest frames set straight (b85: the
-twenty-four sharpest of its corner, the outline drawn over frame 069 enlarged five times and laid
-over three others; b81's line was a guess at the same four thorns that stood off the plate, and
-its plate an egg):
+a small map in the bottom left corner, in a pale skin stretched out to four thorns, its streets a
+white grid on dark. It is too soft to show more than that, and three tries at reading its shapes
+off it were each found wrong by the mod's player (b81, b85, b86). What he sent instead is a
+picture of a minimap someone drew after the same footage, and said to go by it: so the minimap
+here is that picture's (b87), overlaid on it point for point:
 
-  - a plate, taller than wide (about 110 by 147 of the HUD's 1280 x 720): a hexagon of sorts
-    with rounded corners, its rim a band of pale grey, the map in it dark and a little
-    see-through;
-  - the map is the city's grid: white streets a third as wide as their pitch, the avenues
-    heavier, on dark blocks; five or six streets down the plate when Alex stands, more as he
-    runs;
-  - the plate sits in a skin stretched out to four thorns: up and a little to the left, to the
-    right and down, down, and to the left. The skin is a veil with a pale edge about three units
-    wide.
+  - the map's window is round, as the game's own, with a thin dark ring;
+  - round it a skin with a soft lighter edge and four thorns: up and a little to the left, to
+    the right and a little down, a long thin stem straight down, and straight to the left. From
+    the top thorn the edge runs straight over the window to a shoulder, a corner past its top
+    right; the other three sides are hollow curves that come in to the window;
+  - the whole star is on the screen.
 
-The skin's own shape is not the footage's any more but that of a minimap drawn after it, which
-its player sent a picture of (b86): the footage is too soft to show the edge between the thorns,
-and what was traced from it (b85) he found the wrong shape. The whole star is on the screen (in
-the footage two of its thorns run off it).
+From the footage stay the map itself (white streets a third as wide as their pitch on dark
+blocks, five or six streets down the window when Alex stands, more as he runs: the engine's
+zoom) and the corner it sits in.
 
 The footage has no health bar. The mod keeps the game's, in the same hand (asked for: "keep the
 health bar, but in the alpha's style"): a small star of the same skin with the game's own
@@ -49,35 +46,38 @@ import proto_menu as pm
 
 # The minimap in the footage, in the HUD's 1280 x 720.
 MINIMAP_CENTRE = (120.0, 588.0)    # the plate's middle: the whole star on the screen (the game's ring: 178, 589)
-MINIMAP_SCALE = 0.76               # the minimap's size: the marks the game keeps at its ring's edge sit on the plate's sides
+MINIMAP_SCALE = 0.84               # the minimap's size: the game's round window (72.5 units) is the picture's 61, its marks on the rim
 MINIMAP_ORIGIN = (6.0, -4.0)       # what the map and its marks turn about, from the minimap's own origin
-OVERLAY_SCALE = 1.3                # the overlay's picture drawn this much larger: room for the thorns
+OVERLAY_SCALE = 1.2                # the overlay's picture drawn this much larger: room for the thorns
 OVERLAY_HALF = 128                 # half the overlay's shape, in the HUD's units (its picture is 512 across)
 OFF = (-4000, -4000)               # where the parts the footage does not have are put
 GONE = (b'perceptionHUD', b'awarenessHUD')
-# The plate's outline about its middle, in the HUD's units on the screen (clockwise from its top
-# left corner; its corners are rounded off: outline()).
-PLATE = ((-43, -62), (6, -68), (38, -50), (53, 0), (44, 50), (4, 79), (-38, 60), (-57, -4))
-PLATE_HALF = 55.0                  # the plate's half width
-CORNER = 6.0                       # how far from its point a corner is cut and rounded
-RIM = 5.0                          # the rim's width
-CLIP = 0.945                       # the map's mask: the outline this much smaller (its edge under the rim)
-# The skin's edge: its four thorns' tips about the plate's middle, and from each tip to the next
-# (clockwise) the points the edge passes. Traced from a picture its player sent of a minimap
-# drawn after the same footage ("the star is done better here"; b85's, traced from the footage
-# itself, he found the wrong shape): from the top thorn the edge comes down onto the plate's top,
-# runs along it to a shoulder past the plate's top right corner, and down to the right thorn; the
-# other three sides are hollow curves that come in to the plate between the thorns. The bottom
-# thorn is a long thin stem.
-TIPS = {'top': (-50, -109), 'right': (105, 47), 'bottom': (-2, 124), 'left': (-112, -7)}
-SKIN = (('top', ((-43, -85), (-30, -70), (-5, -67), (35, -66), (55, -63), (63, -52), (66, -25), (72, 25), (85, 37))),
-        ('right', ((85, 41), (67, 43), (50, 53), (35, 67), (20, 80), (10, 90), (5, 106))),
-        ('bottom', ((-8, 106), (-9, 90), (-15, 75), (-30, 60), (-45, 47), (-60, 35), (-75, 23), (-93, 10))),
-        ('left', ((-95, -17), (-80, -25), (-67, -40), (-58, -60), (-53, -85))))
-LINE = (226, 220, 204)             # the skin's edge: a pale bone
-LINE_WIDTH = 3.0                   # ... its width
-VEIL = ((190, 186, 174), 138)      # the skin: its colour and alpha
-RIM_GREY = (184, 180, 168)         # the plate's rim
+# The plate: round, as the picture's and the game's own (b85 and b86 had a tall hexagon read
+# off the footage).
+PLATE_HALF = 62.0                  # its radius
+# The eight sides about it that the red opening's shader keeps clear (post_process.frag): an
+# octagon the circle lies in, clockwise from its top left corner.
+PLATE = ((-25.68, -62.0), (25.68, -62.0), (62.0, -25.68), (62.0, 25.68), (25.68, 62.0), (-25.68, 62.0), (-62.0, 25.68), (-62.0, -25.68))
+RIM = 3.0                          # the rim's width
+CLIP = 0.97                        # the map's mask: the outline this much smaller (its edge under the rim)
+# The skin's edge: its four thorns' tips about the plate's middle, a corner, and from each of
+# these to the next (clockwise) the points the edge passes, read off the picture enlarged under a
+# grid and checked by drawing them back over it: from the top thorn the edge runs straight and a
+# little down over the plate's top to a shoulder past its top right, a corner, and down to the
+# right thorn; the other three sides are hollow curves that come in to the plate between the
+# thorns. The bottom thorn is a long thin stem.
+TIPS = {'top': (-50, -109), 'right': (105, 46), 'bottom': (-4, 126), 'left': (-111, -8)}
+SHOULDER = (56, -61)
+SKIN = (('top', ((-38, -94), (-28, -80), (-18, -76), (10, -70), (35, -65))),
+        ('shoulder', ((59, -40), (61, -20), (65, 0), (74, 22), (88, 37))),
+        ('right', ((78, 42), (66, 45), (52, 48), (32, 62), (15, 75), (5, 92), (2, 108))),
+        ('bottom', ((-10, 108), (-11, 88), (-18, 72), (-35, 55), (-52, 42), (-68, 28), (-92, 8))),
+        ('left', ((-92, -15), (-75, -25), (-62, -42), (-53, -62), (-50, -85))))
+LINE = (236, 230, 210)             # the skin's edge: a lighter band along it, soft ...
+LINE_WIDTH = 3.0                   # ... its width ...
+LINE_ALPHA = 170                   # ... and alpha, over the skin's own
+VEIL = ((196, 190, 170), 150)      # the skin: its colour and alpha
+RING = ((30, 24, 21), 235)         # the plate's ring: thin and dark, as the picture's
 MAP_STREET, MAP_BLOCK = (246, 246, 241), (50, 48, 46)
 MAP_ALPHA = (168, 120)             # the blocks' alpha and the water's (the plate under them is see-through too)
 PLATE_DARK = ((18, 17, 16), 128)   # the plate under the map: its colour and alpha
@@ -87,28 +87,14 @@ EMBLEM = 'protohud__IF0.dds'       # the health bar's emblem (the hooded head)
 # The map's zoom in hundredths, standing, running and at speed (the game's: 220, 160, 75): the
 # streets' pitch on the plate about 25, 19 and 12 units (the footage's standing frames have 24
 # to 25, its running ones 17).
-ALPHA_ZOOM = (132, 100, 62)
+ALPHA_ZOOM = (120, 90, 56)
 
 
 def outline(scale=1.0):
-    """The plate's outline about the plate's middle, clockwise: [(x, y)] in the HUD's units on
-    the screen, times `scale`. Its sides stay straight; each corner is cut off CORNER from its
-    point and the cut rounded."""
-    corners = [(float(x), float(y)) for x, y in PLATE]
-    points = []
-    for i, (x, y) in enumerate(corners):
-        for ox, oy in (corners[i - 1], corners[(i + 1) % len(corners)]):
-            length = math.hypot(ox - x, oy - y)
-            t = min(CORNER, 0.42 * length) / length
-            points.append((x + (ox - x) * t, y + (oy - y) * t))
-    for _ in range(2):
-        cut = []
-        for i, (x0, y0) in enumerate(points):
-            x1, y1 = points[(i + 1) % len(points)]
-            cut.append((0.75 * x0 + 0.25 * x1, 0.75 * y0 + 0.25 * y1))
-            cut.append((0.25 * x0 + 0.75 * x1, 0.25 * y0 + 0.75 * y1))
-        points = cut
-    return [(x * scale, y * scale) for x, y in points]
+    """The plate's outline about its middle, clockwise from its top: [(x, y)] in the HUD's units
+    on the screen, times `scale`."""
+    r = PLATE_HALF * scale
+    return [(r * math.sin(2 * math.pi * i / 64), -r * math.cos(2 * math.pi * i / 64)) for i in range(64)]
 
 
 def _through(points, steps=10):
@@ -125,12 +111,14 @@ def _through(points, steps=10):
 
 
 def skin(scale=1.0, turn=0.0):
-    """The skin's edge with its four thorns: [(x, y)] about the plate's middle, in the HUD's
-    units on the screen, clockwise from the top thorn's tip; `turn`: turned by so many degrees."""
+    """The skin's edge with its four thorns and its shoulder: [(x, y)] about the plate's middle,
+    in the HUD's units on the screen, clockwise from the top thorn's tip; `turn`: turned by so
+    many degrees."""
+    corners = {**TIPS, 'shoulder': SHOULDER}
     names = [name for name, _ in SKIN]
     points = []
     for i, (name, way) in enumerate(SKIN):
-        points += _through([TIPS[name], *way, TIPS[names[(i + 1) % len(names)]]])
+        points += _through([corners[name], *way, corners[names[(i + 1) % len(names)]]])
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     return [((x * c - y * s) * scale, (x * s + y * c) * scale) for x, y in points]
 
@@ -380,7 +368,7 @@ BAR_FILL = (244, 242, 234)
 BAR_PLATE_ALPHA = 226
 EMBLEM_GROW = 1.25      # the emblem's picture drawn this much larger: room for its thorns
 EMBLEM_SCALE = 0.31     # the emblem's star: the minimap's this much smaller ...
-EMBLEM_TURN = -30.2     # ... and turned, so that its right thorn runs into the bar
+EMBLEM_TURN = -29.8     # ... and turned, so that its right thorn runs into the bar
 
 
 def _tint(colour, alpha=256):
@@ -521,10 +509,10 @@ def _turned(points, degrees):
 
 
 def _skin_picture(size, k, scale=1.0, turn=0.0, window=None):
-    """The skin with its pale edge and four thorns, and the plate's rim in it, about the
-    picture's middle; k: the picture's pixels to one of the HUD's units on the screen. `window`:
-    what the plate holds inside its rim (None: nothing, the map is seen through it; a colour and
-    alpha: a plate of its own)."""
+    """The skin with its four thorns and its soft pale edge, and the thin dark ring of the
+    plate in it, about the picture's middle; k: the picture's pixels to one of the HUD's units on
+    the screen. `window`: what the plate holds inside its ring (None: nothing, the map is seen
+    through it; a colour and alpha: a plate of its own)."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
     up = 3
     W, H = size[0] * up, size[1] * up
@@ -536,53 +524,35 @@ def _skin_picture(size, k, scale=1.0, turn=0.0, window=None):
     star = _mask((W, H), (k, k), edge).filter(soft)
     plate = _mask((W, H), (k, k), plate_points).filter(soft)
     hole = _mask((W, H), (k, k), inside).filter(soft)
-    # the edge: a line of even width that thins to nothing at each thorn's tip
-    tips = [((x * math.cos(math.radians(turn)) - y * math.sin(math.radians(turn))) * scale,
-             (x * math.sin(math.radians(turn)) + y * math.cos(math.radians(turn))) * scale) for x, y in TIPS.values()]
+    # the edge: a line of even width that thins toward each thorn's tip, kept inside the skin
+    tips = _turned([(x * scale, y * scale) for x, y in TIPS.values()], turn)
     line = Image.new('L', (W, H), 0)
     draw = ImageDraw.Draw(line)
-    full = LINE_WIDTH * math.sqrt(scale) * k
+    full = 2 * LINE_WIDTH * math.sqrt(scale) * k        # (the half of it outside the skin is cut off)
     for i, (x, y) in enumerate(edge):
         nx, ny = edge[(i + 1) % len(edge)]
-        near = min(math.hypot(x - tx, y - ty) for tx, ty in tips) / (9.0 * scale)
-        width = full * min(1.0, 0.3 + 0.7 * near)
+        near = min(math.hypot(x - tx, y - ty) for tx, ty in tips) / (12.0 * scale)
+        width = full * min(1.0, 0.35 + 0.65 * near)
         r = width / 2
         draw.line((W / 2 + x * k, H / 2 + y * k, W / 2 + nx * k, H / 2 + ny * k), fill=255, width=max(1, round(width)))
         draw.ellipse((W / 2 + x * k - r, H / 2 + y * k - r, W / 2 + x * k + r, H / 2 + y * k + r), fill=255)
-    line = line.filter(soft)
-    # ... and the plate's own outer edge, the same pale line
-    own = Image.new('L', (W, H), 0)
-    draw = ImageDraw.Draw(own)
-    for i, (x, y) in enumerate(plate_points):
-        nx, ny = plate_points[(i + 1) % len(plate_points)]
-        draw.line((W / 2 + x * k, H / 2 + y * k, W / 2 + nx * k, H / 2 + ny * k), fill=255, width=max(1, round(full * 0.85)))
-    own = own.filter(soft)
-    grain = pb._noise((W, H), 82, up * 1.5).point(lambda v: 128 + (v - 128) // 6)
-    bone = Image.merge('RGB', [ImageChops.add(Image.new('L', (W, H), c), grain, 1, -128) for c in LINE]).convert('RGBA')
-
-    def pale(mask):
-        layer = bone.copy()
-        layer.putalpha(mask.point(lambda v: v * 244 // 255))
-        return layer
+    line = ImageChops.multiply(line.filter(ImageFilter.GaussianBlur(up * 0.9)), star)
     out = Image.new('RGBA', (W, H), VEIL[0] + (0,))
-    shadow = Image.new('RGBA', (W, H), (12, 11, 10, 0))
-    shadow.putalpha(ImageChops.lighter(line, own).filter(ImageFilter.GaussianBlur(up * 1.8)).point(lambda v: v * 70 // 255))
-    out.alpha_composite(shadow)                         # a dark breath under the lines: they read on a pale street
     veil = Image.new('RGBA', (W, H), VEIL[0] + (0,))
     veil.putalpha(ImageChops.subtract(star, plate).point(lambda v: v * VEIL[1] // 255))
     out.alpha_composite(veil)
-    out.alpha_composite(pale(ImageChops.subtract(line, plate)))     # (under the plate the edge is the plate's own)
-    rim = Image.new('RGBA', (W, H), RIM_GREY + (0,))
-    rim.putalpha(ImageChops.subtract(plate, hole).point(lambda v: v * 236 // 255))
-    out.alpha_composite(rim)
+    pale = Image.new('RGBA', (W, H), LINE + (0,))
+    pale.putalpha(ImageChops.subtract(line, plate).point(lambda v: v * LINE_ALPHA // 255))
+    out.alpha_composite(pale)                           # the skin's lighter edge
+    ring = Image.new('RGBA', (W, H), RING[0] + (0,))
+    ring.putalpha(ImageChops.subtract(plate, hole).point(lambda v: v * RING[1] // 255))
+    out.alpha_composite(ring)                           # the plate's thin dark ring
     if window:
         dark = Image.new('RGBA', (W, H), window[0] + (0,))
         dark.putalpha(hole.point(lambda v: v * window[1] // 255))
         out.alpha_composite(dark)
-    out.alpha_composite(pale(own))
-    if not window:                                      # the map is seen through the plate
-        alpha = ImageChops.multiply(out.getchannel('A'), hole.point(lambda v: 255 - v))
-        out.putalpha(alpha)
+    else:                                               # the map is seen through the plate
+        out.putalpha(ImageChops.multiply(out.getchannel('A'), hole.point(lambda v: 255 - v)))
     return out.resize(size, Image.LANCZOS)
 
 
@@ -641,7 +611,7 @@ def _emblem(original):
         if not box:
             return out
         head = original.crop(box)
-        tall = 2 * 62 * EMBLEM_SCALE * k * 0.74         # the plate is some 124 units tall and turned
+        tall = 2 * PLATE_HALF * EMBLEM_SCALE * k * 0.66  # the head well inside the plate's ring
         size = (max(1, round(head.width * tall / head.height)), max(1, round(tall)))
         head = head.resize(size, Image.LANCZOS)
         r, g, b, a = head.split()

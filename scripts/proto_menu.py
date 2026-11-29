@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 59        # of this script's output (part of the cache key)
+VERSION = 60        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1535,7 +1535,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         if quits else 'Menu: no quit to the desktop (the main menu and quit screens were not found or not recognised)')
     if alpha_hud:
         import proto_alpha
-        log(('Alpha: the HUD is the alpha\'s: the map on its plate in a skin of four thorns in the corner, '
+        log(('Alpha: the HUD is the alpha\'s: the round map in a star of four thorns in the corner, '
              + ('the health bar in the same hand' if proto_alpha.has_bar(patched[BETA_HUD]) else
                 'the game\'s own health bar (it is not laid out as expected)')) if BETA_HUD in patched else
             'Alpha: the HUD stays (protohud.gfx not found or not recognised)')

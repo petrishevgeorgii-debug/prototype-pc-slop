@@ -58,12 +58,14 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 86
+BETA = 87
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's evening: the engine's hour its picture is played at (THEORDER_BETA: e and the
-# hour x 10; game/p1/console.cpp). The game's day profile has the sun low and orange from 18 to 19.5.
-ALPHA_EVENING = 'e190'
+# hour x 10; game/p1/console.cpp). The game's day profile has the sun golden at 18.0 and as strong
+# as at noon (1.0, 0.87, 0.61 at 1.5); by 19.5 it is a deep orange at 1.2 and the ambient light is
+# down a quarter (19.0, b81-b86, was said to be too dark).
+ALPHA_EVENING = 'e180'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
 ORIGINAL_SHA256 = {
     'eboot.bin': '664269bbadb9681d9e69db4306ae788435c67799d0867aeb635ce18137311473',
@@ -309,7 +311,7 @@ def game_environment(values):
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
     remaster = bool(values.get('remaster_look'))
     # The alpha mod: its models (scripts/proto_models.py), its picture (THEORDER_LOOK=alpha, and
-    # e190: the engine's evening light, the hour 19.0), its HUD (scripts/proto_alpha.py, and h:
+    # e180: the engine's evening light, the hour 18.0), its HUD (scripts/proto_alpha.py, and h:
     # Alex's health to the screen's edges).
     alpha = bool(values.get('alpha_picture')) and not remaster
     own_look = remaster or alpha

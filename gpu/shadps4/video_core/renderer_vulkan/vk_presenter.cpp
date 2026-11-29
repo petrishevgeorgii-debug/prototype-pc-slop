@@ -655,14 +655,18 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         if (look_alpha) {
             // The footage is a golden evening. The mod's script sets the engine's own evening
             // hour (game/p1/console.cpp, THEORDER_BETA with e) and says what hour the game
-            // has: under that light the grade is laid on thin (the light itself is warm and
-            // low); while the game is at another hour (the script is off, or the game moves
-            // its clock) the grade makes the evening by itself.
+            // has: under that light the grade is laid on thinner (the light itself is warm and
+            // low) and the middle tones are raised by a tone curve (b87: "the alpha picture is
+            // too dark"; the footage's mean brightness is above the game's noon, and the
+            // grade's deep blacks over an evening light fell far below it); while the game is
+            // at another hour (the script is off, or the game moves its clock) the grade makes
+            // the evening by itself.
             static float mix = 0.0f, evening = 0.0f;
             mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
             const float hour = PortPointer::GameValue(1); // THEORDER_VALUE_HOUR
             evening += ((hour >= 17.5f && hour <= 20.0f ? 1.0f : 0.0f) - evening) * 0.04f;
-            pp_settings.alpha = mix * (1.0f - 0.60f * evening);
+            pp_settings.alpha = mix * (1.0f - 0.40f * evening);
+            pp_settings.tone = 1.0f - 0.24f * mix * evening;
             pp_settings.bloom = mix < 0.01f ? 0.0f : 0.5f * mix;
         }
         if (edge_alpha) {

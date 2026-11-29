@@ -136,9 +136,11 @@ class HudTests(unittest.TestCase):
         # the plate is on the screen (1280 x 720), in its bottom left corner
         xs, ys = zip(*pa.outline())
         self.assertGreater(pa.MINIMAP_CENTRE[0] + min(xs), 8)
-        self.assertLess(pa.MINIMAP_CENTRE[0] + max(xs), 180)
+        self.assertLess(pa.MINIMAP_CENTRE[0] + max(xs), 200)
         self.assertGreater(pa.MINIMAP_CENTRE[1] + min(ys), 500)
         self.assertLess(pa.MINIMAP_CENTRE[1] + max(ys), 700)
+        # the game keeps its marks on its own round window's edge (72.5 units): the plate's rim
+        self.assertAlmostEqual(72.5 * pa.MINIMAP_SCALE, pa.PLATE_HALF, delta=2)
 
     def test_the_discs_are_off_the_screen_and_the_health_bar_stays(self):
         self.assertEqual(set(pa.GONE), {b'perceptionHUD', b'awarenessHUD'})
@@ -281,19 +283,17 @@ class HealthTests(unittest.TestCase):
 
 
 class OutlineTests(unittest.TestCase):
-    def test_the_plate_is_taller_than_wide_with_straight_sides(self):
+    def test_the_plate_is_round(self):
         points = pa.outline()
-        xs, ys = zip(*points)
-        self.assertAlmostEqual(max(xs) - min(xs), 108, delta=4)         # the footage's: about 110 by 147
-        self.assertAlmostEqual(max(ys) - min(ys), 145, delta=4)
-        self.assertAlmostEqual(max(abs(x) for x in xs), pa.PLATE_HALF, delta=1.5)
-        # clockwise on the screen (y down), and convex: every turn the same way
-        turns = []
-        for i in range(len(points)):
-            (x0, y0), (x1, y1), (x2, y2) = points[i - 1], points[i], points[(i + 1) % len(points)]
-            turns.append((x1 - x0) * (y2 - y1) - (y1 - y0) * (x2 - x1))
-        self.assertTrue(all(t >= -1e-6 for t in turns))
+        for x, y in points:
+            self.assertAlmostEqual(math.hypot(x, y), pa.PLATE_HALF, places=6)
+        self.assertEqual(points[0], (0.0, -pa.PLATE_HALF))                # from its top ...
+        self.assertGreater(points[1][0], 0)                               # ... clockwise on the screen (y down)
         self.assertEqual(pa.outline(0.5), [(x * 0.5, y * 0.5) for x, y in points])
+        # the eight sides the shader keeps clear: the circle lies in them, touching each
+        for (x0, y0), (x1, y1) in zip(pa.PLATE, pa.PLATE[1:] + pa.PLATE[:1]):
+            away = abs(x0 * y1 - x1 * y0) / math.hypot(x1 - x0, y1 - y0)
+            self.assertAlmostEqual(away, pa.PLATE_HALF, delta=0.05)
 
     def test_a_shape_of_straight_edges_reads_back(self):
         points = [(-1234, -900), (800, -1500), (1700, 20), (40, 1999), (-1500, 300)]
@@ -302,12 +302,12 @@ class OutlineTests(unittest.TestCase):
         self.assertEqual(pa.shape_polygon(body), points)
         self.assertIsNone(pa.shape_polygon(struct.pack('<H', 7) + b'\x08\0' + b'\x01\0\xff\xff\xff\0\x10\0'))
 
-    def test_the_skin_runs_out_into_four_thorns_with_a_shoulder_past_the_plates_corner(self):
+    def test_the_skin_runs_out_into_four_thorns_with_a_shoulder(self):
         edge = pa.skin()
-        plate = pa.outline()
-        for name, tip in pa.TIPS.items():                   # each tip is a point of the edge, and its farthest thereabouts
+        for name, tip in pa.TIPS.items():                   # each tip is a point of the edge
             self.assertIn(tuple(float(v) for v in tip), edge, name)
-        # the thorns: up and a little left, right and down, straight down, straight left
+        self.assertIn(tuple(float(v) for v in pa.SHOULDER), edge)
+        # the thorns: up and a little left, right and a little down, straight down, straight left
         self.assertTrue(pa.TIPS['top'][1] < -100 and -60 < pa.TIPS['top'][0] < -30)
         self.assertTrue(pa.TIPS['right'][0] > 95 and 30 < pa.TIPS['right'][1] < 60)
         self.assertTrue(pa.TIPS['bottom'][1] > 115 and abs(pa.TIPS['bottom'][0]) < 10)
@@ -317,23 +317,25 @@ class OutlineTests(unittest.TestCase):
             self.assertTrue(4 < pa.MINIMAP_CENTRE[0] + x < 1276 and 4 < pa.MINIMAP_CENTRE[1] + y < 716, (x, y))
         # ... and in the overlay's picture
         self.assertLess(max(max(abs(x), abs(y)) for x, y in edge), pa.OVERLAY_HALF * pa.MINIMAP_SCALE * pa.OVERLAY_SCALE)
-
-        def inside(points, x, y):                           # of a convex outline
-            return all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0
-                       for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]))
-        # past the plate's top right corner the skin has a shoulder
-        self.assertTrue(any(x > 50 and y < -55 for x, y in edge))
-        # where the edge comes in to the plate it lies under the rim, no deeper
-        under = [p for p in edge if inside(plate, *p)]
-        self.assertTrue(under)
-        rim = pa.outline(1 - (pa.RIM + 1.5) / pa.PLATE_HALF)
-        for x, y in under:
-            self.assertFalse(inside(rim, x, y), (x, y))
+        # the plate lies in it whole: nowhere does the edge come inside the plate
+        self.assertGreater(min(math.hypot(x, y) for x, y in edge), pa.PLATE_HALF)
+        # the shoulder is a corner past the plate's top right, and the edge from the top thorn's
+        # foot to it is straight (a little down to the right)
+        self.assertTrue(pa.SHOULDER[0] > 45 and pa.SHOULDER[1] < -50 and math.hypot(*pa.SHOULDER) > pa.PLATE_HALF + 15)
+        top = [p for p in edge[:edge.index(tuple(float(v) for v in pa.SHOULDER)) + 1] if p[0] > -20]
+        (x0, y0), (x1, y1) = top[0], top[-1]
+        for x, y in top:
+            self.assertLess(abs((x - x0) * (y1 - y0) - (y - y0) * (x1 - x0)) / math.hypot(x1 - x0, y1 - y0), 2.5, (x, y))
+        self.assertGreater(y1, y0)
         # between each two thorns the edge comes in to the plate: a star, not a square
+        corners = {**pa.TIPS, 'shoulder': pa.SHOULDER}
         names = [name for name, _ in pa.SKIN]
         for i, (name, way) in enumerate(pa.SKIN):
-            side = pa._through([pa.TIPS[name], *way, pa.TIPS[names[(i + 1) % len(names)]]])
-            self.assertLess(min(math.hypot(x - px, y - py) for x, y in side for px, py in plate), 18, name)
+            side = pa._through([corners[name], *way, corners[names[(i + 1) % len(names)]]])
+            self.assertLess(min(math.hypot(x, y) for x, y in side) - pa.PLATE_HALF, 15, name)
+        # the bottom thorn is a stem: thin a long way up from its tip
+        stem = [x for x, y in edge if y > 95]
+        self.assertLess(max(stem) - min(stem), 16)
         # a turned, smaller one (the emblem's): the same shape
         small = pa.skin(0.5, 90)
         self.assertEqual(len(small), len(edge))
@@ -343,7 +345,7 @@ class OutlineTests(unittest.TestCase):
 
 
 class PictureTests(unittest.TestCase):
-    def test_the_overlay_is_the_skin_with_its_edge_and_the_plates_rim(self):
+    def test_the_overlay_is_the_skin_with_its_edge_and_the_plates_ring(self):
         size = (512, 512)
         frame = pa._frame(size, (93, 93, 420, 420))
         self.assertEqual(frame.size, size)
@@ -354,18 +356,22 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(at(0, 0)[3], 0)                                 # the map shows in the middle
         for x, y in pa.outline(0.80):                                    # ... and well toward the rim
             self.assertEqual(at(x, y)[3], 0)
-        for x, y in pa.outline(pa.CLIP):                                 # the rim covers the mask's edge all round
+        for x, y in pa.outline(pa.CLIP + 0.012):                         # the thin dark ring covers the mask's edge all round
             r, g, b, a = at(x, y)
-            self.assertTrue(a > 215 and min(r, g, b) > 140, (x, y, r, g, b, a))
-        for name, (x, y) in pa.TIPS.items():                             # the thorns: pale near their tips, in the picture
+            self.assertTrue(a > 200 and max(r, g, b) < 70, (x, y, r, g, b, a))
+        for name, (x, y) in pa.TIPS.items():                             # the thorns: there near their tips, in the picture
             d = math.hypot(x, y)
-            px, py = x * (d - 5) / d, y * (d - 5) / d
+            px, py = x * (d - 6) / d, y * (d - 6) / d
             near = [at(px + dx, py + dy) for dx in (-3, -2, -1, 0, 1, 2, 3) for dy in (-3, -2, -1, 0, 1, 2, 3)]
-            self.assertTrue(any(p[3] > 180 and min(p[:3]) > 170 for p in near), (name, near))
+            self.assertTrue(any(p[3] > 120 and min(p[:3]) > 160 for p in near), (name, near))
             self.assertLess(abs(x) * k, 254)
             self.assertLess(abs(y) * k, 254)
+        # the skin's edge is a lighter, denser band along it, just inside
+        edge = pa.skin()
+        inner = [at(x * 0.975, y * 0.975) for x, y in edge[::9] if math.hypot(x, y) < 90]
+        self.assertGreater(sum(p[3] for p in inner) / len(inner), pa.VEIL[1] + 25)
         # the skin between the plate and its edge is a veil: grey, see-through
-        for x, y in ((-47, -80), (52, -55), (0, 95), (-85, -5)):        # in three thorns and the shoulder
+        for x, y in ((-80, -4), (-30, -68), (40, -58), (45, -52)):      # by the left thorn, over the top, in the shoulder
             r, g, b, a = at(x, y)
             self.assertTrue(abs(a - pa.VEIL[1]) < 12 and min(r, g, b) > 120, (x, y, r, g, b, a))
         for x, y in ((75, -60), (-95, -70), (95, 20), (40, 110)):       # past the edge: nothing

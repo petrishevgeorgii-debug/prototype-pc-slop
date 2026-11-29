@@ -223,7 +223,8 @@ the interiors), each with profiles (`day[0]`, `day[1]`, `Test`), each with five 
 132 bytes, the hour first, then the colour, its strength and the direction) and the sky's, the
 clouds', the fog's and the frame effects' key frames, for hours 0 to 21. The game's start script
 sets `tod_SetTimeOfDay(12.5)` and `tod_SetSpeed(1)`. The alpha mod's script
-(`game/p1/console.cpp`, `THEORDER_BETA` with `e190`) keeps the hour at 19.0.
+(`game/p1/console.cpp`, `THEORDER_BETA` with `e180`) keeps the hour at 18.0 (the sun golden and as strong as at noon:
+1.0, 0.87, 0.61 at 1.5; 19.0, kept until b86, was too dark).
 
 ## Frame rates above 60
 

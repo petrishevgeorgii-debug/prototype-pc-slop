@@ -249,8 +249,8 @@ __port_beta = function(flags)
     end
   end
   -- The alpha mod's evening (e and the hour x 10): the footage is a golden evening, and the game
-  -- has one: its day profile has key frames for all 24 hours (manhattan_tod: the sun at 19 is
-  -- low and orange), and the game itself starts at 12.5 with the clock running at speed 1. The
+  -- has one: its day profile has key frames for all 24 hours (manhattan_tod: the sun at 18 is
+  -- low and golden), and the game itself starts at 12.5 with the clock running at speed 1. The
   -- hour is looked at once a second and set back to the evening when it has left it. A script of
   -- the game's that moves the clock itself (the hour is off again within seconds, three times)
   -- is left to it for two minutes: nothing of the game's waits for an hour that never comes.

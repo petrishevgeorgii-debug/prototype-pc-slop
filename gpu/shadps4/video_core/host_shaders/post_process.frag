@@ -77,10 +77,10 @@ const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
 // scripts/proto_alpha.py (MINIMAP_CENTRE, PLATE; tests/test_proto_alpha.py holds the two together).
 const vec2 plate_centre = vec2(0.16667, 0.81667);
 const vec3 plate_sides[8] = vec3[8](
-    vec3(-0.1215, -0.9926, 0.09273), vec3(0.4903, -0.8716, 0.08640),
-    vec3(0.9578, -0.2873, 0.07051), vec3(0.9842, 0.1772, 0.07245),
-    vec3(0.5870, 0.8096, 0.09209), vec3(-0.4122, 0.9111, 0.09768),
-    vec3(-0.9586, 0.2846, 0.07431), vec3(-0.9721, -0.2346, 0.07826));
+    vec3(0.0000, -1.0000, 0.08611), vec3(0.7071, -0.7071, 0.08611),
+    vec3(1.0000, -0.0000, 0.08611), vec3(0.7071, 0.7071, 0.08611),
+    vec3(0.0000, 1.0000, 0.08611), vec3(-0.7071, 0.7071, 0.08611),
+    vec3(-1.0000, -0.0000, 0.08611), vec3(-0.7071, -0.7071, 0.08611));
 
 // How far this pixel is out of the plate: 0 on it, 1 from three thousandths of the picture's
 // height off it.
