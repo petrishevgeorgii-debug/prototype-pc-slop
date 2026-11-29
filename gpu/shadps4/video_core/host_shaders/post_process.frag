@@ -75,7 +75,7 @@ const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
 // The alpha minimap's plate on a 16:9 picture, in units of the picture's height: its middle, and
 // its eight sides (the way out of each, and how far it is from the middle). From
 // scripts/proto_alpha.py (MINIMAP_CENTRE, PLATE; tests/test_proto_alpha.py holds the two together).
-const vec2 plate_centre = vec2(0.11944, 0.84167);
+const vec2 plate_centre = vec2(0.16667, 0.81667);
 const vec3 plate_sides[8] = vec3[8](
     vec3(-0.1215, -0.9926, 0.09273), vec3(0.4903, -0.8716, 0.08640),
     vec3(0.9578, -0.2873, 0.07051), vec3(0.9842, 0.1772, 0.07245),

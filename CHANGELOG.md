@@ -5,7 +5,14 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b85 that led to it, newest first:
+The test builds b1-b86 that led to it, newest first:
+
+### Changed (b86)
+- **The star round the alpha minimap takes its shape from the picture its player sent** (b85's picture seen: "the star by the minimap is not the right shape, go by the screenshot I sent you"; that screenshot is of a minimap someone drew after the same footage, and he had first said to go by the video). The picture was enlarged four times under a grid and its edge read off about the middle of its map (`TIPS`, `SKIN` in `scripts/proto_alpha.py`): the top thorn up and a little to the left; from it the edge comes down onto the plate's top, runs along it to **a shoulder past the plate's top right corner**, and down to the right thorn (24 degrees below level; b85's hung lower and its edge kept to the plate's rim, with no shoulder); the bottom thorn is **a long thin stem straight down**, the left one straight to the left; the three other sides are hollow curves that come in to the plate. At the picture's own size the star takes the footage's plate as it is.
+- **The whole star is on the screen**: the plate's middle is (120, 588) for b85's (86, 606), where two thorns ran off the screen as the footage's do and the star did not read as one. The red opening's copy of the plate (`post_process.frag`) moved with it.
+- The skin is denser (alpha 138 of 255 for 104), as the picture's. The health bar's emblem is the same star, smaller, turned so that its right thorn runs into the bar.
+- The plate, its rim, the map and the health bar are b85's.
+- Seen on a picture made here from the patched movie beside the screenshot. Not seen in the game.
 
 ### Changed (b85)
 - b84 seen in the game: the models work ("imba"). "The minimap's interface is still not like it, and I want you to keep the health bar, but in the alpha's style"; then a picture of another mod's minimap ("the star by the minimap is done better here") and "but go by the video all the same".

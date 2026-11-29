@@ -15,9 +15,13 @@ its plate an egg):
     heavier, on dark blocks; five or six streets down the plate when Alex stands, more as he
     runs;
   - the plate sits in a skin stretched out to four thorns: up and a little to the left, to the
-    right and down, down, and to the left (the last two run off the screen). The skin's edge is
-    a pale line about three units wide which is the plate's own rim along the plate's top and
-    right, and stands off it elsewhere; the skin between is a grey veil.
+    right and down, down, and to the left. The skin is a veil with a pale edge about three units
+    wide.
+
+The skin's own shape is not the footage's any more but that of a minimap drawn after it, which
+its player sent a picture of (b86): the footage is too soft to show the edge between the thorns,
+and what was traced from it (b85) he found the wrong shape. The whole star is on the screen (in
+the footage two of its thorns run off it).
 
 The footage has no health bar. The mod keeps the game's, in the same hand (asked for: "keep the
 health bar, but in the alpha's style"): a small star of the same skin with the game's own
@@ -44,7 +48,7 @@ import proto_beta as pb
 import proto_menu as pm
 
 # The minimap in the footage, in the HUD's 1280 x 720.
-MINIMAP_CENTRE = (86.0, 606.0)     # the plate's middle (the game's ring: 178, 589)
+MINIMAP_CENTRE = (120.0, 588.0)    # the plate's middle: the whole star on the screen (the game's ring: 178, 589)
 MINIMAP_SCALE = 0.76               # the minimap's size: the marks the game keeps at its ring's edge sit on the plate's sides
 MINIMAP_ORIGIN = (6.0, -4.0)       # what the map and its marks turn about, from the minimap's own origin
 OVERLAY_SCALE = 1.3                # the overlay's picture drawn this much larger: room for the thorns
@@ -59,18 +63,20 @@ CORNER = 6.0                       # how far from its point a corner is cut and 
 RIM = 5.0                          # the rim's width
 CLIP = 0.945                       # the map's mask: the outline this much smaller (its edge under the rim)
 # The skin's edge: its four thorns' tips about the plate's middle, and from each tip to the next
-# (clockwise) the points the edge passes. From the top thorn it comes down onto the plate's top,
-# is the plate's rim round its top right corner and down its right side (the points there lie
-# under the rim: the plate's own edge is the line), and leaves it for the right thorn; on the
-# other three sides it stands some fifteen units off the plate.
-TIPS = {'top': (-46, -106), 'right': (102, 68), 'bottom': (-20, 122), 'left': (-100, 4)}
-SKIN = (('top', ((-31, -82), (-14, -72), (4, -64), (34, -47), (49, -10), (50, 16), (64, 38))),
-        ('right', ((72, 56), (48, 54), (28, 63), (10, 78), (-3, 96))),
-        ('bottom', ((-30, 97), (-32, 78), (-45, 51), (-67, 26), (-86, 11))),
-        ('left', ((-86, -8), (-67, -30), (-55, -55), (-49, -80))))
+# (clockwise) the points the edge passes. Traced from a picture its player sent of a minimap
+# drawn after the same footage ("the star is done better here"; b85's, traced from the footage
+# itself, he found the wrong shape): from the top thorn the edge comes down onto the plate's top,
+# runs along it to a shoulder past the plate's top right corner, and down to the right thorn; the
+# other three sides are hollow curves that come in to the plate between the thorns. The bottom
+# thorn is a long thin stem.
+TIPS = {'top': (-50, -109), 'right': (105, 47), 'bottom': (-2, 124), 'left': (-112, -7)}
+SKIN = (('top', ((-43, -85), (-30, -70), (-5, -67), (35, -66), (55, -63), (63, -52), (66, -25), (72, 25), (85, 37))),
+        ('right', ((85, 41), (67, 43), (50, 53), (35, 67), (20, 80), (10, 90), (5, 106))),
+        ('bottom', ((-8, 106), (-9, 90), (-15, 75), (-30, 60), (-45, 47), (-60, 35), (-75, 23), (-93, 10))),
+        ('left', ((-95, -17), (-80, -25), (-67, -40), (-58, -60), (-53, -85))))
 LINE = (226, 220, 204)             # the skin's edge: a pale bone
 LINE_WIDTH = 3.0                   # ... its width
-VEIL = ((176, 172, 162), 104)      # the skin: its colour and alpha
+VEIL = ((190, 186, 174), 138)      # the skin: its colour and alpha
 RIM_GREY = (184, 180, 168)         # the plate's rim
 MAP_STREET, MAP_BLOCK = (246, 246, 241), (50, 48, 46)
 MAP_ALPHA = (168, 120)             # the blocks' alpha and the water's (the plate under them is see-through too)
@@ -374,7 +380,7 @@ BAR_FILL = (244, 242, 234)
 BAR_PLATE_ALPHA = 226
 EMBLEM_GROW = 1.25      # the emblem's picture drawn this much larger: room for its thorns
 EMBLEM_SCALE = 0.31     # the emblem's star: the minimap's this much smaller ...
-EMBLEM_TURN = -39.0     # ... and turned, so that its right thorn runs into the bar
+EMBLEM_TURN = -30.2     # ... and turned, so that its right thorn runs into the bar
 
 
 def _tint(colour, alpha=256):

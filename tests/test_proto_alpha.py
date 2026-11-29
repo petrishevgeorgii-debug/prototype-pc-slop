@@ -302,32 +302,38 @@ class OutlineTests(unittest.TestCase):
         self.assertEqual(pa.shape_polygon(body), points)
         self.assertIsNone(pa.shape_polygon(struct.pack('<H', 7) + b'\x08\0' + b'\x01\0\xff\xff\xff\0\x10\0'))
 
-    def test_the_skin_runs_out_into_four_thorns_and_is_the_plates_rim_on_its_right(self):
+    def test_the_skin_runs_out_into_four_thorns_with_a_shoulder_past_the_plates_corner(self):
         edge = pa.skin()
         plate = pa.outline()
         for name, tip in pa.TIPS.items():                   # each tip is a point of the edge, and its farthest thereabouts
             self.assertIn(tuple(float(v) for v in tip), edge, name)
-        self.assertEqual(max(edge, key=lambda p: math.hypot(*p)), tuple(float(v) for v in pa.TIPS['bottom']))
-        # the thorns as the footage has them: up and a little left, right and down, down, left
+        # the thorns: up and a little left, right and down, straight down, straight left
         self.assertTrue(pa.TIPS['top'][1] < -100 and -60 < pa.TIPS['top'][0] < -30)
-        self.assertTrue(pa.TIPS['right'][0] > 95 and pa.TIPS['right'][1] > 55)
-        self.assertTrue(pa.TIPS['bottom'][1] > 115 and abs(pa.TIPS['bottom'][0]) < 30)
-        self.assertTrue(pa.TIPS['left'][0] < -95 and abs(pa.TIPS['left'][1]) < 15)
-        # two of them run off the screen, as the footage's do
-        self.assertLess(pa.MINIMAP_CENTRE[0] + pa.TIPS['left'][0], 0)
-        self.assertGreater(pa.MINIMAP_CENTRE[1] + pa.TIPS['bottom'][1], 720)
+        self.assertTrue(pa.TIPS['right'][0] > 95 and 30 < pa.TIPS['right'][1] < 60)
+        self.assertTrue(pa.TIPS['bottom'][1] > 115 and abs(pa.TIPS['bottom'][0]) < 10)
+        self.assertTrue(pa.TIPS['left'][0] < -100 and abs(pa.TIPS['left'][1]) < 15)
+        # the whole star is on the screen
+        for x, y in edge:
+            self.assertTrue(4 < pa.MINIMAP_CENTRE[0] + x < 1276 and 4 < pa.MINIMAP_CENTRE[1] + y < 716, (x, y))
+        # ... and in the overlay's picture
+        self.assertLess(max(max(abs(x), abs(y)) for x, y in edge), pa.OVERLAY_HALF * pa.MINIMAP_SCALE * pa.OVERLAY_SCALE)
 
-        def inside(x, y):                                   # of the convex plate
+        def inside(points, x, y):                           # of a convex outline
             return all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0
-                       for (x0, y0), (x1, y1) in zip(plate, plate[1:] + plate[:1]))
-        under = [p for p in edge if inside(*p)]
-        self.assertTrue(under)                              # along the plate's top right and right it lies under the rim
-        self.assertTrue(all(x > -10 and y < 30 for x, y in under), under)
-        # ... and no deeper than the rim is wide
+                       for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]))
+        # past the plate's top right corner the skin has a shoulder
+        self.assertTrue(any(x > 50 and y < -55 for x, y in edge))
+        # where the edge comes in to the plate it lies under the rim, no deeper
+        under = [p for p in edge if inside(plate, *p)]
+        self.assertTrue(under)
         rim = pa.outline(1 - (pa.RIM + 1.5) / pa.PLATE_HALF)
         for x, y in under:
-            self.assertFalse(all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0
-                                 for (x0, y0), (x1, y1) in zip(rim, rim[1:] + rim[:1])), (x, y))
+            self.assertFalse(inside(rim, x, y), (x, y))
+        # between each two thorns the edge comes in to the plate: a star, not a square
+        names = [name for name, _ in pa.SKIN]
+        for i, (name, way) in enumerate(pa.SKIN):
+            side = pa._through([pa.TIPS[name], *way, pa.TIPS[names[(i + 1) % len(names)]]])
+            self.assertLess(min(math.hypot(x - px, y - py) for x, y in side for px, py in plate), 18, name)
         # a turned, smaller one (the emblem's): the same shape
         small = pa.skin(0.5, 90)
         self.assertEqual(len(small), len(edge))
@@ -353,15 +359,15 @@ class PictureTests(unittest.TestCase):
             self.assertTrue(a > 215 and min(r, g, b) > 140, (x, y, r, g, b, a))
         for name, (x, y) in pa.TIPS.items():                             # the thorns: pale near their tips, in the picture
             d = math.hypot(x, y)
-            px, py = x * (d - 9) / d, y * (d - 9) / d
-            near = [at(px + dx, py + dy) for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2)]
+            px, py = x * (d - 5) / d, y * (d - 5) / d
+            near = [at(px + dx, py + dy) for dx in (-3, -2, -1, 0, 1, 2, 3) for dy in (-3, -2, -1, 0, 1, 2, 3)]
             self.assertTrue(any(p[3] > 180 and min(p[:3]) > 170 for p in near), (name, near))
             self.assertLess(abs(x) * k, 254)
             self.assertLess(abs(y) * k, 254)
         # the skin between the plate and its edge is a veil: grey, see-through
-        for x, y in [(tx * 0.72, ty * 0.72) for tx, ty in pa.TIPS.values()]:
+        for x, y in ((-47, -80), (52, -55), (0, 95), (-85, -5)):        # in three thorns and the shoulder
             r, g, b, a = at(x, y)
-            self.assertTrue(60 < a < 150 and min(r, g, b) > 120, (x, y, r, g, b, a))
+            self.assertTrue(abs(a - pa.VEIL[1]) < 12 and min(r, g, b) > 120, (x, y, r, g, b, a))
         for x, y in ((75, -60), (-95, -70), (95, 20), (40, 110)):       # past the edge: nothing
             self.assertLess(at(x, y)[3], 20, (x, y))
         self.assertEqual(frame.getpixel((2, 2))[3], 0)
@@ -419,7 +425,7 @@ class PictureTests(unittest.TestCase):
         tip = (x * pa.EMBLEM_SCALE, y * pa.EMBLEM_SCALE)
         self.assertIn(tip, [(round(px, 9), round(py, 9)) for px, py in pa.skin(pa.EMBLEM_SCALE, pa.EMBLEM_TURN)] + [tip])
         self.assertGreater(tip[0], 34)
-        self.assertLess(abs(tip[1] + 3.8), 3.0)                          # at the bar's own height (its middle is 3.8 above the emblem's)
+        self.assertLess(abs(tip[1] + 3.8), 1.0)                          # at the bar's own height (its middle is 3.8 above the emblem's)
         self.assertLess(tip[0] * k, 64)                                  # inside the picture
         self.assertEqual(made.getpixel((1, 1))[3], 0)
 
