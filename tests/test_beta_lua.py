@@ -68,7 +68,7 @@ frames('', 2)
 show('off')
 ''')
         dist, x, y, z, low = self.numbers(out['alpha'])
-        self.assertAlmostEqual(dist, 4.0 * 1.6, places=2)       # Alex a third of the picture, not half
+        self.assertAlmostEqual(dist, 4.0 * 1.5, places=2)       # Alex a third of the picture, not half
         self.assertEqual((x, y, z), (0.0, 0.1, 0.0))             # in the middle; the height the game's
         self.assertEqual(low, 3.4)                               # the game's own
         # ... what the game's camera reads, once in the log
@@ -88,7 +88,7 @@ frames('a', 600, 40)
 show('running')
 ''')
         self.assertLess(self.numbers(out['first'])[0], 4.0 * 1.05)
-        self.assertAlmostEqual(self.numbers(out['running'])[0], 4.0 * 1.6, places=2)
+        self.assertAlmostEqual(self.numbers(out['running'])[0], 4.0 * 1.5, places=2)
 
     def test_the_2008_camera_is_as_it_was(self):
         out = run('''
@@ -110,8 +110,25 @@ show('running')
 frames('ca', 600)
 show('both')
 ''')
-        self.assertAlmostEqual(self.numbers(out['both'])[0], 4.0 * 1.6, places=2)
+        self.assertAlmostEqual(self.numbers(out['both'])[0], 4.0 * 1.5, places=2)
         self.assertEqual(self.numbers(out['both'])[1], 0.0)
+
+    def test_the_alphas_hour_is_set_and_told(self):
+        out = run('''
+local hour = 12.5
+function tod_GetTimeOfDay() return hour end
+function tod_SetTimeOfDay(h) hour = h end
+function go_GetHealth() return 10 end
+function go_GetMaxHealth() return 100 end
+frames('he160', 3)
+print('hour ' .. hour)
+for i, line in ipairs(said) do print('said' .. i .. ' ' .. line) end
+''')
+        self.assertEqual(float(out['hour']), 16.0)
+        self.assertTrue(out['said1'].startswith('tod 16.00|'))               # the hour first, then what was done, once
+        self.assertIn('it was 12.5, is 16.0', out['said1'])
+        self.assertEqual(out['said2'], 'tod 16.00')
+        self.assertNotIn('hp', ' '.join(out.values()))                       # (no health for the screen's edges since b93)
 
     def test_a_vehicles_own_distance_is_left_alone(self):
         out = run('''

@@ -170,9 +170,11 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // made from Lua every frame of the HUD screen; each guarded, so a build without one of them just
 // goes without. 'a' the alpha mod's camera, which comes before 'c': the earliest footage's, far
 // enough for Alex to stand a third of the picture's height (in the game he stands half of it)
-// and straight behind him; what the game's own camera reads goes to the log once, to set it by. 'l' the engine's light: the game's second day profile (tod_BlendTo). 'h' and
-// 'e<hour x 10>' are the alpha mod's: Alex's health and the engine's hour for the presenter,
-// and the engine's evening light (tod_SetTimeOfDay).
+// and straight behind him; what the game's own camera reads goes to the log once, to set it by.
+// 'l' the engine's light: the game's second day profile (tod_BlendTo). 'e<hour x 10>' is the
+// alpha mod's: the engine's hour (tod_SetTimeOfDay), which goes to the presenter as well. (Until
+// b93 'h' sent Alex's health too, for a red opening that closed in on the picture as he was
+// hurt: it came up over the game's scenes, and was asked to be taken out.)
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -210,10 +212,12 @@ __port_beta = function(flags)
       local target = math.min(speed / 30, 1)
       B.k = (B.k or 0) + (target - (B.k or 0)) * 0.04
       -- The alpha's: one distance, at rest and at speed (the footage's Alex is as tall running
-      -- as standing), eased in over the first second.
+      -- as standing), eased in over the first second. 1.5: the game's camera reads a distance
+      -- of 4.0 and 80 degrees across (b92's log), at which Alex stands half the picture's
+      -- height, and the footage's stands a third of it (0.34 on twelve frames).
       local d = B.base * (1.18 + 0.22 * B.k)
       if alpha then
-        B.far = (B.far or 1) + (1.6 - (B.far or 1)) * 0.05
+        B.far = (B.far or 1) + (1.5 - (B.far or 1)) * 0.05
         d = B.base * B.far
       end
       cm_SetCameraBaseDist(0, d)
@@ -284,8 +288,8 @@ __port_beta = function(flags)
     end
   end
   -- The alpha mod's evening (e and the hour x 10): the footage is a golden evening, and the game
-  -- has one: its day profile has key frames for all 24 hours (manhattan_tod: the sun at 18 is
-  -- low and golden), and the game itself starts at 12.5 with the clock running at speed 1. The
+  -- has one: its day profile has key frames for all 24 hours (manhattan_tod), and the game itself
+  -- starts at 12.5 with the clock running at speed 1. The mod's hour is 16.0 (the launcher). The
   -- hour is looked at once a second and set back to the evening when it has left it. A script of
   -- the game's that moves the clock itself (the hour is off again within seconds, three times)
   -- is left to it for two minutes: nothing of the game's waits for an hour that never comes.
@@ -313,7 +317,7 @@ __port_beta = function(flags)
             if ok2 and type(after) == 'number' then now = after end
             if not B.hourTold and #errors == 0 then
               B.hourTold = true
-              B.say = string.format('Alpha: the engine\'s evening light: the hour was %.1f, is %.1f', before, now)
+              B.say = string.format('Alpha: the engine\'s own light of the hour: it was %.1f, is %.1f', before, now)
             end
           end
         end
@@ -322,33 +326,12 @@ __port_beta = function(flags)
     end
     tod = B.hour
   end
-  -- The alpha mod's HUD shows Alex's health at the picture's edges too: it goes to the port each frame, as
-  -- "hp <part of his full health>", before any message.
-  local hp = nil
-  if string.find(flags, 'h', 1, true) and go_GetHealth and go_GetMaxHealth and PLAYER_1 then
-    local ok, now, full = pcall(function() return go_GetHealth(PLAYER_1), go_GetMaxHealth(PLAYER_1) end)
-    if ok and type(now) == 'number' and type(full) == 'number' and full > 0 then
-      hp = string.format('hp %.3f', math.max(0, math.min(1, now / full)))
-      -- ... and whether one of the game's scenes is on (its scripts run them on camera 0 with
-      -- the HUD away): no red then.
-      if cm_IsScriptedCameraActive then
-        local ok2, scene = pcall(cm_IsScriptedCameraActive, 0)
-        hp = hp .. ((ok2 and scene == true) and ' scene 1' or ' scene 0')
-        if not B.sceneTold and not B.say then  -- once in the log: what the game answers
-          B.sceneTold = true
-          B.say = 'Alpha: the scripted camera reads ' .. (ok2 and (type(scene) .. ' ' .. tostring(scene)) or ('an error: ' .. tostring(scene)))
-        end
-      end
-    end
-  end
   local say = nil
   if #errors > 0 then say = table.concat(errors, '; ')
   elseif B.say then say = B.say; B.say = nil
   elseif B.cameraSay then say = B.cameraSay; B.cameraSay = nil end
-  -- the values for the port first ("hp 0.412 scene 0 tod 19.00"), then any message after a bar
-  local values = hp
-  if tod then values = (values and (values .. ' ') or '') .. string.format('tod %.2f', tod) end
-  if values then return say and (values .. '|' .. say) or values end
+  -- the values for the port first ("tod 16.00"), then any message after a bar
+  if tod then return say and (string.format('tod %.2f', tod) .. '|' .. say) or string.format('tod %.2f', tod) end
   return say
 end
 )LUA";
@@ -393,35 +376,16 @@ void BetaRun(const char* flags) {
     Guest::Call<void>(kPushString, manager, flags);
     if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
         const char* text = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
-        // The game's values for the presenter come first ("hp 0.412 scene 0 tod 19.00"), then any
-        // message after a bar.
+        // The game's values for the presenter come first ("tod 16.00"), then any message after a
+        // bar.
         const TheOrderGameMenu* menu = Native::Menu();
         bool values = false;
-        while (text) {
-            int which = -1;
-            std::size_t skip = 0;
-            if (std::strncmp(text, "hp ", 3) == 0) {
-                which = THEORDER_VALUE_HEALTH, skip = 3;
-            } else if (std::strncmp(text, "tod ", 4) == 0) {
-                which = THEORDER_VALUE_HOUR, skip = 4;
-            } else if (std::strncmp(text, "scene ", 6) == 0) {
-                which = THEORDER_VALUE_SCENE, skip = 6;
-            } else {
-                break;
-            }
+        while (text && std::strncmp(text, "tod ", 4) == 0) {
             char* end = nullptr;
-            const float value = std::strtof(text + skip, &end);
-            if (!end || end == text + skip) break;
-            if (menu && menu->game_value) menu->game_value(which, value);
+            const float value = std::strtof(text + 4, &end);
+            if (!end || end == text + 4) break;
+            if (menu && menu->game_value) menu->game_value(THEORDER_VALUE_HOUR, value);
             values = true;
-            if (which == THEORDER_VALUE_HEALTH) {
-                static bool told = false;
-                if (!told) {
-                    std::printf("Alpha: Alex's health goes to the screen's edges (%.2f now)\n", value);
-                    std::fflush(stdout);
-                    told = true;
-                }
-            }
             text = end;
             while (*text == ' ') ++text;
         }

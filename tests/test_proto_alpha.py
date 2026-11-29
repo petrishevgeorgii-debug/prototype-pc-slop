@@ -299,11 +299,6 @@ class OutlineTests(unittest.TestCase):
         widest = max(points, key=lambda q: math.hypot(*q))
         self.assertTrue(165 <= math.degrees(math.atan2(widest[1], widest[0])) % 360 <= 225)
         self.assertGreater(math.hypot(*widest), pa.PLATE_HALF + 8)
-        # the eight sides the shader keeps clear: the plate lies in them, touching each
-        for (x0, y0), (x1, y1) in zip(pa.PLATE, pa.PLATE[1:] + pa.PLATE[:1]):
-            nx, ny = (y1 - y0) / math.hypot(x1 - x0, y1 - y0), -(x1 - x0) / math.hypot(x1 - x0, y1 - y0)
-            away = nx * x0 + ny * y0
-            self.assertAlmostEqual(max(abs(nx * x + ny * y) for x, y in points if (nx * x + ny * y) * away > 0), abs(away), delta=0.05)
 
     def test_a_shape_of_straight_edges_reads_back(self):
         points = [(-1234, -900), (800, -1500), (1700, 20), (40, 1999), (-1500, 300)]
@@ -923,30 +918,6 @@ class MenusTests(unittest.TestCase):
         self.assertTrue(bar[0] > bar[1] > bar[2] and bar[0] < 0.3 and bar[2] < 0.6 * bar[0], bar)
         for stays in ((0, 0, 0), (1, 1, 1), (0.5, 0.5, 0.5), (0.2, 0.5, 0.9), (0.96, 0.72, 0.0), (0.58, 0.97, 0.6), (0.93, 0.9, 0.82)):
             self.assertEqual(self.grade(stays), stays)                               # black, white, grey, blue, gold, green, bone
-
-
-class PictureEdgeTests(unittest.TestCase):
-    """The red opening (post_process.frag) leaves the minimap's plate clear: the shader's copy of
-    the plate is the HUD's."""
-
-    def test_the_shaders_plate_is_the_huds(self):
-        import re
-        text = (Path(__file__).resolve().parents[1] / 'gpu/shadps4/video_core/host_shaders/post_process.frag').read_text()
-        centre = re.search(r'plate_centre = vec2\(([-\d.]+), ([-\d.]+)\)', text)
-        sides = re.search(r'plate_sides\[8\] = vec3\[8\]\((.*?)\);', text, re.S)
-        self.assertTrue(centre and sides)
-        self.assertAlmostEqual(float(centre.group(1)) * 720, pa.MINIMAP_CENTRE[0], delta=0.05)
-        self.assertAlmostEqual(float(centre.group(2)) * 720, pa.MINIMAP_CENTRE[1], delta=0.05)
-        planes = [tuple(float(v) for v in m) for m in re.findall(r'vec3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\)', sides.group(1))]
-        self.assertEqual(len(planes), len(pa.PLATE))
-        for (nx, ny, d), (x, y), (x1, y1) in zip(planes, pa.PLATE, pa.PLATE[1:] + pa.PLATE[:1]):
-            self.assertAlmostEqual(math.hypot(nx, ny), 1.0, delta=0.001)
-            for px, py in ((x, y), (x1, y1)):                    # both ends of the side lie on it
-                self.assertAlmostEqual(nx * px + ny * py, d * 720, delta=0.1)
-        for x, y in pa.outline(0.98):                            # the plate is inside all of them
-            self.assertTrue(all(nx * x + ny * y < d * 720 for nx, ny, d in planes))
-        for x, y in pa.TIPS.values():                            # and the thorns are outside
-            self.assertTrue(any(nx * x + ny * y > d * 720 for nx, ny, d in planes))
 
 
 class MenuTests(unittest.TestCase):

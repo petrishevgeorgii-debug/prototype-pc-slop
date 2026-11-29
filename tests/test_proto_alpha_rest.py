@@ -18,46 +18,106 @@ from test_proto_beta_popup import (ART, FLASH, FRAMES, MESSAGE, OUTRO, POPUP, TE
                                    edit_text, movie, timeline)
 
 POPUP_AT = (640.0, 590.0)       # where the made-up movie places its popup (12800, 11800 twips)
+PIECE, FLAT_P, HEALTH_P = 20, 21, 40
+TITLE_OUT, LAST = 20, FRAMES - 1        # the frame the game's title starts to leave at; the popup's last
+
+
+def fade(depth, alpha, add=None):
+    return pm.tag(26, pb._build_place({'move': 1, 'depth': depth, 'cx': ((256, 256, 256, alpha), add)}))
+
+
+def popup_movie(texts=True, text_leaves=True):
+    """The popup as the game's: scan lines (1) and a flash (28) that come in, a title (26) that
+    flashes in and leaves early, a text (24) that stays and leaves in the outro."""
+    frames = [[] for _ in range(FRAMES)]
+    frames[0] = [place(1, ART, (9200, -360), cx=((256, 256, 256, 0), None)),
+                 place(24, MESSAGE, (0, -100), name=b'mcMessage', cx=((256, 256, 256, 0), None)),
+                 place(26, TITLE, (0, -100), name=b'mcTitle', cx=((256, 256, 256, 0), None))]
+    frames[1] = [pm.tag(43, b'INTRO\0'), place(28, FLASH, (-4500, -562))]
+    frames[2] = [fade(1, 128), fade(26, 128, (128, 117, 104, 0))]
+    frames[3] = [fade(1, 256), fade(26, 256, (255, 234, 207, 0))]
+    frames[4] = [fade(24, 256, (255, 234, 207, 0))]
+    for i in range(4):                                  # the title leaves early (five and a half seconds in for the game)
+        frames[TITLE_OUT + i].append(fade(26, 192 - 64 * i))
+    frames[OUTRO].append(pm.tag(43, b'OUTRO\0'))
+    if text_leaves:
+        for i in range(4):
+            frames[LAST - 3 + i] += [fade(1, 192 - 64 * i), fade(24, 192 - 64 * i)]
+    body = b''.join(b''.join(tags) + SHOW for tags in frames)
+    popup = pm.tag(39, struct.pack('<HH', POPUP, FRAMES) + body + END)
+    head = b'GFX\x08' + b'\0\0\0\0' + b'\x08\0' + struct.pack('<HH', 0x1e00, 1)
+    movie_body = (shape(FLAT_P)
+                  + edit_text(TEXT_MESSAGE, (-2, 848.15, -2, 63.05))
+                  + edit_text(TEXT_TITLE, (-2, 847.95, -2, 30.95), text=b'<p align="right">TITLE</p>')
+                  + sprite(ART, place(1, FLAT_P)) + sprite(FLASH, place(1, FLAT_P))
+                  + sprite(MESSAGE, place(1, TEXT_MESSAGE if texts else FLAT_P, (-6100, 302)))
+                  + sprite(TITLE, place(1, TEXT_TITLE if texts else FLAT_P, (-6100, -338)))
+                  + sprite(HEALTH_P, place(1, FLAT_P))
+                  + popup
+                  + place(100, HEALTH_P, (1657, 945), name=b'healthHUD')
+                  + place(200, POPUP, (12800, 11800), name=b'popupHUD'))
+    return pm.with_length(head + movie_body + SHOW + END)
 
 
 class PopupTests(unittest.TestCase):
     def setUp(self):
-        self.game = movie()
+        self.game = popup_movie()
         self.out = pa.patch_popup(self.game)
         self.frames = timeline(self.out, POPUP)
 
-    def box(self):
-        return next(f for f in self.frames[0] if f['depth'] == 2)
-
-    def test_a_dark_box_lies_where_the_footages_does(self):
-        self.assertTrue(pa.has_popup(self.out))
-        self.assertFalse(pa.has_popup(self.game))
-        box = self.box()
-        self.assertNotIn(box['char'], pb._char_ids(self.game))            # a new shape
-        code, body, end = pa.shape_tag(self.out, box['char'])
-        x0, y0, x1, y1 = pa.POPUP_BOX
-        on_screen = [(x / 20 + POPUP_AT[0], y / 20 + POPUP_AT[1]) for x, y in pa.shape_polygon(self.out[body:end])]
-        self.assertEqual(on_screen, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-        self.assertEqual(box['matrix'], (65536, 65536, 0, 0, 0, 0))
-        self.assertEqual(box['cx'][0][3], 0)                              # nothing until the popup comes
-        self.assertLess(2, min(f['depth'] for f in self.frames[0] if f.get('name') in pa.POPUP_TEXTS))
-
-    def test_the_box_comes_and_goes_with_the_popup(self):
-        alpha = []
-        now = 0
+    def seen(self, depth):
+        """The alpha of a depth's place, frame by frame."""
+        out, now = [], None
         for frame in self.frames:
             for f in frame:
-                if f['depth'] == 2 and f.get('cx'):
+                if f['depth'] == depth and f.get('cx') and f['cx'][0]:
                     now = f['cx'][0][3]
-            alpha.append(now)
-        intro = 1                                                         # the made-up movie's INTRO
-        self.assertEqual(alpha[intro], 0)
-        self.assertEqual(alpha[intro + pa.POPUP_FADE], pa.POPUP_DARK)
-        self.assertEqual(alpha[OUTRO], pa.POPUP_DARK)                     # still there as the texts leave
-        self.assertEqual(alpha[OUTRO + 2 * pa.POPUP_FADE], 0)
-        self.assertEqual(alpha[-1], 0)
+            out.append(now)
+        return out
+
+    def test_a_dark_plate_between_two_pale_lines(self):
+        self.assertTrue(pa.has_popup(self.out))
+        self.assertFalse(pa.has_popup(self.game))
+        first = {f['depth']: f for f in self.frames[0]}
+        x0, y0, x1, y1 = pa.POPUP_BOX
+        half = pa.POPUP_EDGE[0] / 2
+        for depth, (top, low), colour in zip(pa.POPUP_DEPTHS, ((y0, y1), (y0 - half, y0 + half), (y1 - half, y1 + half)),
+                                             (pa.PLATE_DARK[0], pa.LINE, pa.LINE)):
+            part = first[depth]
+            self.assertNotIn(part['char'], pb._char_ids(self.game))          # a new shape
+            code, body, end = pa.shape_tag(self.out, part['char'])
+            on_screen = [(x / 20 + POPUP_AT[0], y / 20 + POPUP_AT[1]) for x, y in pa.shape_polygon(self.out[body:end])]
+            for got, want in zip(on_screen, [(x0, top), (x1, top), (x1, low), (x0, low)]):
+                self.assertAlmostEqual(got[0], want[0], delta=0.06)
+                self.assertAlmostEqual(got[1], want[1], delta=0.06)
+            self.assertEqual(part['matrix'], (65536, 65536, 0, 0, 0, 0))
+            self.assertEqual(part['cx'][0][3], 0)                              # nothing until the popup comes
+            self.assertEqual(tuple(round(v * 255 / 256) for v in part['cx'][0][:3]), colour)
+        self.assertLess(max(pa.POPUP_DEPTHS), min(f['depth'] for f in self.frames[0] if f.get('name') in pa.POPUP_TEXTS))
+        # in the corner beside the map, clear of the screen's bottom, only as tall as two texts
+        self.assertLess(y1, 716)
+        self.assertLess(y1 - y0, 90)
+        self.assertGreater(x0, pa.MINIMAP_CENTRE[0] + 115)
+
+    def test_the_plate_comes_with_the_title_and_goes_with_the_text(self):
+        plate, text, title = self.seen(pa.POPUP_DEPTHS[0]), self.seen(24), self.seen(26)
+        intro = 1
+        self.assertEqual(plate[intro], 0)
+        self.assertEqual(plate[intro + pa.POPUP_FADE], pa.POPUP_DARK)
+        self.assertEqual(plate[OUTRO], pa.POPUP_DARK)
+        self.assertEqual(sorted(plate[intro:intro + pa.POPUP_FADE + 1]), plate[intro:intro + pa.POPUP_FADE + 1])
+        for frame in range(LAST - 3, LAST + 1):                               # as much of the plate as of the text
+            self.assertEqual(plate[frame], round(pa.POPUP_DARK * text[frame] / 256), frame)
+            self.assertEqual(self.seen(pa.POPUP_DEPTHS[1])[frame], round(pa.POPUP_EDGE[1] * text[frame] / 256))
+        self.assertEqual(plate[LAST], 0)
         self.assertEqual(len(self.frames), FRAMES)
-        self.assertEqual(sorted(alpha[intro:intro + pa.POPUP_FADE + 1]), alpha[intro:intro + pa.POPUP_FADE + 1])
+
+    def test_the_title_stays_as_long_as_the_text(self):
+        title, text = self.seen(26), self.seen(24)
+        self.assertEqual(title[3], 256)                                        # in as the game's
+        self.assertEqual(title[TITLE_OUT:LAST - 3], [256] * (LAST - 3 - TITLE_OUT))   # the game's early way out: not taken
+        self.assertEqual(title[LAST - 3:], text[LAST - 3:])                   # out with the text
+        self.assertEqual(title[LAST], 0)
 
     def test_the_games_lines_and_flash_are_never_seen(self):
         for frame in self.frames:
@@ -68,7 +128,7 @@ class PopupTests(unittest.TestCase):
         self.assertGreaterEqual(len(seen), 4)                             # placed and moved as before
         self.assertTrue(all(f.get('cx') for f in seen))
 
-    def test_the_title_and_the_text_are_set_from_the_left_at_the_boxs_top(self):
+    def test_the_title_and_the_text_are_set_from_the_left_in_the_plate(self):
         for name, sprite_id, text, line in ((b'mcTitle', TITLE, TEXT_TITLE, 0.0), (b'mcMessage', MESSAGE, TEXT_MESSAGE, pa.POPUP_LINE)):
             left, right, top, bottom, align = pb.text_field(self.out, text)
             self.assertEqual(align, 0)
@@ -79,15 +139,16 @@ class PopupTests(unittest.TestCase):
             y = POPUP_AT[1] + holder['matrix'][5] / 20 + inner['matrix'][5] / 20 + top
             self.assertAlmostEqual(x, pa.POPUP_BOX[0] + pa.POPUP_PAD[0], delta=0.06)
             self.assertAlmostEqual(y, pa.POPUP_BOX[1] + pa.POPUP_PAD[1] + line, delta=0.06)
+            self.assertLess(y + (50 if line else 28), pa.POPUP_BOX[3])         # a title's line, a text's two lines: in the plate
             for code, _, body, end in pm.tags(self.out, pm.movie_start(self.out), len(self.out)):
                 if code == 37 and struct.unpack_from('<H', self.out, body)[0] == text:
                     at = pb._colour_at(self.out, body)
                     self.assertEqual(tuple(self.out[at:at + 3]), pa.POPUP_TEXTS[name])
-        self.assertLess(pa.POPUP_BOX[0] + pa.POPUP_PAD[0] + pa.POPUP_WIDE, pa.POPUP_BOX[2])   # the text ends in the box
+        self.assertLess(pa.POPUP_BOX[0] + pa.POPUP_PAD[0] + pa.POPUP_WIDE, pa.POPUP_BOX[2])   # the text ends in the plate
 
     def test_a_popup_laid_out_otherwise_is_left_alone(self):
-        other = movie(texts=False)
-        self.assertEqual(pa.patch_popup(other), other)
+        for other in (popup_movie(texts=False), popup_movie(text_leaves=False), movie()):   # (the last: the 2008 tests' popup, whose text never leaves)
+            self.assertEqual(pa.patch_popup(other), other)
         self.assertEqual(pa.patch_popup(self.out), self.out)              # and one already made
 
 

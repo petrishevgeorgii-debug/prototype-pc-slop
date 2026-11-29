@@ -61,9 +61,6 @@ GONE = (b'perceptionHUD', b'awarenessHUD')
 # skin on that side). WINDOW: its radius every 15 degrees, clockwise on the screen from the right.
 PLATE_HALF = 62.0                  # its radius where it is round
 WINDOW = (62, 62, 62, 62, 62, 62, 62, 62, 62, 62, 62, 66, 70.5, 72, 71, 69, 66, 63, 61.5, 61, 61.5, 62, 62, 62)
-# The eight sides about it that the red opening's shader keeps clear (post_process.frag): the
-# plate lies in them, touching each; clockwise from its top left corner.
-PLATE = ((-36.69, -61.64), (26.04, -61.64), (62.0, -25.68), (62.0, 25.68), (25.68, 62.0), (-25.68, 62.0), (-70.99, 16.69), (-70.99, -27.33))
 RIM = 3.0                          # the rim's width
 CLIP = 0.97                        # the map's mask: the outline this much smaller (its edge under the rim)
 # The skin's edge, about the plate's middle: its corners, and from each to the next (clockwise)
@@ -282,7 +279,7 @@ def has_bar(data):
 
 def alpha_hud(data):
     """protohud.gfx as the alpha's, or None when the HUD is not laid out as the game's: all of
-    it or none (the map's zoom, the picture's red edges and the pictures are made for it)."""
+    it or none (the map's zoom and the pictures are made for it)."""
     made = patch_hud(data)
     return made if has_plate(made) else None
 
@@ -715,31 +712,60 @@ def _define_first(data, tags):
 # minimap to near the right edge and down to the screen's bottom, the text small and white at
 # the box's top left (measured on three frames set straight: the box 280 to 1105 across and from
 # 602 down, the text from 292, 636). The game's popup is a title and a text set from the right
-# over red scan lines that slide in. Here the game's popup keeps its timeline (its title and its
-# text come and go as they did) and is laid out as the footage's: the scan lines and the flash
-# are never seen, a dark box of the movie's own comes and goes with the texts, and the title
-# (white) and the text (bone) are set from the left at the box's top left.
-POPUP_BOX = (280.0, 602.0, 1105.0, 720.0)   # the box on the screen: left, top, right, bottom
+# over red scan lines that slide in; its title leaves after five and a half seconds and the text stays
+# alone until the end.
+#
+# b92 made the footage's box as it is: a bare dark rectangle down to the screen's edge, most of
+# it empty, the text left hanging on its second line once the title had gone, and gone itself
+# before its text was ("a little strange", it was said). Since b93 it is a plate in the hand of
+# the HUD's other plates (the health bar's, the main menu's): dark between two pale lines, as
+# wide as the footage's box and where the footage's text is, only as tall as its two texts; the
+# title (white) and the text (bone) are set from the left in it, the title stays as long as the
+# text does, and the plate comes with the title and goes with the text. The game's scan lines
+# and flash are never seen.
+POPUP_BOX = (280.0, 628.0, 1105.0, 712.0)   # the plate on the screen: left, top, right, bottom
 POPUP_DARK = 196                            # how dark it is, of 256
-POPUP_PAD = (12.0, 8.0)                     # the title's left and top from the box's
-POPUP_LINE = 30.0                           # the text's top under the title's
+POPUP_EDGE = (1.4, 240)                     # the pale lines along its top and bottom: their width and alpha
+POPUP_PAD = (14.0, 6.0)                     # the title's left and top from the plate's
+POPUP_LINE = 26.0                           # the text's top under the title's
 POPUP_WIDE = 790.0                          # the fields' width
-POPUP_FADE = 8                              # frames the box takes to come and to go
+POPUP_FADE = 8                              # frames the plate takes to come
 POPUP_TEXTS = {b'mcTitle': WHEEL_WHITE, b'mcMessage': LINE}
+POPUP_DEPTHS = (2, 3, 4)                    # the plate and its two lines, under the texts
 
 
 def has_popup(data):
-    """Whether a HUD movie has the alpha's popup: its box lies in the popup's sprite."""
+    """Whether a HUD movie has the alpha's popup: its plate lies in the popup's sprite."""
     popup = pb._sprite_placing(data, b'popupHUD')
     if popup is None:
         return False
-    return any(f['depth'] == 2 and 'char' in f and not f['move'] and shape_tag(data, f['char'])
+    return any(f['depth'] == POPUP_DEPTHS[0] and 'char' in f and not f['move'] and shape_tag(data, f['char'])
                and shape_polygon(data[shape_tag(data, f['char'])[1]:shape_tag(data, f['char'])[2]]) for f in pb._places(data, popup) or [])
 
 
+def _timeline(data, sprite):
+    """[[the places of each frame]] of a sprite."""
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == sprite:
+            frames = [[]]
+            for c2, _, b2, e2 in pm.tags(data, body + 4, end):
+                if c2 in (26, 70):
+                    frames[-1].append(pb._parse_place(data, b2, c2, e2))
+                elif c2 == 1:
+                    frames.append([])
+            return frames[:-1]
+    return []
+
+
+def _fading(f):
+    """Whether a place is a step of a fade: seen through, with no colour added."""
+    cx = f.get('cx')
+    return bool(f['move'] and cx and cx[0] and not cx[1] and cx[0][3] < 256)
+
+
 def patch_popup(data):
-    """protohud.gfx with the objective's popup as the footage's (see above); unchanged when the
-    popup is not laid out as the game's."""
+    """protohud.gfx with the objective's popup as a plate of the alpha's HUD (see above);
+    unchanged when the popup is not laid out as the game's."""
     popup = pb._sprite_placing(data, b'popupHUD')
     if popup is None:
         return data
@@ -754,8 +780,17 @@ def patch_popup(data):
     texts = {f.get('name'): f for f in places if f.get('name') in POPUP_TEXTS and 'char' in f and 'matrix' in f and not f['move']}
     art = sorted({f['depth'] for f in places if 'name' not in f and 'char' in f and not f['move']})
     count, labels = pb._sprite_frames(data, popup)
-    if not at or len(texts) != 2 or not art or 'OUTRO' not in labels or count < labels['OUTRO'] + 2 * POPUP_FADE \
-            or any(f['depth'] == 2 for f in places) or min(f['depth'] for f in texts.values()) <= 2:
+    if not at or len(texts) != 2 or not art or 'OUTRO' not in labels \
+            or any(f['depth'] in POPUP_DEPTHS for f in places) or min(f['depth'] for f in texts.values()) <= max(POPUP_DEPTHS):
+        return data
+    title, message = texts[b'mcTitle']['depth'], texts[b'mcMessage']['depth']
+    # The text's way out: the frames from OUTRO on where it fades, and how much of it is left.
+    leaving = {}
+    for frame, tags in enumerate(_timeline(data, popup)):
+        for f in tags:
+            if f['depth'] == message and frame >= labels['OUTRO'] and _fading(f):
+                leaving[frame] = f['cx'][0][3]
+    if not leaving:
         return data
     fields = {}
     for name, place in texts.items():
@@ -764,12 +799,15 @@ def patch_popup(data):
             return data
         fields[name] = inner[0]
 
-    def unseen(f):                                  # the game's scan lines and flash: moved and faded as before, never seen
-        if f['depth'] not in art or 'name' in f:
-            return False
-        f['cx'] = ((256, 256, 256, 0), None)
-        return True
-    data = pb.edit_places(data, popup, unseen)
+    def retimed(f):
+        if f['depth'] in art and 'name' not in f:   # the game's scan lines and flash: moved and faded as before, never seen
+            f['cx'] = ((256, 256, 256, 0), None)
+            return True
+        if f['depth'] == title and _fading(f):      # the title's own early way out: it stays
+            f['cx'] = ((256, 256, 256, 256), None)
+            return True
+        return False
+    data = pb.edit_places(data, popup, retimed)
     x0, y0, x1, y1 = (POPUP_BOX[0] - at['x'], POPUP_BOX[1] - at['y'], POPUP_BOX[2] - at['x'], POPUP_BOX[3] - at['y'])
     for name, field in fields.items():
         data = pb.edit_text_field(data, field['char'], width=POPUP_WIDE, align=0, colour=POPUP_TEXTS[name])
@@ -784,20 +822,29 @@ def patch_popup(data):
             f['matrix'] = (sx, sy, r0, r1, round(x * 20), round(y * 20))
             return True
         data = pb.edit_places(data, texts[name]['char'], set_left)
+    # The plate and its two lines: three shapes of the movie's own, defined before the popup.
+    half = POPUP_EDGE[0] / 2
     box = max(pb._char_ids(data)) + 1
-    made = pb._define_at(data, popup, pm.tag(2, polygon_shape(box, [(x0 * 20, y0 * 20), (x1 * 20, y0 * 20), (x1 * 20, y1 * 20), (x0 * 20, y1 * 20)])))
+    parts = ((POPUP_DEPTHS[0], box, (y0, y1), PLATE_DARK[0], POPUP_DARK),
+             (POPUP_DEPTHS[1], box + 1, (y0 - half, y0 + half), LINE, POPUP_EDGE[1]),
+             (POPUP_DEPTHS[2], box + 2, (y1 - half, y1 + half), LINE, POPUP_EDGE[1]))
+    shapes = b''.join(pm.tag(2, polygon_shape(char, [(x0 * 20, top * 20), (x1 * 20, top * 20), (x1 * 20, low * 20), (x0 * 20, low * 20)]))
+                      for _, char, (top, low), _, _ in parts)
+    made = pb._define_at(data, popup, shapes)
     if made is data:
         return data
     data = made
 
     def shown(part):
-        return [{'move': 1, 'depth': 2, 'cx': _tint(PLATE_DARK[0], round(POPUP_DARK * part))}]
-    frames = {0: [{'move': 0, 'depth': 2, 'char': box, 'matrix': (65536, 65536, 0, 0, 0, 0), 'cx': _tint(PLATE_DARK[0], 0)}]}
+        return [{'move': 1, 'depth': depth, 'cx': _tint(colour, round(alpha * part))} for depth, _, _, colour, alpha in parts]
+    frames = {0: [{'move': 0, 'depth': depth, 'char': char, 'matrix': (65536, 65536, 0, 0, 0, 0), 'cx': _tint(colour, 0)}
+                  for depth, char, _, colour, _ in parts]}
     first = labels.get('INTRO', 1)
     frames[first] = shown(0)                        # (a popup shown again starts from nothing)
     for i in range(1, POPUP_FADE + 1):
         frames[first + i] = shown(i / POPUP_FADE)
-        frames[labels['OUTRO'] + POPUP_FADE + i] = shown(1 - i / POPUP_FADE)
+    for frame, left in leaving.items():             # out with the text, and the title with them
+        frames[frame] = shown(left / 256) + [{'move': 1, 'depth': title, 'cx': ((256, 256, 256, left), None)}]
     return pb.add_frames(data, popup, frames)
 
 
@@ -810,9 +857,8 @@ def patch_popup(data):
 # picture or a text, made red, orange or cream by its place's colour transform, or a text
 # field's own colour): every such colour is set anew, red to the HUD's bone (the darker the
 # dimmer), cream to white, orange to gold; green, blue, grey and white stay. What the mod has
-# already made (the minimap, the health bar, whose hurt flash stays red as the screen's edges
-# are, the power wheel, the objective's popup), the two discs that are gone and the poison's
-# veil are left alone, as is every part one of those shares with the rest.
+# already made (the minimap, the health bar, whose hurt flash stays red, the power wheel, the
+# objective's popup), the two discs that are gone and the poison's veil are left alone, as is every part one of those shares with the rest.
 REST_KEPT = (b'minimapHUD', b'healthHUD', b'powersHUD', b'popupHUD', b'awarenessHUD', b'perceptionHUD', b'poisonHUD')
 REST_GOLD = (245, 190, 70)
 

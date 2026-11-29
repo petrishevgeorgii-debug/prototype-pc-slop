@@ -223,8 +223,14 @@ the interiors), each with profiles (`day[0]`, `day[1]`, `Test`), each with five 
 132 bytes, the hour first, then the colour, its strength and the direction) and the sky's, the
 clouds', the fog's and the frame effects' key frames, for hours 0 to 21. The game's start script
 sets `tod_SetTimeOfDay(12.5)` and `tod_SetSpeed(1)`. The alpha mod's script
-(`game/p1/console.cpp`, `THEORDER_BETA` with `e180`) keeps the hour at 18.0 (the sun golden and as strong as at noon:
-1.0, 0.87, 0.61 at 1.5; 19.0, kept until b86, was too dark).
+(`game/p1/console.cpp`, `THEORDER_BETA` with `e160`) keeps the hour at 16.0. The sun's key frames
+turn it by three angles (y, then z, then x, of a light that looks along -z): it stands 24 degrees
+up at 6.0, 67 at 12.0, 68 at 15.0, 63 at 16.0, 45 at 18.0, 28 at 19.5. Each group has its own
+strengths: at 18.0 the city's sun is 1.5 and its ambient light 0.40, Times Square's 0.9 and 0.11
+(its light in the shade, `shadowLight`, 0.10; 0.49 at 15.0). 19.0 (b81-b86) was too dark; at 18.0
+(b87-b92) the streets between tall buildings lay in shade and went near black in Times Square,
+and what the game draws with baked light (the spots on its asphalt, `env_alphacbv`: the colour
+is in the vertices) kept its noon brightness over it.
 
 ## The colours of the maps' marks (the alpha mod)
 
@@ -255,7 +261,7 @@ them at `0x70ed9e`, and the camera's pitch between `asin((h - target) / distance
 as they are. The mods set them from Lua every frame of play (`game/p1/console.cpp`,
 `THEORDER_BETA`): `c`, the 2008 camera (the distance 1.18 times the game's and up to 1.40 at
 speed, the offset 0.65 to a side and 0.45 up, the lowest height 4.3 for the game's 3.4), and
-`a`, the alpha's, which comes first (1.6 times the game's distance at any speed: Alex stands a
+`a`, the alpha's, which comes first (1.5 times the game's distance, which reads 4.0, at any speed: Alex stands a
 third of the footage's picture and half of the game's; the offset's side 0, so he stands in the
 middle). A distance the game sets itself (a vehicle's) is left alone. The alpha's writes what
 the game's camera reads to the log once (`Alpha: the camera: ...`): the distance, the offset,

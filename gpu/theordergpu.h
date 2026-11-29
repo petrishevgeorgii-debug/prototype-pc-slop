@@ -98,12 +98,10 @@ typedef struct {
 } TheOrderPointer;
 /* mode 1: the game's menus are up, 0: playing, -1: unchanged; returns 1 while the cursor shows. */
 int theordergpu_pointer_mode(int mode);
-/* A value of the game's for the presenter (the game layer sets it, any thread reads it):
- * THEORDER_VALUE_HEALTH, Alex's health as a part of his full health, 0..1, or below 0 while it
- * is not known (the alpha mod's red screen edges). */
-#define THEORDER_VALUE_HEALTH 0
-#define THEORDER_VALUE_HOUR 1 /* the engine's time of day, in hours (the alpha mod's evening) */
-#define THEORDER_VALUE_SCENE 2 /* 1 while a scripted camera runs (a scene of the game's: its HUD is away) */
+/* A value of the game's for the presenter (the game layer sets it, any thread reads it). */
+#define THEORDER_VALUE_HEALTH 0 /* (Alex's health: not sent since b93, the alpha mod's red screen edges are gone) */
+#define THEORDER_VALUE_HOUR 1 /* the engine's time of day, in hours (the alpha mod's picture) */
+#define THEORDER_VALUE_SCENE 2 /* (a scripted camera running: not sent since b93) */
 #define THEORDER_VALUE_COUNT 4
 void theordergpu_game_value(int which, float value);
 float theordergpu_game_value_get(int which);

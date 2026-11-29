@@ -37,7 +37,6 @@ public:
         float sharp = 0.0f;    ///< ... fine detail raised
         float vignette = 0.0f; ///< ... the corners darker
         float alpha = 0.0f;    ///< the alpha mod's picture: the earliest footage's golden evening
-        float edge = 0.0f;     ///< ... the picture seen through an opening in red, by Alex's lost health (0..1)
         float menu_alpha = 0.0f; ///< the alpha mod's menus: the menus' red in the HUD's bone and gold (0..1)
     };
 

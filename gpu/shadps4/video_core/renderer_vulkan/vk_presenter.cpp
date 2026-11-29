@@ -204,10 +204,6 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         look_beta2008 = light_beta2008 = bloom_beta2008 = false;
         LOG_INFO(Render_Vulkan, "Look: the alpha mod's (THEORDER_LOOK=alpha), in play only");
     }
-    // ... and its HUD's health (THEORDER_BETA with h): the screen's sides red by the health lost.
-    if (const char* beta = std::getenv("THEORDER_BETA"); beta && std::strchr(beta, 'h')) {
-        edge_alpha = true;
-    }
     if (const char* hud = std::getenv("THEORDER_BETA_HUD"); hud && std::strcmp(hud, "1") == 0) {
         menus_beta2008 = true;
         LOG_INFO(Render_Vulkan, "Menus: the 2008 beta mod's (THEORDER_BETA_HUD=1), black and white film");
@@ -659,37 +655,22 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             pp_settings.vignette = 0.44f * mix;
         }
         if (look_alpha) {
-            // The footage is a golden evening. The mod's script sets the engine's own evening
-            // hour (game/p1/console.cpp, THEORDER_BETA with e) and says what hour the game
-            // has: under that light the grade is laid on thinner (the light itself is warm and
-            // low) and the middle tones are raised by a tone curve (b87: "the alpha picture is
-            // too dark"; the footage's mean brightness is above the game's noon, and the
-            // grade's deep blacks over an evening light fell far below it); while the game is
-            // at another hour (the script is off, or the game moves its clock) the grade makes
-            // the evening by itself.
+            // The footage is a golden evening. The mod's script sets the engine's own hour
+            // (game/p1/console.cpp, THEORDER_BETA with e) and says what hour the game has. The
+            // later the hour, the more of the evening is the light's own (it is warm and low):
+            // from 15.0 to 18.0 the grade is laid on thinner and the middle tones are raised by
+            // a tone curve (b87: "the alpha picture is too dark"; the grade's deep blacks over
+            // an evening light fell far below the footage's brightness). At the mod's 16.0 that
+            // is a third of the way; at another hour (the script is off, or the game moves its
+            // clock) the grade makes the evening by itself.
             static float mix = 0.0f, evening = 0.0f;
             mix += ((PortPointer::MenusUp() ? 0.0f : 1.0f) - mix) * 0.12f;
             const float hour = PortPointer::GameValue(1); // THEORDER_VALUE_HOUR
-            evening += ((hour >= 17.5f && hour <= 20.0f ? 1.0f : 0.0f) - evening) * 0.04f;
+            const float late = hour < 15.0f || hour > 20.0f ? 0.0f : std::min(1.0f, (hour - 15.0f) / 3.0f);
+            evening += (late - evening) * 0.04f;
             pp_settings.alpha = mix * (1.0f - 0.40f * evening);
             pp_settings.tone = 1.0f - 0.24f * mix * evening;
             pp_settings.bloom = mix < 0.01f ? 0.0f : 0.5f * mix;
-        }
-        if (edge_alpha) {
-            // Nothing above seven tenths of his health; all of it at an eighth. It follows the
-            // health over a few frames, and is gone in the menus and in the game's own scenes
-            // (a scripted camera: the HUD is away, and the opening's clear plate would show).
-            static float edge = 0.0f, drift = 0.0f;
-            const float health = PortPointer::GameValue(0); // THEORDER_VALUE_HEALTH
-            const bool scene = PortPointer::GameValue(2) > 0.5f; // THEORDER_VALUE_SCENE: no HUD, no red
-            const float want = PortPointer::MenusUp() || scene || health < 0.0f ? 0.0f
-                               : std::clamp((0.70f - health) / 0.575f, 0.0f, 1.0f);
-            edge += (want - edge) * 0.10f;
-            pp_settings.edge = edge < 0.004f ? 0.0f : edge;
-            if (!menus_beta2008) {  // (the 2008 menus' film moves the seed itself)
-                drift = drift > 6000.0f ? 0.0f : drift + 1.0f;
-                pp_settings.seed = drift;
-            }
         }
         if (menus_alpha) {
             static float menu = 0.0f;

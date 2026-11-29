@@ -58,14 +58,16 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 92
+BETA = 93
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
-# The alpha mod's evening: the engine's hour its picture is played at (THEORDER_BETA: e and the
-# hour x 10; game/p1/console.cpp). The game's day profile has the sun golden at 18.0 and as strong
-# as at noon (1.0, 0.87, 0.61 at 1.5); by 19.5 it is a deep orange at 1.2 and the ambient light is
-# down a quarter (19.0, b81-b86, was said to be too dark).
-ALPHA_EVENING = 'e180'
+# The alpha mod's hour: the engine's hour its picture is played at (THEORDER_BETA: e and the
+# hour x 10; game/p1/console.cpp). At 16.0 the sun is still high (63 degrees; 68 at noon and at
+# 15.0), as strong as at noon and a little warm. 19.0 (b81-b86) was said to be too dark; at 18.0
+# (b87-b92) the sun is at 45 degrees and the streets between tall buildings lie in shadow, where
+# the game's light is weak (Times Square's a quarter of the city's) and whatever is drawn with
+# baked light (the spots on the asphalt) stood out bright on a black street.
+ALPHA_EVENING = 'e160'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
 ORIGINAL_SHA256 = {
     'eboot.bin': '664269bbadb9681d9e69db4306ae788435c67799d0867aeb635ce18137311473',
@@ -313,13 +315,13 @@ def game_environment(values):
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
     remaster = bool(values.get('remaster_look'))
     # The alpha mod: its models (scripts/proto_models.py), its picture (THEORDER_LOOK=alpha, and
-    # e180: the engine's evening light, the hour 18.0), its HUD (scripts/proto_alpha.py, and h:
-    # Alex's health to the screen's edges), its camera (a: it comes before the 2008 one).
+    # e160: the engine's afternoon light, the hour 16.0), its HUD (scripts/proto_alpha.py), its
+    # camera (a: it comes before the 2008 one).
     alpha = bool(values.get('alpha_picture')) and not remaster
     own_look = remaster or alpha
     env['THEORDER_BETA'] = ('a' if values.get('alpha_camera') else '') + ('c' if values.get('beta_camera') else '') + \
         ('l' if values.get('beta_light') and not own_look else '') + \
-        ('h' if values.get('alpha_interface') else '') + (ALPHA_EVENING if alpha else '')
+        (ALPHA_EVENING if alpha else '')
     env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_interface') else '0'
     env['THEORDER_ALPHA_MODELS'] = '1' if values.get('alpha_models') else '0'
     env['THEORDER_ALPHA_SWEATER'] = 'zipped' if values.get('alpha_zipped') else 'unzipped'

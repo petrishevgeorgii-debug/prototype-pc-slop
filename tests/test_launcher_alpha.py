@@ -25,13 +25,14 @@ class AlphaTests(unittest.TestCase):
         self.assertEqual(asked(alpha_models=True), ('1', 'unzipped', '0', '', None))
         self.assertEqual(asked(alpha_models=True, alpha_zipped=True), ('1', 'zipped', '0', '', None))
         self.assertEqual(asked(alpha_picture=True), ('0', 'unzipped', '0', L.ALPHA_EVENING, 'alpha'))
-        self.assertEqual(asked(alpha_interface=True), ('0', 'unzipped', '1', 'h', None))
+        self.assertEqual(asked(alpha_interface=True), ('0', 'unzipped', '1', '', None))    # (no health to the screen's edges since b93)
         self.assertEqual(asked(alpha_models=True, alpha_picture=True, alpha_interface=True, beta_camera=True),
-                         ('1', 'unzipped', '1', 'ch' + L.ALPHA_EVENING, 'alpha'))
+                         ('1', 'unzipped', '1', 'c' + L.ALPHA_EVENING, 'alpha'))
 
     def test_the_alphas_camera_is_a_flag_of_its_own(self):
         self.assertEqual(asked(alpha_camera=True)[3], 'a')
-        self.assertEqual(asked(alpha_camera=True, beta_camera=True, alpha_interface=True)[3], 'ach')
+        self.assertEqual(asked(alpha_camera=True, beta_camera=True, alpha_interface=True)[3], 'ac')
+        self.assertEqual(L.ALPHA_EVENING, 'e160')
 
     def test_the_remaster_picture_comes_before_the_alphas(self):
         self.assertEqual(asked(alpha_picture=True, remaster_look=True, beta_light=True), ('0', 'unzipped', '0', '', 'remaster'))
