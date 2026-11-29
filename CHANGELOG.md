@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b89 that led to it, newest first:
+The test builds b1-b90 that led to it, newest first:
+
+### Changed (b90)
+- **The alpha's map marks are drawn anew** (b89's picture seen: "redraw the alpha's icons", "so that they look different": b89's were the game's own, in other colours). The game's mark is a sign in a frame: a shield for an event, a hexagon for an objective, a ring for a place. The alpha's is the game's own sign, pixel for pixel, on a plate of the HUD's (`_mark` in `scripts/proto_alpha.py`): the minimap's star made regular, a square with four points to its corners and hollow sides (`MARK_POWER`), **dark with a pale edge and the sign pale for an event or a place, pale with the sign dark for an objective**; the enemies' dots are small plates of the same shape. The sign is what is light within its reach of the picture's middle (measured on each kind: the game's frames begin at 0.6 to 0.7 of the half), or what is dark there where the game's sign is dark on a light disc (the pause map's head, helmet and biohazard); the plate's pale is the game's own frame's colour, so the minimap's stay white for the game's colour by kind (`game/p1/marks.cpp`) and the pause map's are bone or the mission's gold.
+  - The minimap's (`fe_permanent`, `MINIMAP_MARKS`, `MINIMAP_DOTS`): the nine events, the strike team, the four objectives, the two dots. The pause map's own (`fe_pause`, `PAUSE_FILTERS`): thirteen on the plate, three more in bone as they are (the hive, the base's badge, the skull). The frameless ones stay the game's: the large kill's skull, the triangle, the base, the hive, the helicopter.
+  - `permanent_pictures` gives the package's filters with its pictures; the plates are of a size (`MARK_LEAST`), the small signs' a little smaller.
+- Seen here on a sheet of both packages' pictures as made and read back, beside the game's. Not seen in the game.
 
 ### Added (b89)
 - **The Alpha mod: the game's menus, its font and the maps' marks** (asked for: "now change the main menu, the options, the Web of Intrigue, the font, the pause, the icons on the minimap and the large map"; asked what to go by, the footage having none of these: the alpha HUD's own hand, the footage's font, the game's icons in the alpha's colours). All of it comes with the Alpha HUD; the font has a switch of its own.

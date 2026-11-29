@@ -493,7 +493,7 @@ class PictureTests(unittest.TestCase):
             self.assertEqual(pa.ALPHA_PICTURES[name]((64, 64), (0, 0, 64, 64)).getchannel('A').getextrema(), (0, 0))
         self.assertGreater(min(pa.MAP_STREET), 220)             # white streets
         self.assertLess(max(pa.MAP_BLOCK), 70)                  # on dark
-        self.assertEqual(set(pa.PERMANENT_PICTURES), {f'hud_minimap_{n}_diffuse.dds' for n in pb.MINIMAP_AREAS})
+        self.assertEqual(set(pa.PERMANENT_PICTURES), {f'hud_minimap_{n}_diffuse.dds' for n in (*pb.MINIMAP_AREAS, 'enemylarge', 'enemysmall')})
         # the engine's zooms: three, each well under the game's own (220, 160, 75)
         self.assertEqual(len(pa.ALPHA_ZOOM), 3)
         for mine, game in zip(pa.ALPHA_ZOOM, (220, 160, 75)):
@@ -520,7 +520,76 @@ class MarksTests(unittest.TestCase):
         self.assertGreater(made.getpixel((0, 0))[0], made.getpixel((4, 0))[0] + 100)   # ... and the dark stays dark
         for x in (5, 6, 7):
             self.assertEqual(made.getpixel((x, 0)), colours[x])
-        self.assertEqual(set(pa.PAUSE_FILTERS), {f'protomap__{n}.dds' for n in ('I10', 'I24', 'I45', 'I48', 'I4C', 'IA', 'ID')})
+        self.assertEqual(set(pa.PAUSE_FILTERS), {f'protomap__{n}.dds' for n in (
+            'I10', 'I13', 'I16', 'I24', 'I27', 'I2B', 'I2F', 'I33', 'I37', 'I3B', 'I41', 'I45', 'I48', 'I4C', 'IA', 'ID')})
+
+    @staticmethod
+    def framed(size, frame, sign, ring=(0.62, 0.80), inside=0.30):
+        """A mark as the game's: a ring in `frame`, dark inside it, a square sign in the middle."""
+        from PIL import Image, ImageDraw
+        im = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        h = size / 2
+        d.ellipse((h - 0.9 * h, h - 0.9 * h, h + 0.9 * h, h + 0.9 * h), fill=(0, 0, 0, 255))
+        d.ellipse((h - ring[1] * h, h - ring[1] * h, h + ring[1] * h, h + ring[1] * h), fill=frame + (255,))
+        d.ellipse((h - ring[0] * h, h - ring[0] * h, h + ring[0] * h, h + ring[0] * h), fill=(0, 0, 0, 255))
+        d.rectangle((h - inside * h, h - inside * h, h + inside * h, h + inside * h), fill=sign + (255,))
+        return im
+
+    def test_an_event_is_its_sign_on_a_dark_plate_with_four_points_to_the_corners(self):
+        game = self.framed(128, (255, 255, 255), (255, 255, 255))
+        made = pa._mark('event', 0.45)(game)(game.copy())
+        px = made.load()
+        self.assertEqual(px[64, 64][:3], (255, 255, 255))                 # the sign, as the game's
+        self.assertEqual(px[64 + 30, 64][:3], pa.MARK_DARK)               # the plate's dark about it (the game's ring is gone)
+        self.assertEqual(px[64 + 52, 64][3], 0)                           # ... which was a ring out here: clear now
+        # the plate's sides are hollow: its edge is nearer the middle along a side than toward a corner
+        def edge(dx, dy):
+            return next(k for k in range(1, 91) if px[int(64 + dx * k), int(64 + dy * k)][3] < 128)
+        side, corner = edge(1, 0), edge(0.7071, 0.7071)
+        self.assertGreater(corner, 1.5 * side)
+        self.assertGreater(corner, 70)                                    # the points reach toward the corners
+        row = [px[x, 64] for x in range(64, 128)]
+        pale = [i for i, c in enumerate(row) if c[3] > 200 and min(c[:3]) > 200 and i > 25]
+        self.assertTrue(pale and max(pale) - min(pale) < 0.12 * 64 + 3, pale)   # a pale edge, thin
+        for corner_at in ((0, 0), (127, 0), (0, 127), (127, 127)):
+            self.assertEqual(px[corner_at][3], 0)                         # the points and their rim stay in the picture
+
+    def test_an_objective_is_a_pale_plate_with_its_sign_dark_in_the_frames_colour(self):
+        gold = (245, 184, 0)
+        game = self.framed(128, gold, gold)
+        made = pa._mark('objective', 0.34, least=0.50)(game)(game.copy())
+        px = made.load()
+        self.assertEqual(px[64, 64][:3], pa.MARK_DARK)                    # the sign, dark
+        r, g, b, a = px[64 + 28, 64]
+        self.assertTrue(a == 255 and abs(r - 245) < 8 and abs(g - 184) < 8 and b < 12, (r, g, b, a))   # on the frame's gold
+        small = self.framed(32, (255, 255, 255), (255, 255, 255))         # the minimap's: white, for the game's colour
+        made = pa._mark('objective', 0.47)(small)(small.copy())
+        self.assertEqual(made.getpixel((16, 16))[:3], pa.MARK_DARK)
+        self.assertEqual(made.getpixel((16 + 10, 16)), (255, 255, 255, 255))
+
+    def test_a_dark_sign_on_a_light_disc_is_drawn_light(self):
+        from PIL import ImageDraw
+        game = self.framed(128, (255, 255, 255), (0, 0, 0))
+        ImageDraw.Draw(game).ellipse((64 - 36, 64 - 36, 64 + 36, 64 + 36), fill=(255, 255, 255, 255))     # a white disc ...
+        ImageDraw.Draw(game).rectangle((64 - 14, 64 - 14, 64 + 14, 64 + 14), fill=(0, 0, 0, 255))         # ... with a black sign
+        made = pa._mark('event', 0.53, 'dark')(game)(game.copy())
+        self.assertGreater(min(made.getpixel((64, 64))[:3]), 230)         # the sign: pale
+        self.assertEqual(made.getpixel((64 + 26, 64))[:3], pa.MARK_DARK)  # the disc about it: the plate's dark
+
+    def test_the_minimaps_marks_and_dots(self):
+        names = lambda keys: {k[len('hud_minimap_'):-len('_diffuse.dds')] for k in keys}
+        self.assertEqual(names(pa.MINIMAP_MARKS), {'event_consume', 'event_glide', 'event_goto', 'event_infected', 'event_kill',
+                                                    'event_locomotion', 'event_military', 'event_war', 'event_woi', 'enemystriketeam',
+                                                    'objective_consume', 'objective_goto', 'objective_mission', 'objective_protect'})
+        self.assertIs(pa.PERMANENT_FILTERS, pa.MINIMAP_MARKS)
+        large = pa.MINIMAP_DOTS['hud_minimap_enemylarge_diffuse.dds']((32, 32), None)
+        small = pa.MINIMAP_DOTS['hud_minimap_enemysmall_diffuse.dds']((32, 32), None)
+        count = lambda im: sum(1 for x in range(32) for y in range(32) if im.getpixel((x, y))[3] > 200 and min(im.getpixel((x, y))[:3]) > 200)
+        self.assertEqual(large.getpixel((16, 16)), (255, 255, 255, 255))  # white: the game gives it its colour
+        self.assertGreater(count(large), 2 * count(small))
+        self.assertGreater(count(small), 12)
+        self.assertEqual(large.getpixel((0, 16))[3], 0)
 
     def test_the_games_colours_for_the_marks_kinds(self):
         import re
@@ -638,10 +707,10 @@ class MenuTests(unittest.TestCase):
             self.assertTrue(pm.made_alpha(tmp))
 
     def test_the_permanent_packages_pictures(self):
-        self.assertIs(pm.permanent_pictures(True, False), pb.PERMANENT_PICTURES)
-        self.assertIs(pm.permanent_pictures(True, True), pb.PERMANENT_PICTURES)
-        self.assertIs(pm.permanent_pictures(False, True), pa.PERMANENT_PICTURES)
-        self.assertIsNone(pm.permanent_pictures(False, False))
+        self.assertEqual(pm.permanent_pictures(True, False), (pb.PERMANENT_PICTURES, None))
+        self.assertEqual(pm.permanent_pictures(True, True), (pb.PERMANENT_PICTURES, None))
+        self.assertEqual(pm.permanent_pictures(False, True), (pa.PERMANENT_PICTURES, pa.PERMANENT_FILTERS))
+        self.assertEqual(pm.permanent_pictures(False, False), (None, None))
 
 
 if __name__ == '__main__':

@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 62        # of this script's output (part of the cache key)
+VERSION = 63        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1269,15 +1269,16 @@ def minimap_zoom(out):
 
 
 def permanent_pictures(beta_hud, alpha_hud):
-    """The pictures of the permanent package (fe_permanent): the 2008 mod's (its emblem, its
-    minimap marks), or with the alpha mod's HUD alone the alpha's (the zones' colours clear)."""
+    """(pictures, filters) of the permanent package (fe_permanent): the 2008 mod's (its emblem, its
+    minimap marks), or with the alpha mod's HUD alone the alpha's (the zones' colours clear, the
+    minimap's marks drawn anew on its plate)."""
     import proto_beta
     if beta_hud:
-        return proto_beta.PERMANENT_PICTURES
+        return proto_beta.PERMANENT_PICTURES, None
     if alpha_hud:
         import proto_alpha
-        return proto_alpha.PERMANENT_PICTURES
-    return None
+        return proto_alpha.PERMANENT_PICTURES, proto_alpha.PERMANENT_FILTERS
+    return None, None
 
 
 def made_display(out):
@@ -1418,7 +1419,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                 package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(pause_package), {}, proto_alpha.PAUSE_FILTERS)
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_pause.p3d.rz', package)
-                    log(f'Alpha: {pictures} of the pause map\'s marks in the HUD\'s bone')
+                    log(f'Alpha: {pictures} of the pause map\'s marks drawn anew on the HUD\'s plate, in its bone')
             if front_package:
                 import proto_beta
                 import proto_prompts
@@ -1441,11 +1442,11 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                 import proto_beta
                 import proto_prompts
                 package, pictures = proto_beta.patch_pictures(proto_prompts.read_rz(permanent_package),
-                                                              permanent_pictures(beta_hud, alpha_hud))
+                                                              *permanent_pictures(beta_hud, alpha_hud))
                 if pictures:
                     proto_prompts.write_rz(target / 'fe_permanent.p3d.rz', package)
                     log('Beta 2008: the 2008 emblem behind the pause screens, the minimap\'s icons as the 2008 build\'s marks'
-                        if beta_hud else 'Alpha: the minimap without the zones\' colours over its map')
+                        if beta_hud else 'Alpha: the minimap without the zones\' colours over its map, its marks drawn anew on the HUD\'s plate')
         else:
             found = archive_movies(archives, others=beta_hud)
             missing = [n for n in (*SCREENS, OVERLAY) if n not in found]
@@ -1480,12 +1481,12 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                     'Alpha: the HUD keeps the game\'s pictures (its package was not found in the archives)')
                 areas = 0
                 for path, entry_at, data, packed in archive_packages(archives, bases).get('fe_permanent', []):
-                    package, n = proto_beta.patch_pictures(data, permanent_pictures(False, True))
+                    package, n = proto_beta.patch_pictures(data, *permanent_pictures(False, True))
                     if n:
                         member_of(path, entry_at, package, packed)
                         areas += n
                 if areas:
-                    log('Alpha: the minimap without the zones\' colours over its map')
+                    log('Alpha: the minimap without the zones\' colours over its map, its marks drawn anew on the HUD\'s plate')
                 marks = 0
                 import proto_alpha
                 for path, entry_at, data, packed in archive_packages(archives, bases).get('fe_pause', []):
@@ -1494,7 +1495,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                         member_of(path, entry_at, package, packed)
                         marks += n
                 if marks:
-                    log(f'Alpha: {marks} of the pause map\'s marks in the HUD\'s bone')
+                    log(f'Alpha: {marks} of the pause map\'s marks drawn anew on the HUD\'s plate, in its bone')
             if beta_hud:
                 import proto_beta
                 packages = archive_packages(archives, bases)

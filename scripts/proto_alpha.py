@@ -672,9 +672,131 @@ def _map_icon(original):
     return f
 
 
-# The pause map's own marks (fe_pause): those the game drew in a colour (the white ones the game
-# tints itself: game/p1/marks.cpp).
-PAUSE_FILTERS = {f'protomap__{name}.dds': _map_icon for name in ('I10', 'I24', 'I45', 'I48', 'I4C', 'IA', 'ID')}
+# ---- the maps' marks, drawn anew
+#
+# The game's marks are a sign in a frame: a shield for an event, a hexagon for an objective, a ring
+# for a place. The alpha's are the game's own signs, pixel for pixel, on a plate of the HUD's: the
+# minimap's star made regular, four points to the picture's corners with hollow sides between
+# them (MARK_POWER), a dark plate with a pale edge for an event or a place, a pale plate with the
+# sign dark on it for an objective. The minimap's are white pictures the game draws in a colour
+# by their kind (game/p1/marks.cpp): their edge and sign stay white; the pause map's own are in
+# the colour of the game's frame (bone after _map_icon, the mission's gold).
+MARK_POWER = 0.75           # the plate: |x|^p + |y|^p = r^p, turned an eighth (1: a square; less: a star)
+MARK_DARK = (20, 19, 18)    # the plate's dark, and a sign's on a pale plate
+MARK_LINE = 0.09            # the pale edge's width, of the plate's reach to its sides
+MARK_RIM = 0.07             # the dark line round the plate (it is seen on the map's white streets)
+MARK_LEAST = 0.62           # the points' least distance from the middle, of the picture's size
+MARK_SIDE = 2 ** (0.5 - 1 / MARK_POWER)    # how far the plate's sides are from its middle, of its points
+
+
+def _mark_tip(reach, size, least=None):
+    """How far the plate's points are from the picture's middle (pixels) for a sign that reaches
+    `reach` pixels: the sign lies inside the plate's pale edge with half a pixel to spare, the
+    plate is no smaller than MARK_LEAST (the marks are of a size, as the game's frames are), and
+    the points and their rim stay in the picture."""
+    return min(max((reach + 0.5) / ((1 - 2 * MARK_LINE) * MARK_SIDE), (MARK_LEAST if least is None else least) * size),
+               0.92 * size / 2 * math.sqrt(2))
+
+
+def _mark_plate(size, tip):
+    """The plate's three masks (rim, plate, inside) on a picture `size` across: the points `tip`
+    pixels from its middle, toward the corners."""
+    from PIL import Image, ImageDraw
+    up = 8
+    def shape(r):
+        mask = Image.new('L', (size * up, size * up), 0)
+        points = []
+        for i in range(240):
+            a = 2 * math.pi * i / 240
+            c, s = math.cos(a), math.sin(a)
+            x = math.copysign(abs(c) ** (2 / MARK_POWER), c) * r
+            y = math.copysign(abs(s) ** (2 / MARK_POWER), s) * r
+            x, y = (x - y) * math.sqrt(0.5), (x + y) * math.sqrt(0.5)      # the points to the corners
+            points.append(((size / 2 + x) * up, (size / 2 + y) * up))
+        ImageDraw.Draw(mask).polygon(points, fill=255)
+        return mask.resize((size, size), Image.LANCZOS)
+    return shape(tip * (1 + MARK_RIM)), shape(tip), shape(tip * (1 - 2 * MARK_LINE))
+
+
+def _mark(style, reach, sign='light', least=None):
+    """A mark drawn anew from the game's picture: its sign (what is light within `reach` of the
+    picture's half from its middle, or with sign='dark' what is dark there) on the alpha's
+    plate; style 'event': a dark plate with a pale edge and the sign pale; 'objective': a pale
+    plate with the sign dark. The pale is the game's own frame's colour. `least`: the plate's
+    least size, where it is not MARK_LEAST."""
+    def made(original):
+        def f(image):
+            from PIL import Image, ImageChops, ImageDraw
+            image = image.convert('RGBA')
+            size = min(image.size)
+            r, g, b, a = image.split()
+            value = ImageChops.lighter(r, ImageChops.lighter(g, b))
+            # the frame's colour: the mean of the picture's lightest tenth
+            raw = image.tobytes()
+            seen = sorted(((max(raw[i:i + 3]), tuple(raw[i:i + 3])) for i in range(0, len(raw), 4) if raw[i + 3] > 200), reverse=True)
+            top = [c for _, c in seen[:max(1, len(seen) // 10)]]
+            pale = tuple(sum(c[k] for c in top) // len(top) for k in range(3)) if top else (255, 255, 255)
+            # the sign: within its reach of the middle, soft at the edge
+            up = 8
+            disc = Image.new('L', (size * up, size * up), 0)
+            rr = reach * size / 2 * up
+            ImageDraw.Draw(disc).ellipse((size * up / 2 - rr, size * up / 2 - rr, size * up / 2 + rr, size * up / 2 + rr), fill=255)
+            disc = disc.resize((size, size), Image.LANCZOS)
+            ink = value if sign == 'light' else value.point(lambda v: 255 - v)
+            ink = ImageChops.multiply(ImageChops.multiply(ink.point(lambda v: 0 if v < 70 else min(255, (v - 70) * 255 // 110)), disc), a)
+            rim, plate, inside = _mark_plate(size, _mark_tip(reach * size / 2, size, least))
+            out = Image.new('RGBA', image.size, MARK_DARK + (0,))
+            out.paste(MARK_DARK + (235,), (0, 0), rim)
+            out.paste(pale + (255,), (0, 0), plate)
+            if style == 'event':
+                out.paste(MARK_DARK + (255,), (0, 0), inside)
+                colours = image.convert('RGB') if sign == 'light' else Image.new('RGB', image.size, pale)
+                out.paste(colours, (0, 0), ink)                 # the game's own sign, as it is
+            else:
+                out.paste(MARK_DARK + (255,), (0, 0), ink)
+            return out
+        return f
+    return made
+
+
+def _after(first, then):
+    """Two filters as one: `then` on what `first` made."""
+    return lambda original: (lambda image: then(original)(first(original)(image)))
+
+
+# The minimap's marks (fe_permanent, hud_minimap_<name>_diffuse): the events, the strike team and
+# the objectives on the plate; the enemies' dots are small plates. (The frameless ones stay: the
+# large kill's skull, the triangle, the base's badge, the hive.)
+def _dot(reach):
+    """An enemy's dot as a small pale plate with its dark rim."""
+    def draw(size, box):
+        from PIL import Image
+        n = min(size)
+        rim, plate, _ = _mark_plate(n, reach * n / 2 * math.sqrt(2))
+        out = Image.new('RGBA', size, MARK_DARK + (0,))
+        out.paste(MARK_DARK + (235,), (0, 0), rim)
+        out.paste((255, 255, 255, 255), (0, 0), plate)
+        return out
+    return draw
+
+
+MINIMAP_MARKS = {**{f'hud_minimap_{name}_diffuse.dds': _mark('event', 0.53) for name in (
+                     'event_consume', 'event_glide', 'event_goto', 'event_infected', 'event_kill', 'event_locomotion',
+                     'event_military', 'event_war', 'event_woi')},
+                 'hud_minimap_enemystriketeam_diffuse.dds': _mark('event', 0.47),
+                 **{f'hud_minimap_{name}_diffuse.dds': _mark('objective', 0.47) for name in (
+                     'objective_consume', 'objective_goto', 'objective_mission', 'objective_protect')}}
+MINIMAP_DOTS = {'hud_minimap_enemylarge_diffuse.dds': _dot(0.52), 'hud_minimap_enemysmall_diffuse.dds': _dot(0.32)}
+# The pause map's own marks (fe_pause): those the game drew in a colour are bone first (the
+# white ones the game tints itself: game/p1/marks.cpp), then each framed one is on the plate.
+PAUSE_FILTERS = {f'protomap__{name}.dds': _map_icon for name in ('I45', 'I48', 'I4C')}
+PAUSE_FILTERS.update({f'protomap__{name}.dds': _mark('event', 0.40) for name in ('I27', 'I2B', 'I2F', 'I33', 'I41')})
+PAUSE_FILTERS.update({f'protomap__{name}.dds': _mark('event', 0.53, 'dark') for name in ('I16', 'I37', 'I3B')})
+PAUSE_FILTERS['protomap__I24.dds'] = _after(_map_icon, _mark('event', 0.52))
+PAUSE_FILTERS['protomap__I13.dds'] = _mark('objective', 0.34, least=0.50)       # (a small sign: a smaller plate)
+PAUSE_FILTERS.update({f'protomap__{name}.dds': _after(_map_icon, _mark('objective', 0.34, least=0.50)) for name in ('I10', 'IA', 'ID')})
 # The zones' colours and the events' discs the minimap lays over its map: the footage's map is its
 # streets alone (as the 2008 mod's).
 PERMANENT_PICTURES = {f'hud_minimap_{name}_diffuse.dds': pb._clear for name in pb.MINIMAP_AREAS}
+PERMANENT_PICTURES.update(MINIMAP_DOTS)
+PERMANENT_FILTERS = MINIMAP_MARKS
