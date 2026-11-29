@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The launcher's alpha mod (Extras > Mods): what each switch asks of the game's start."""
+import sys
+import unittest
+
+from paths import ROOT
+sys.path.insert(0, str(ROOT / 'launcher'))
+import prototype_launcher as L  # noqa: E402
+
+KEYS = ('THEORDER_ALPHA_MODELS', 'THEORDER_ALPHA_SWEATER', 'THEORDER_ALPHA_HUD', 'THEORDER_BETA', 'THEORDER_LOOK')
+
+
+def asked(**values):
+    env = L.game_environment({**L.DEFAULTS, 'per_game': {k: dict(v) for k, v in L.GAME_DEFAULTS.items()}, **values})
+    return tuple(env.get(key) for key in KEYS)
+
+
+class AlphaTests(unittest.TestCase):
+    def test_all_of_it_is_off_at_first(self):
+        self.assertEqual(asked(), ('0', 'unzipped', '0', '', None))
+        for key in ('alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface'):
+            self.assertIs(L.DEFAULTS[key], False)
+
+    def test_each_switch_asks_for_its_own_part(self):
+        self.assertEqual(asked(alpha_models=True), ('1', 'unzipped', '0', '', None))
+        self.assertEqual(asked(alpha_models=True, alpha_zipped=True), ('1', 'zipped', '0', '', None))
+        self.assertEqual(asked(alpha_picture=True), ('0', 'unzipped', '0', L.ALPHA_EVENING, 'alpha'))
+        self.assertEqual(asked(alpha_interface=True), ('0', 'unzipped', '1', 'h', None))
+        self.assertEqual(asked(alpha_models=True, alpha_picture=True, alpha_interface=True, beta_camera=True),
+                         ('1', 'unzipped', '1', 'ch' + L.ALPHA_EVENING, 'alpha'))
+
+    def test_the_remaster_picture_comes_before_the_alphas(self):
+        self.assertEqual(asked(alpha_picture=True, remaster_look=True, beta_light=True), ('0', 'unzipped', '0', '', 'remaster'))
+        self.assertEqual(asked(alpha_picture=True, beta_look=True, beta_light=True)[3:], (L.ALPHA_EVENING, 'alpha'))
+
+    def test_what_b81_left_switched_on_does_not_come_on_by_itself(self):
+        self.assertEqual(asked(alpha_look=True, alpha_hud=True), ('0', 'unzipped', '0', '', None))
+
+
+if __name__ == '__main__':
+    unittest.main()

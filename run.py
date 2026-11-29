@@ -331,6 +331,39 @@ def prototype_films(env, game, out, derived):
             derived.append(key)
 
 
+def prototype_models(env, game, out, derived):
+    """PROTOTYPE, the alpha mod's models (THEORDER_ALPHA_MODELS=1): Alex, his claws and his ground
+    spikes from model mods made for the PC version, which the player keeps unpacked on his own
+    computer (scripts/proto_models.py: the game's packages with what the mods changed, their
+    textures and meshes put in the PS4 game's form; nothing of a mod is part of the port).
+    THEORDER_ALPHA_MODELS_DIR names the folders (";" between them); without it they are
+    alpha-models in the data folder and alphaalex and alphaclaws beside it."""
+    if get_env(env, 'ALPHA_MODELS') != '1':
+        return
+    import proto_models
+    data = Path(get_env(env, 'DATA_DIR', PORT))
+    named = get_env(env, 'ALPHA_MODELS_DIR')
+    folders = [Path(f) for f in named.split(';') if f] if named else \
+        [data / 'alpha-models', data.parent / 'alphaalex', data.parent / 'alphaclaws']
+    roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
+    own = str((out / 'models').resolve())
+    others = [r for r in roots if r != own]
+    options = {k: v for k in proto_models.OPTIONS if (v := get_env(env, 'ALPHA_' + k.upper()))}
+    try:
+        root = proto_models.generate(game, out / 'models', folders, base_roots=others,
+                                     log=lambda m: print(m, flush=True), options=options)
+    except (OSError, ValueError, ImportError) as error:
+        print(f'Alpha: the game\'s own models ({error})', flush=True)
+        return
+    if not root:
+        return
+    # First: its packages are the other overrides' (the 2008 jacket's) with the mods' models,
+    # and an archive's patch here includes theirs.
+    env['THEORDER_FILE_OVERRIDES'] = ';'.join([own, *others])
+    if 'THEORDER_FILE_OVERRIDES' not in derived:
+        derived.append('THEORDER_FILE_OVERRIDES')
+
+
 def prototype_font(env, game, out, derived):
     """PROTOTYPE, the 2008 beta mod's font (THEORDER_BETA_FONT=1): the game's texts in a wide,
     heavy grotesque (scripts/proto_font.py: the game's font movies with the port's outlines for
@@ -626,6 +659,7 @@ def main():
                 prototype_menu(env, game, out, derived)
                 prototype_films(env, game, out, derived)
                 prototype_font(env, game, out, derived)
+                prototype_models(env, game, out, derived)
                 prototype_discord(env, game, out, derived)
         elif get_env(env, 'EXPERIMENTAL_UPSCALER') != '1':
             env.setdefault('THEORDER_UPSCALER', 'none')

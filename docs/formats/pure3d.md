@@ -168,9 +168,54 @@ u32-length name, a u32-length type and the value.
   replacing the joint's rest rotation; translations replace its rest position.
 - 0x121401 children are foot and hand plant ranges (leg_left, leg_right, arm_left, arm_right).
 
+## The PC game's packages against the PS4's (`scripts/proto_models.py`)
+
+Model mods for PROTOTYPE are made for its PC version. Its packages are the PS4's, chunk for
+chunk: meshes, skeletons, materials and animations are the same formats, and where neither side
+changed anything the same bytes (four of the six ground spike meshes in a PC mod's `alex.p3d`
+are the PS4 file's own). What differs:
+
+- **Textures.** A texture (0x19000: name, u32 14000, width, height, 8, alpha depth, 1, then 1 on
+  the PS4 and 0 on the PC, 0, 0) holds one image chunk: 0x19001 on the PS4 (name, u32 1, width,
+  height, 8, alpha depth 1 for BC1 else 8, mip levels, 0x1e), 0x19006 on the PC (the same with
+  a FourCC last). Either holds 0x19002 (u32 length, then the file: a GNF, or a DDS of DXT1,
+  DXT3 or DXT5) and 0x19003 (the source's path). The blocks are the same blocks: a GNF's level
+  is the DDS level's rows in the same order (both are stored bottom row first), in whole 32 x 32
+  tiles (a smaller level in the corner of one, the rest zero), every level down to 1 x 1.
+  BC2 (36) is a GNF format too (one texture of the city has it). A GNF's header after its T#
+  differs between mipmapped textures (word 3 `96d.0fac`, the level count - 1 in bits 16-19) and
+  single ones (`94d00fac`); its last 200 bytes are whatever the tool left there. The game's 25
+  mipmapped textures of Alex and his powers, taken to linear blocks and written again by the
+  module, come out as the game's own chunks, byte for byte (`tools/check_models.py`).
+- **Skinned vertices as a mod's exporter writes them.** The PS4 game's skins are 56 bytes a
+  vertex (position, normal, tangent as four floats, three weights, four joint bytes), and one
+  mesh, drawn by `char_spike`, is 40 without the tangent. A layout element is hash, u32 data
+  type (0 floats, 7 bytes), u32 offset, u16 stride, u16 count, u8 flag; the game's have every
+  field set. The mods' meshes are the 40-byte vertex with the counts and flags zero and the
+  joints' type 0. The module writes them as the game's 56: the tangent is the direction of u
+  across the vertex's triangles, made square to the normal; its fourth float is -1 where the
+  bitangent (the direction of v) lies on the side of normal x tangent and +1 where it does
+  not, and -1 where no triangle gives a direction. The game's own meshes, their tangents
+  taken out and put back this way, are the game's bytes but for the tangents, which have the
+  game's sign for all but the vertices on a seam of mirrored halves and its direction within
+  26 degrees for most.
+- **Numbers' last steps.** The same animation differs between the platforms by one step in a
+  few per cent of its 16-bit keys, and here and there by a channel stored as another kind; the
+  same mesh by the low byte of a few floats. So "the mod changed it" is told by a texture's
+  picture (small copies compared), a mesh's bytes and an animation's length, never by an
+  animation's bytes.
+- **Other content.** `startup_effects.p3d` is not the same package on the two: the PS4's has
+  more, its particles' sheet is laid out differently and its decals are redrawn.
+
+A mod's package is therefore never used whole: the game's own stays the base and takes the
+mod's repainted textures, its materials, its changed meshes and an animation of another length
+(which, when the mod only put another animation under its name, is the game's own copy of that
+one, renamed).
+
 ## Tools
 
 ```
+python tools/check_models.py <game dir> [<mods dir> ...]             # proto_models against the game's own data
 python tools/formats/pure3d.py tree manhattan_Cell_100.p3d.rz        # the chunk tree
 python tools/formats/pure3d.py meshes manhattan_Cell_100.p3d.rz      # meshes and vertex layouts
 python tools/formats/render_preview.py city.png midgeo.p3d.rz        # quick shaded picture

@@ -58,9 +58,12 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 83
+BETA = 84
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
+# The alpha mod's evening: the engine's hour its picture is played at (THEORDER_BETA: e and the
+# hour x 10; game/p1/console.cpp). The game's day profile has the sun low and orange from 18 to 19.5.
+ALPHA_EVENING = 'e190'
 # sha256 of the untouched executables of CUSA06545 01.00 (the port patches them in memory only).
 ORIGINAL_SHA256 = {
     'eboot.bin': '664269bbadb9681d9e69db4306ae788435c67799d0867aeb635ce18137311473',
@@ -153,9 +156,12 @@ DEFAULTS = {
     # light and glow are not used.
     'remaster_look': False,
     # The alpha mod (Extras > Mods), the port's third: the game as its earliest footage shows it.
-    # Its picture is a look of its own, as the remaster's; its HUD takes the HUD from the 2008
-    # mod's (the menus stay whose they are).
-    'alpha_look': False, 'alpha_hud': False,
+    # Its models are PC mods the player keeps on his own computer (scripts/proto_models.py); its
+    # picture is a look of its own, as the remaster's; its HUD takes the HUD from the 2008 mod's
+    # (the menus stay whose they are). (b80 and b81 kept the picture and the HUD as 'alpha_look'
+    # and 'alpha_hud'; b82 took the mod out of the launcher: back in b84 under new names, so
+    # that nothing a player left on then comes on by itself.)
+    'alpha_models': False, 'alpha_zipped': False, 'alpha_picture': False, 'alpha_interface': False,
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -302,17 +308,24 @@ def game_environment(values):
     # the Web of Intrigue's films in the main menu (scripts/proto_films.py).
     env['THEORDER_BETA_HUD'] = '1' if values.get('beta_hud') else '0'
     remaster = bool(values.get('remaster_look'))
-    # The Alpha mod is out of the launcher (b82: dropped by its player; its code stays, and
-    # THEORDER_LOOK=alpha, THEORDER_ALPHA_HUD=1 and THEORDER_BETA with h and e190 still run it).
-    own_look = remaster
+    # The alpha mod: its models (scripts/proto_models.py), its picture (THEORDER_LOOK=alpha, and
+    # e190: the engine's evening light, the hour 19.0), its HUD (scripts/proto_alpha.py, and h:
+    # Alex's health to the screen's edges).
+    alpha = bool(values.get('alpha_picture')) and not remaster
+    own_look = remaster or alpha
     env['THEORDER_BETA'] = ('c' if values.get('beta_camera') else '') + \
-        ('l' if values.get('beta_light') and not own_look else '')
-    env['THEORDER_ALPHA_HUD'] = '0'
+        ('l' if values.get('beta_light') and not own_look else '') + \
+        ('h' if values.get('alpha_interface') else '') + (ALPHA_EVENING if alpha else '')
+    env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_interface') else '0'
+    env['THEORDER_ALPHA_MODELS'] = '1' if values.get('alpha_models') else '0'
+    env['THEORDER_ALPHA_SWEATER'] = 'zipped' if values.get('alpha_zipped') else 'unzipped'
     env['THEORDER_BETA_FILMS'] = '1' if values.get('beta_hud') and values.get('beta_menu_films', True) else '0'
     env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') and not own_look else '0'
     env['THEORDER_BETA_FONT'] = '1' if values.get('beta_hud') and values.get('beta_font', True) else '0'
     if remaster:
         env['THEORDER_LOOK'] = 'remaster'
+    elif alpha:
+        env['THEORDER_LOOK'] = 'alpha'
     elif values.get('beta_look'):
         env['THEORDER_LOOK'] = 'beta2008'
     else:
