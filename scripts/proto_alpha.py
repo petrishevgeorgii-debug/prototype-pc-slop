@@ -1223,6 +1223,297 @@ def patch_pause(data):
     return data
 
 
+# The pause's map, in the minimap's hand: the game draws the streets olive on black with red and
+# blue lights over the two sides' ground. Here the streets are grey bands with the HUD's pale
+# edge, the park a dark field, the two grounds flat films (the infected's a dull gold, the
+# military's a steel blue: neither a red or an orange, which the menus' picture sets anew), and
+# the districts' names white with a dark rim. The streets are not white as the minimap's: the
+# map's pointer and every mark on it are pale, and are lost on white.
+MAP = 'protomap.gfx'
+MAP_STREETS = (132, 129, 118)
+MAP_PARK = (44, 43, 40)
+MAP_FILLS = {(46, 41, 31): MAP_STREETS, (34, 30, 24): MAP_PARK}    # the game's fills: the streets and bridges, the park
+MAP_EDGES = {(112, 101, 71): LINE}                                 # the game's line along the streets
+MAP_ZONES = {b'mcInfectedLayer': ((186, 164, 60), 141), b'mcMilitaryLayer': ((70, 82, 100), 154)}   # a ground's colour, its alpha of 256
+MAP_NAMES = WHEEL_WHITE
+MAP_RIM = (3.0, 10.0)       # the names' dark rim: the glow's blur and its strength (the game's: 2, 1)
+
+
+def shape_styles(data, shape_id):
+    """([(offset, (r, g, b, a))] of the fills, the same of the lines) of a DefineShape4 with solid
+    styles only, every set of styles in it; None for any other shape."""
+    found = shape_tag(data, shape_id)
+    if not found or found[0] != 83:
+        return None
+    fills, lines = [], []
+
+    def styles(p):
+        for kind in (fills, lines):
+            n = data[p]
+            p += 1
+            if n == 0xff:
+                n = struct.unpack_from('<H', data, p)[0]
+                p += 2
+            for _ in range(n):
+                if kind is fills:
+                    if data[p] != 0:
+                        raise ValueError('a fill that is not a colour')
+                    p += 1
+                else:
+                    flags = struct.unpack_from('>H', data, p + 2)[0]
+                    if flags & 0x0800:
+                        raise ValueError('a line with a fill')
+                    p += 6 if (flags >> 12) & 3 == 2 else 4
+                kind.append((p, tuple(data[p:p + 4])))
+                p += 4
+        return p
+    try:
+        r = pb._BitReader(data, found[1] + 2)
+        for _ in range(2):                                  # the shape's bounds, its edges' bounds
+            n = r.u(5)
+            r.u(4 * n)
+            r = pb._BitReader(data, r.end())
+        r = pb._BitReader(data, styles(r.end() + 1))
+        fill_bits, line_bits = r.u(4), r.u(4)
+        while r.end() <= found[2]:
+            if r.u(1):
+                if r.u(1):                                  # a straight edge
+                    n = r.u(4) + 2
+                    r.u(2 * n if r.u(1) else n + 1)
+                else:                                       # a curved one
+                    r.u(4 * (r.u(4) + 2))
+                continue
+            flags = r.u(5)
+            if flags == 0:
+                return fills, lines
+            if flags & 1:
+                r.u(2 * r.u(5))
+            r.u(fill_bits * bool(flags & 2) + fill_bits * bool(flags & 4) + line_bits * bool(flags & 8))
+            if flags & 16:
+                r = pb._BitReader(data, styles(r.end()))
+                fill_bits, line_bits = r.u(4), r.u(4)
+    except (ValueError, IndexError, struct.error):
+        pass
+    return None
+
+
+def _map_parts(data):
+    """(the map's sprite, {shape: its styles} of the shapes it places), or None."""
+    owner = pb._sprite_placing(data, b'mcMap')
+    placed = pb._places(data, owner) or [] if owner is not None else []
+    if not all(any(f.get('name') == name for f in placed) for name in MAP_ZONES):
+        return None
+    shapes = {}
+    for f in placed:
+        found = shape_styles(data, f['char']) if 'char' in f else None
+        if found:
+            shapes[f['char']] = found
+    return owner, shapes
+
+
+def has_map(data):
+    """Whether a map is the alpha's: its streets are in the mod's grey."""
+    found = _map_parts(data)
+    return bool(found) and any(colour[:3] == MAP_STREETS for fills, _ in found[1].values() for _, colour in fills)
+
+
+def patch_map(data):
+    """protomap.gfx with the alpha's map (see above); unchanged when the movie is not laid out
+    as the game's."""
+    found = _map_parts(data)
+    if not found or has_map(data):
+        return data
+    owner, shapes = found
+    if not any(colour[:3] in MAP_FILLS for fills, _ in shapes.values() for _, colour in fills):
+        return data
+    out = bytearray(data)
+    for fills, lines in shapes.values():                    # the colours where they are: nothing moves
+        for group, colours in ((fills, MAP_FILLS), (lines, MAP_EDGES)):
+            for offset, colour in group:
+                if colour[:3] in colours:
+                    out[offset:offset + 3] = bytes(colours[colour[:3]])
+    data = bytes(out)
+
+    def grounds(f):                                         # a film over the map, not a light added to it
+        if f['move'] or f.get('name') not in MAP_ZONES:
+            return False
+        colour, alpha = MAP_ZONES[f['name']]
+        f['cx'] = ((0, 0, 0, alpha), (*colour, 0))
+        if f.get('flags3') == 2 and len(f.get('rest') or b'') == 1:
+            f['rest'] = b'\x01'                             # (the blend alone follows: the plain one for the adding one)
+        return True
+    data = pb.edit_places(data, owner, grounds)
+    districts = pb._sprite_placing(data, b'mcDistricts')
+    names = {f['char'] for f in pb._places(data, districts) or [] if 'char' in f} if districts is not None else set()
+
+    def rimmed(f):                                          # the game's own glow about a name, wider and solid
+        rest = f.get('rest') or b''
+        if f.get('flags3', 0) != 1 or len(rest) != 17 or rest[:2] != b'\x01\x02':
+            return False
+        f['rest'] = rest[:2] + bytes((0, 0, 0, 255)) + struct.pack('<ii', *(round(MAP_RIM[0] * 65536),) * 2) \
+            + struct.pack('<H', round(MAP_RIM[1] * 256)) + rest[16:]
+        return True
+    if names:
+        data = pb.edit_places(data, districts, rimmed)
+        for char in sorted(names):
+            data = _text_colour(data, char, MAP_NAMES)
+    return data
+
+
+# The upgrades' list (the pause's shop of powers), on the pause list's plates. The game's rows
+# are a see-through black bar each with the upgrade's name in dim brown, a bought one's in
+# orange, the chosen row's bar red and swelling; a section's header is a white bar in a red
+# frame with its name in red: under the menus' picture, which makes red bone, a name not to be
+# read. Here every row is a dark plate with a pale edge, its name in bone, a bought one's in
+# the HUD's gold; the chosen row a white plate, its name dark; a header a dark plate between two
+# pale lines, as the objectives', its name white. The texts' red glow is not shown.
+#
+# A row is one sprite (protoupgradeentry2) with a frame for each state, its bar at one depth
+# all through: placed for the plain row, recoloured for the chosen one, taken away and placed
+# anew for the header, moved back for the bought one.
+SHOP = 'protopowerpurchase.gfx'
+SHOP_ROW = b'protoupgradeentry2'
+SHOP_EDGE = PAUSE_EDGE                      # a row's pale edge
+SHOP_HEADER = (196, 1.4, 240)               # a header: how dark of 256, its lines' width and alpha
+SHOP_NAMES = {'unhighlight': LINE, 'highlight': PAUSE_DARK, 'header': WHEEL_WHITE, 'purchased': REST_GOLD, 'new': LINE}
+SHOP_PLATES = {'unhighlight': 'plain', 'highlight': 'chosen', 'header': 'header', 'purchased': 'plain', 'new': 'plain'}
+SHOP_TEXTS = (b'upgradeTxt', b'smallCostTxt', b'costTxt')    # a row's name, and its cost (two fields)
+SHOP_INSET = 6.0                            # the costs, moved in from the plate's right edge
+
+
+def _shop_row(data):
+    """What a shop's row is made of: (its sprite, the bar's depth, {state: the bar's box in the
+    row's units (x0, y0, x1, y1)}, the bar's sprite), or None."""
+    row = pb.exports(data).get(SHOP_ROW.decode())
+    if row is None:
+        return None
+    labels = pb._sprite_frames(data, row)[1]
+    if not all(name in labels for name in ('unhighlight', 'highlight', 'header', 'purchased')):
+        return None
+    frames = _timeline(data, row)
+    first = min((f for f in frames[labels['unhighlight']] if 'char' in f and not f['move']), key=lambda f: f['depth'], default=None)
+    if not first or 'matrix' not in first:
+        return None
+    inside = [f for f in pb._places(data, first['char']) or [] if 'char' in f]
+    bounds = shape_bounds(data, inside[0]['char']) if len(inside) == 1 else None
+    if not bounds:
+        return None
+    boxes = {}
+    for name in ('unhighlight', 'header'):
+        f = next((f for f in frames[labels[name]] if f['depth'] == first['depth'] and f.get('char') == first['char'] and 'matrix' in f), None)
+        if not f or f['matrix'][2] or f['matrix'][3]:
+            return None
+        sx, sy, _, _, tx, ty = f['matrix']
+        boxes[name] = (tx / 20 + sx / 65536 * bounds[0], ty / 20 + sy / 65536 * bounds[2],
+                       tx / 20 + sx / 65536 * bounds[1], ty / 20 + sy / 65536 * bounds[3])
+    return row, first['depth'], boxes, first['char']
+
+
+def has_shop(data):
+    """Whether a shop's rows are the alpha's: the plain row's bar is a plate of the mod's."""
+    row = pb.exports(data).get(SHOP_ROW.decode())
+    labels = pb._sprite_frames(data, row)[1] if row is not None else {}
+    if 'unhighlight' not in labels:
+        return False
+    first = min((f for f in _timeline(data, row)[labels['unhighlight']] if 'char' in f and not f['move']), key=lambda f: f['depth'], default=None)
+    return bool(first) and any(shape_tag(data, f.get('char', -1)) and shape_polygon(data[shape_tag(data, f['char'])[1]:shape_tag(data, f['char'])[2]])
+                               for f in pb._places(data, first['char']) or [])
+
+
+def patch_shop(data):
+    """protopowerpurchase.gfx with the alpha's rows (see above); unchanged when the movie is
+    not laid out as the game's."""
+    found = _shop_row(data)
+    if not found or has_shop(data):
+        return data
+    row, depth, boxes, bar = found
+    # every place of the row in the order of its tags: the state it is in
+    states, texts, state = [], {}, None
+    for code, _, body, tag_end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == row:
+            for c2, _, b2, e2 in pm.tags(data, body + 4, tag_end):
+                if c2 == 43:
+                    state = data[b2:data.index(b'\0', b2)].decode('latin-1')
+                elif c2 in (26, 70):
+                    states.append(state)
+                    f = pb._parse_place(data, b2, c2, e2)
+                    if 'char' in f and state in SHOP_NAMES:
+                        if f.get('name') in SHOP_TEXTS:
+                            texts[f['char']] = SHOP_NAMES[state]
+                        for g in pb._places(data, f['char']) or [] if f.get('name') else []:    # (the blinking name of a new one)
+                            if g.get('name') in SHOP_TEXTS and 'char' in g:
+                                texts.setdefault(g['char'], SHOP_NAMES['new'])
+    swelling = {f['char'] for f in pb._places(data, row) or []
+                if 'char' in f and f['char'] != bar and bar in {g.get('char') for g in pb._places(data, f['char']) or []}}
+    # a white square and the three plates: the movie's own, before the row's sprite
+    square = max(pb._char_ids(data)) + 1
+    plates = {'plain': square + 1, 'chosen': square + 2, 'header': square + 3}
+    show, end = pm.tag(1, b''), pm.tag(0, b'')
+
+    def laid(at, x0, y0, x1, y1, tint):
+        return pm.tag(26, pb._build_place({'move': 0, 'depth': at, 'char': square, 'cx': tint,
+                                           'matrix': (round((x1 - x0) * 65536), round((y1 - y0) * 65536), 0, 0, round(x0 * 20), round(y0 * 20))}))
+    x0, y0, x1, y1 = boxes['unhighlight']
+    wide, edge = SHOP_EDGE[0], _tint(LINE, SHOP_EDGE[1])
+    plain = laid(1, x0, y0, x1, y1, _tint(PAUSE_DARK, 256)) + laid(2, x0, y0, x1, y0 + wide, edge) + laid(3, x0, y1 - wide, x1, y1, edge) \
+        + laid(4, x0, y0 + wide, x0 + wide, y1 - wide, edge) + laid(5, x1 - wide, y0 + wide, x1, y1 - wide, edge)
+    chosen = laid(1, x0, y0, x1, y1, _tint(WHEEL_WHITE, 256))
+    hx0, hy0, hx1, hy1 = boxes['header']
+    dark, wide, alpha = SHOP_HEADER
+    header = laid(1, hx0, hy0, hx1, hy1, _tint(PAUSE_DARK, dark)) + laid(2, hx0, hy0, hx1, hy0 + wide, _tint(LINE, alpha)) \
+        + laid(3, hx0, hy1 - wide, hx1, hy1, _tint(LINE, alpha))
+    tags = pm.tag(2, polygon_shape(square, [(0, 0), (20, 0), (20, 20), (0, 20)]))
+    for name, body in (('plain', plain), ('chosen', chosen), ('header', header)):
+        tags += pm.tag(39, struct.pack('<HH', plates[name], 1) + body + show + end)
+    made = pb._define_at(data, row, tags)
+    if made is data:
+        return data
+    data = made
+    at = iter(states)
+
+    def costs(f):                                           # a cost a little in from the plate's right edge
+        if f.get('name') not in SHOP_TEXTS[1:] or 'matrix' not in f:
+            return False
+        sx, sy, r0, r1, tx, ty = f['matrix']
+        f['matrix'] = (sx, sy, r0, r1, tx - round(SHOP_INSET * 20), ty)
+        return True
+
+    def plated(f):
+        state = next(at)
+        if f.get('char') in swelling:                       # the chosen row's swelling red: not shown
+            f['cx'] = ((256, 256, 256, 0), None)
+            return True
+        if f.get('name') in SHOP_TEXTS:
+            rest, changed = f.get('rest') or b'', False
+            if f.get('flags3') == 1 and len(rest) == 17 and rest[:2] == b'\x01\x02':
+                f['rest'], changed = rest[:5] + b'\0' + rest[6:], True      # a text's red glow: there, and not seen
+            return costs(f) or changed
+        if f['depth'] != depth or state not in SHOP_PLATES or not ('char' in f or f['move']):
+            return False
+        f['char'] = plates[SHOP_PLATES[state]]              # (a move with a character puts it in the old one's place)
+        f['matrix'] = (65536, 65536, 0, 0, 0, 0)
+        f['cx'] = ((256, 256, 256, 256), None)
+        return True
+    data = pb.edit_places(data, row, plated)
+    # the header's red frame over its bar
+    frames = {f['char'] for f in _timeline(data, row)[pb._sprite_frames(data, row)[1]['header']]
+              if 'char' in f and f['depth'] != depth and (shape_styles(data, next((g['char'] for g in pb._places(data, f['char']) or [] if 'char' in g), -1)) or ((), ()))[1]}
+
+    def unframed(f):
+        if f.get('char') not in frames:
+            return False
+        f['cx'] = ((256, 256, 256, 0), None)
+        return True
+    if frames:
+        data = pb.edit_places(data, row, unframed)
+    for inner in sorted({f['char'] for f in pb._places(data, row) or [] if 'char' in f and f.get('name') and f.get('name') not in SHOP_TEXTS}):
+        if any(g.get('name') in SHOP_TEXTS[1:] for g in pb._places(data, inner) or []):
+            data = pb.edit_places(data, inner, costs)
+    for char, colour in sorted(texts.items()):
+        data = _text_colour(data, char, colour)
+    return data
+
+
 BEHIND_BOUNDS = (-141.0, 115.0, -112.0, 116.0)   # the picture behind the map: its shape in the game's HUD
 
 

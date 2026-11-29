@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The alpha mod's pause list (scripts/proto_alpha.py: patch_pause). The movie here is made up:
-the parts placed and named as the game's."""
+"""The alpha mod's pause list, its map and its upgrades (scripts/proto_alpha.py: patch_pause,
+patch_map, patch_shop). The movies here are made up: the parts placed and named as the game's."""
 from pathlib import Path
 import struct
 import sys
@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_alpha as pa  # noqa: E402
 import proto_beta as pb  # noqa: E402
 import proto_menu as pm  # noqa: E402
-from test_proto_beta_health import END, SHOW, image, place, shape, sprite  # noqa: E402
+from test_proto_beta_health import END, RECT, SHOW, image, place, shape, sprite  # noqa: E402
 from test_proto_beta_popup import edit_text, exported  # noqa: E402
 from test_proto_alpha_rest import text_colour  # noqa: E402
 
@@ -174,6 +174,309 @@ class PauseTests(unittest.TestCase):
             self.assertEqual(pa.patch_pause(other), other)
         made = pa.patch_pause(pause_movie(glow=False))                                      # (a button without the swelling blob: the plates all the same)
         self.assertTrue(pa.has_pause(made))
+
+
+# ---- the pause's map
+
+STREETS, PARK, EDGE = (46, 41, 31), (34, 30, 24), (112, 101, 71)
+MAP_SHAPE, ZONE_SHAPE, ZONE, DISTRICTS, MAP, PAUSE_MAP, OTHER_SHAPE = 20, 21, 22, 23, 24, 25, 26
+NAME_1, NAME_2 = 30, 31
+GLOW = bytes.fromhex('0102000000ff0000020000000200000121')      # the game's glow about a name: black, 2 wide, its strength 1
+
+
+def shape4(char, sets):
+    """A DefineShape4 of colours: `sets` are [(fills, lines)], each a list of colours; the first
+    set's in the shape's head, every later one a new set of styles half way through. Each set
+    draws a line or two, straight and curved, in its first fill and line."""
+    def styles(fills, lines):
+        return (bytes((len(fills),)) + b''.join(b'\0' + bytes(c) + b'\xff' for c in fills)
+                + bytes((len(lines),)) + b''.join(struct.pack('<H', 40) + b'\0\0' + bytes(c) + b'\xff' for c in lines))
+    body = struct.pack('<H', char) + RECT + RECT + b'\0'
+    for n, (fills, lines) in enumerate(sets):
+        w = pb._BitWriter()
+        if n == 0:
+            body += styles(fills, lines)
+        w.u(2, 4), w.u(1, 4)                                    # two bits for a fill, one for a line
+        w.u(0, 1), w.u(8 | 4 | 1, 5)                            # a move, a fill and a line
+        w.u(11, 5), w.s(-300, 11), w.s(200, 11), w.u(1, 2), w.u(1, 1)
+        w.u(1, 1), w.u(1, 1), w.u(9, 4), w.u(1, 1), w.s(400, 11), w.s(-20, 11)      # a line across and down
+        w.u(1, 1), w.u(1, 1), w.u(9, 4), w.u(0, 1), w.u(1, 1), w.s(300, 11)         # one straight down
+        w.u(1, 1), w.u(0, 1), w.u(8, 4), w.s(10, 10), w.s(20, 10), w.s(30, 10), w.s(-40, 10)   # a curve
+        if n + 1 < len(sets):
+            w.u(0, 1), w.u(16, 5)                               # new styles: they follow, from a whole byte
+            body += w.bytes() + styles(*sets[n + 1])
+        else:
+            w.u(0, 1), w.u(0, 5)
+            body += w.bytes()
+    return pm.tag(83, body)
+
+
+def placed3(depth, char, at, name=None, cx=None, flags3=0, rest=b''):
+    f = {'move': 0, 'flags3': flags3, 'depth': depth, 'char': char, 'matrix': (65536, 65536, 0, 0, at[0], at[1]), 'rest': rest, 'actions': 0}
+    if name:
+        f['name'] = name
+    if cx:
+        f['cx'] = cx
+    return pm.tag(70, pb._build_place(f))
+
+
+def map_movie(layers=True, colours=(STREETS, PARK, EDGE)):
+    """The pause's map as the game's: the island's streets one shape of colours (the park, the
+    streets and, in a later set of styles, the bridges; a line along the streets), the two
+    sides' grounds two places of one white shape that add their light, the districts' names
+    with a glow."""
+    streets, park, edge = colours
+    body = (shape4(MAP_SHAPE, [([park, streets], [edge]), ([streets], [])]) + shape(ZONE_SHAPE) + shape(OTHER_SHAPE)
+            + edit_text(NAME_1, (-2, 110, -2, 30), align=2) + edit_text(NAME_2, (-2, 90, -2, 30), align=2)
+            + sprite(ZONE, place(1, ZONE_SHAPE))
+            + sprite(DISTRICTS, placed3(1, NAME_1, (-4599, -1695), flags3=1, rest=GLOW), placed3(2, NAME_2, (1369, -2152), flags3=1, rest=GLOW))
+            + sprite(MAP, place(1, OTHER_SHAPE, (-7367, -11241), name=b'mcGround', cx=((256, 256, 256, 179), None)),
+                     place(14, MAP_SHAPE),
+                     placed3(15, ZONE, (-9720, -12240), b'mcInfectedLayer' if layers else b'mcLayer', ((0, 0, 0, 256), (74, 0, 0, 0)), 2, b'\x08'),
+                     placed3(17, ZONE, (-9720, -12240), b'mcMilitaryLayer', ((0, 0, 0, 256), (1, 20, 50, 0)), 2, b'\x08'),
+                     place(19, DISTRICTS, (-1125, -6203), name=b'mcDistricts'))
+            + sprite(PAUSE_MAP, place(1, MAP, name=b'mcMap')) + exported((PAUSE_MAP, b'Map'))
+            + place(73, PAUSE_MAP, (12800, 7200), name=b'mcPauseMap'))
+    return pm.with_length(HEAD + body + SHOW + END)
+
+
+class MapTests(unittest.TestCase):
+    def setUp(self):
+        self.game = map_movie()
+        self.out = pa.patch_map(self.game)
+
+    def test_a_shapes_colours_are_found_through_every_set_of_its_styles(self):
+        fills, lines = pa.shape_styles(self.game, MAP_SHAPE)
+        self.assertEqual([c for _, c in fills], [PARK + (255,), STREETS + (255,), STREETS + (255,)])
+        self.assertEqual([c for _, c in lines], [EDGE + (255,)])
+        for offset, colour in fills + lines:
+            self.assertEqual(tuple(self.game[offset:offset + 4]), colour)
+        self.assertIsNone(pa.shape_styles(self.game, ZONE_SHAPE))                            # (a shape of the older kinds)
+        self.assertIsNone(pa.shape_styles(self.game, 999))
+        cut = self.game[:pa.shape_tag(self.game, MAP_SHAPE)[2] - 3]
+        self.assertIsNone(pa.shape_styles(cut + b'\xff' * 3, MAP_SHAPE))                     # (a shape that does not end)
+
+    def test_the_streets_are_grey_with_a_pale_edge_the_park_dark(self):
+        self.assertFalse(pa.has_map(self.game))
+        self.assertTrue(pa.has_map(self.out))
+        fills, lines = pa.shape_styles(self.out, MAP_SHAPE)
+        self.assertEqual([c[:3] for _, c in fills], [pa.MAP_PARK, pa.MAP_STREETS, pa.MAP_STREETS])
+        self.assertEqual([c[:3] for _, c in lines], [pa.LINE])
+        self.assertEqual({c[3] for _, c in fills + lines}, {255})
+        # grey, not the minimap's white: the pale marks and the white names are read on it
+        self.assertLess(max(pa.MAP_STREETS), 150)
+        self.assertGreater(min(pa.MAP_STREETS), 100)
+        self.assertLess(max(pa.MAP_PARK), min(pa.MAP_STREETS) // 2)
+        self.assertEqual(struct.unpack_from('<I', self.out, 4)[0], len(self.out))
+
+    def test_the_two_grounds_are_films_in_colours_the_menus_leave_alone(self):
+        layers = {f['name']: f for f in pb._places(self.out, MAP) if f.get('name') in pa.MAP_ZONES}
+        self.assertEqual(set(layers), set(pa.MAP_ZONES))
+        for name, (colour, alpha) in pa.MAP_ZONES.items():
+            f = layers[name]
+            self.assertEqual(f['cx'], ((0, 0, 0, alpha), (*colour, 0)))
+            self.assertEqual((f['flags3'], f['rest']), (2, b'\x01'))                         # laid over the map, not added to it
+            self.assertEqual(f['matrix'][4:], (-9720, -12240))
+            self.assertTrue(100 < alpha < 200)
+            # the menus' picture sets anew what is red or orange: red the largest and the hue under 44 degrees
+            r, g, b = colour
+            hue = 60.0 * (g - b) / (max(colour) - min(colour))
+            self.assertTrue(r < max(colour) or hue > 46, (name, hue))
+        infected, military = (pa.MAP_ZONES[n][0] for n in (b'mcInfectedLayer', b'mcMilitaryLayer'))
+        self.assertGreater(infected[0], infected[2] * 2)                                     # a gold
+        self.assertGreater(military[2], military[0])                                         # a steel blue
+
+    def test_the_districts_names_are_white_with_a_dark_rim(self):
+        for char in (NAME_1, NAME_2):
+            self.assertEqual(text_colour(self.out, char), pa.MAP_NAMES)
+        for f in pb._places(self.out, DISTRICTS):
+            rest = f['rest']
+            self.assertEqual((f['flags3'], len(rest), rest[:6]), (1, 17, b'\x01\x02\x00\x00\x00\xff'))
+            self.assertEqual(struct.unpack_from('<ii', rest, 6), (round(pa.MAP_RIM[0] * 65536),) * 2)
+            self.assertEqual(struct.unpack_from('<H', rest, 14)[0], round(pa.MAP_RIM[1] * 256))
+            self.assertEqual(rest[16], GLOW[16])
+        self.assertGreater(pa.MAP_RIM[1], 4)                                                 # (the game's is 1: a faint shadow)
+
+    def test_a_map_laid_out_otherwise_is_left_alone(self):
+        for other in (map_movie(layers=False), map_movie(colours=((1, 2, 3), (4, 5, 6), (7, 8, 9))), self.out, pause_movie()):
+            self.assertEqual(pa.patch_map(other), other)
+            self.assertEqual(pa.has_map(other), other is self.out)
+
+
+# ---- the upgrades
+
+BAR_SHAPE, BAR, SWELL, FRAME_SHAPE, FRAME, TAG, NEW, ROW, DECOR = 20, 21, 22, 23, 24, 25, 26, 27, 28
+T_COST, T_NAME, T_COST_ON, T_NAME_ON, T_HEAD, T_COST_GOT, T_NAME_GOT, T_NEW_NAME, T_NEW_COST = 30, 31, 32, 33, 34, 35, 36, 37, 38
+RED_GLOW = bytes.fromhex('0102af0000ff0000020000000200000121')
+BAR_AT = (18677107, 979768, 0, 0, -5672, -320)          # the game's bar: a square of two units, 570 by 30
+HEAD_AT = (19333004, 1131115, 0, 0, -6070, -334)
+
+
+def bar_shape(char):
+    """A square of two units with one fill (the game's: a white picture)."""
+    w = pb._BitWriter()
+    w.u(7, 5)
+    for v in (0, 40, 0, 40):
+        w.s(v, 7)
+    return pm.tag(2, struct.pack('<H', char) + w.bytes() + b'\x01\0\xff\xff\xff\0\x10\0')
+
+
+def put(depth, char, matrix, name=None, cx=None, rest=None):
+    f = {'move': 0, 'depth': depth, 'char': char, 'matrix': matrix}
+    if name:
+        f['name'] = name
+    if cx:
+        f['cx'] = cx
+    if rest:
+        f.update(flags3=1, rest=rest, actions=0)
+    return pm.tag(70 if rest else 26, pb._build_place(f))
+
+
+def gone(depth):
+    return pm.tag(28, struct.pack('<H', depth))
+
+
+def shop_movie(header=True, bar=BAR):
+    """The upgrades' row as the game's: a frame for each state, the bar at depth 1 all through."""
+    at = lambda x, y: (65536, 65536, 0, 0, x, y)    # noqa: E731
+    row = pm.tag(39, struct.pack('<HH', ROW, 8) + label(b'unhighlight')
+                 + put(1, bar, BAR_AT, cx=((0, 0, 0, 90), None)) + put(3, T_COST, at(3400, -320), b'smallCostTxt')
+                 + put(4, T_NAME, at(-5400, -320), b'upgradeTxt') + put(24, NEW, at(460, 20), b'mcNewText', ((256, 256, 256, 0), None))
+                 + put(27, TAG, at(2115, -18), b'mcCoreUpgrade') + SHOW
+                 + gone(3) + gone(4) + label(b'highlight') + moved(1, None, ((0, 0, 0, 102), (200, 0, 0, 0)))
+                 + put(3, SWELL, at(130, -20)) + put(5, T_COST_ON, at(3400, -320), b'smallCostTxt', rest=RED_GLOW)
+                 + put(6, T_NAME_ON, at(-5400, -320), b'upgradeTxt', rest=RED_GLOW) + SHOW
+                 + gone(1) + gone(3) + gone(5) + gone(6) + label(b'unhighlightedEmpty') + moved(27, None, ((256, 256, 256, 0), None)) + SHOW
+                 + (label(b'header') if header else b'') + put(1, bar, HEAD_AT, cx=((256, 256, 256, 192), None))
+                 + put(3, FRAME, at(6135, -41), cx=((256, 256, 256, 128), None)) + put(5, DECOR, at(2200, -13))
+                 + put(23, T_HEAD, at(-5850, -299), b'upgradeTxt') + SHOW
+                 + gone(3) + gone(5) + gone(23) + label(b'purchased') + moved(1, BAR_AT, ((0, 0, 0, 90), None))
+                 + put(3, T_COST_GOT, at(3400, -309), b'smallCostTxt', rest=RED_GLOW) + put(4, T_NAME_GOT, at(-5398, -309), b'upgradeTxt', rest=RED_GLOW)
+                 + moved(27, None, (None, None)) + SHOW
+                 + gone(3) + gone(4) + label(b'new') + moved(24, None, (None, None)) + SHOW
+                 + moved(24, None, ((128, 128, 128, 256), None)) + SHOW + SHOW + END)
+    texts = b''.join(edit_text(char, (-2, 111 if b'cost' in name else 420, -2, 33.65), align=1 if b'cost' in name else 0)
+                     for char, name in ((T_COST, b'cost'), (T_NAME, b'name'), (T_COST_ON, b'cost'), (T_NAME_ON, b'name'), (T_HEAD, b'name'),
+                                        (T_COST_GOT, b'cost'), (T_NAME_GOT, b'name'), (T_NEW_NAME, b'name'), (T_NEW_COST, b'cost')))
+    body = (bar_shape(BAR_SHAPE) + shape(FLAT) + shape4(FRAME_SHAPE, [([], [(153, 0, 0)])]) + texts
+            + sprite(BAR, place(1, BAR_SHAPE)) + sprite(DECOR, place(1, FLAT))
+            + sprite(SWELL, put(1, BAR, (17759882, 963985, 0, 0, -5518, -298), cx=((0, 0, 0, 154), (200, 0, 0, 0))))
+            + sprite(FRAME, place(1, FRAME_SHAPE)) + sprite(TAG, place(1, FLAT))
+            + sprite(NEW, put(1, T_NEW_NAME, at(-5870, -346), b'upgradeTxt'), put(2, T_NEW_COST, at(2771, -338), b'costTxt'))
+            + row + exported((ROW, pa.SHOP_ROW)))
+    return pm.with_length(HEAD + body + SHOW + END)
+
+
+class ShopTests(unittest.TestCase):
+    def setUp(self):
+        self.game = shop_movie()
+        self.out = pa.patch_shop(self.game)
+        self.frames = pa._timeline(self.out, ROW)
+        self.labels = pb._sprite_frames(self.out, ROW)[1]
+
+    def bar(self, state):
+        return next(f for f in self.frames[self.labels[state]] if f['depth'] == 1)
+
+    def parts(self, char):
+        out = {}
+        for f in pb._places(self.out, char):
+            sx, sy, _, _, tx, ty = f['matrix']
+            out[f['depth']] = ((tx / 20, ty / 20, tx / 20 + sx / 65536, ty / 20 + sy / 65536),
+                               tuple(round(v * 255 / 256) for v in f['cx'][0][:3]), f['cx'][0][3])
+        return out
+
+    def test_a_row_lies_on_a_dark_plate_with_a_pale_edge(self):
+        self.assertFalse(pa.has_shop(self.game))
+        self.assertTrue(pa.has_shop(self.out))
+        plain = self.bar('unhighlight')
+        self.assertFalse(plain['move'])
+        self.assertNotIn(plain['char'], pb._char_ids(self.game))
+        self.assertEqual((plain['matrix'], plain['cx']), ((65536, 65536, 0, 0, 0, 0), ((256, 256, 256, 256), None)))
+        parts = self.parts(plain['char'])
+        box = (-283.6, -16.0, 286.4, 13.9)                                                   # where the game's bar lay
+        for got, want in zip(parts[1][0], box):
+            self.assertAlmostEqual(got, want, delta=0.06)
+        self.assertEqual(parts[1][1:], (pa.PAUSE_DARK, 256))
+        self.assertEqual(len(parts), 5)
+        wide = pa.SHOP_EDGE[0]
+        for depth, (rect, colour, alpha) in parts.items():
+            if depth > 1:
+                self.assertEqual((colour, alpha), (pa.LINE, pa.SHOP_EDGE[1]))
+                self.assertAlmostEqual(min(rect[2] - rect[0], rect[3] - rect[1]), wide, delta=0.06)
+                self.assertTrue(box[0] - 0.06 <= rect[0] and rect[2] <= box[2] + 0.06 and box[1] - 0.06 <= rect[1] and rect[3] <= box[3] + 0.06)
+        # the rows are 40 apart: the plates do not touch
+        self.assertLess(box[3] - box[1], 40 - 8)
+        # a bought row and a new one lie on the same plate: put where the header's bar was
+        bought = self.bar('purchased')
+        self.assertEqual((bought['move'], bought['char'], bought['matrix'], bought['cx']), (1, plain['char'], plain['matrix'], plain['cx']))
+        self.assertEqual([f for f in self.frames[self.labels['new']] if f['depth'] == 1], [])
+
+    def test_the_chosen_row_lies_on_a_white_plate_that_is_still(self):
+        chosen = self.bar('highlight')
+        self.assertEqual((chosen['move'], chosen['matrix'], chosen['cx']), (1, (65536, 65536, 0, 0, 0, 0), ((256, 256, 256, 256), None)))
+        self.assertNotEqual(chosen['char'], self.bar('unhighlight')['char'])
+        parts = self.parts(chosen['char'])
+        self.assertEqual(len(parts), 1)
+        self.assertEqual(parts[1][1:], (pa.WHEEL_WHITE, 256))
+        self.assertEqual(parts[1][0], self.parts(self.bar('unhighlight')['char'])[1][0])
+        swelling = [f for f in self.frames[self.labels['highlight']] if f.get('char') == SWELL]
+        self.assertEqual([seen(f) for f in swelling], [0])                                   # the game's red, swelling
+        self.assertEqual(swelling[0]['matrix'], (65536, 65536, 0, 0, 130, -20))
+
+    def test_a_header_lies_on_a_dark_plate_between_two_pale_lines(self):
+        header = self.bar('header')
+        self.assertFalse(header['move'])
+        parts = self.parts(header['char'])
+        box = (-303.5, -16.7, 286.5, 17.8)
+        for got, want in zip(parts[1][0], box):
+            self.assertAlmostEqual(got, want, delta=0.06)
+        self.assertEqual(parts[1][1:], (pa.PAUSE_DARK, pa.SHOP_HEADER[0]))
+        self.assertEqual(sorted(parts), [1, 2, 3])
+        for depth, edge in ((2, box[1]), (3, box[3] - pa.SHOP_HEADER[1])):
+            rect, colour, alpha = parts[depth]
+            self.assertEqual((colour, alpha), (pa.LINE, pa.SHOP_HEADER[2]))
+            self.assertAlmostEqual(rect[1], edge, delta=0.06)
+            self.assertAlmostEqual(rect[3] - rect[1], pa.SHOP_HEADER[1], delta=0.06)
+            self.assertAlmostEqual(rect[2] - rect[0], box[2] - box[0], delta=0.1)
+        at = {f['char']: f for f in self.frames[self.labels['header']] if 'char' in f}
+        self.assertEqual(seen(at[FRAME]), 0)                                                 # the game's red frame
+        self.assertEqual(seen(at[DECOR]), 256)
+        self.assertEqual(text_colour(self.out, T_HEAD), pa.WHEEL_WHITE)
+
+    def test_the_names_are_bone_gold_when_bought_and_dark_on_the_white_plate(self):
+        for chars, colour in (((T_COST, T_NAME, T_NEW_NAME, T_NEW_COST), pa.LINE), ((T_COST_ON, T_NAME_ON), pa.PAUSE_DARK),
+                              ((T_COST_GOT, T_NAME_GOT), pa.REST_GOLD)):
+            for char in chars:
+                self.assertEqual(text_colour(self.out, char), colour, char)
+        self.assertEqual(pa.alpha_colour(pa.REST_GOLD), pa.REST_GOLD)                       # the HUD's gold: a power in use
+        glows = [f for frame in self.frames for f in frame if f.get('rest')]
+        self.assertEqual(len(glows), 4)
+        for f in glows:                                                                      # the red glow: there, and not seen
+            self.assertEqual((f['flags3'], f['rest'][:6], f['rest'][6:]), (1, b'\x01\x02\xaf\x00\x00\x00', RED_GLOW[6:]))
+        # the costs a little in from the plate's right edge; the names where they were
+        costs = [f['matrix'][4] for frame in self.frames for f in frame if f.get('name') == b'smallCostTxt']
+        self.assertEqual(costs, [3400 - 120] * 3)
+        self.assertEqual([f['matrix'][4] for f in pb._places(self.out, NEW)], [-5870, 2771 - 120])
+        self.assertEqual([f['matrix'][4] for frame in self.frames for f in frame if f.get('name') == b'upgradeTxt'], [-5400, -5400, -5850, -5398])
+        right = 3400 / 20 - 6 + 111 - 2                                                      # a cost's right edge (the field's gutter is 2)
+        self.assertAlmostEqual(286.4 - right, 13.4, delta=0.1)
+        self.assertAlmostEqual(-5400 / 20 + 2 - -283.6, 15.6, delta=0.1)                     # a name's left edge from the plate's
+        self.assertEqual(struct.unpack_from('<I', self.out, 4)[0], len(self.out))
+
+    def test_a_shop_laid_out_otherwise_is_left_alone(self):
+        for other in (shop_movie(header=False), shop_movie(bar=FLAT), self.out, pause_movie(), map_movie()):
+            self.assertEqual(pa.patch_shop(other), other)
+        self.assertFalse(pa.has_shop(map_movie()))
+
+
+class MenuTests(unittest.TestCase):
+    def test_the_alpha_takes_the_map_and_the_upgrades(self):
+        movies = {pm.ALPHA_MAP: map_movie(), pm.ALPHA_SHOP: shop_movie()}
+        self.assertEqual(pm.MARKERS[pm.ALPHA_MAP][:2], tuple(pa.MAP_ZONES))
+        self.assertIn(pa.SHOP_ROW, pm.MARKERS[pm.ALPHA_SHOP])
+        self.assertEqual((pm.ALPHA_MAP, pm.ALPHA_SHOP), (pa.MAP, pa.SHOP))
+        for name in movies:                                                                 # told among an archive's unnamed members
+            self.assertEqual(pm.identify(b''.join(pm.MARKERS[name])), name)
 
 
 if __name__ == '__main__':
