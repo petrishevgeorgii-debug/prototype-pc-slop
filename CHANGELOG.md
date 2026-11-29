@@ -5,7 +5,24 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b84 that led to it, newest first:
+The test builds b1-b85 that led to it, newest first:
+
+### Changed (b85)
+- b84 seen in the game: the models work ("imba"). "The minimap's interface is still not like it, and I want you to keep the health bar, but in the alpha's style"; then a picture of another mod's minimap ("the star by the minimap is done better here") and "but go by the video all the same".
+- **The alpha minimap traced from the footage, not guessed at.** The twenty-four sharpest frames of the footage's corner were laid out, the outline drawn over frame 069 enlarged five times with a grid and laid over 070, 111 and 143. What b81 had wrong, each put right (`scripts/proto_alpha.py`):
+  - **The star is a skin, not a line.** The plate sits in a grey veil stretched out to four thorns (up and a little left, right and down, down, left: the last two run off the screen, as the footage's do), and the veil's edge is a pale line three units wide. b81 had a thin line that stood off the plate all round with nothing between. The edge is the traced points themselves joined smoothly (`TIPS`, `SKIN`, `skin`), no longer a formula of four bumps: from the top thorn it comes down onto the plate's top, is the plate's own rim round its top right corner and down its right side, and leaves it for the right thorn; on the other sides it stands some fifteen units off.
+  - **The plate is the footage's hexagon with a pale rim**, 108 by 145 (b81: an egg with a thin dark rim; its corners were cut too far). Its middle is the footage's (86, 606).
+  - **The map is the footage's grid**: the streets a pixel thinner on each side than the game draws them with their outlines (a third of their pitch, as the footage's; they were two fifths and more), the blocks dark grey and a little see-through with the plate under them, the water more so. The engine's zooms are 132, 100 and 62 (`ALPHA_ZOOM`; b81: 124, 96, 60): the streets' pitch on the plate is the footage's 25 standing and 17 running.
+  - The red opening's copy of the plate (`post_process.frag`) is the new plate's; a test holds the two together.
+- **The health bar stays, in the alpha's hand** (the footage has none; `patch_health`, new). The game's bar is flat layers each cut by a mask the game slides along it; kept as it works, drawn anew:
+  - a dark plate 16 high between two pale lines, in the backing's own mask (so it is as long as the health Alex can have): one white bar a unit high placed three times, tinted (`polygon_shape`, as the map's mask);
+  - the fill white for the game's dark red, its light too; what was lost, gained and the critical mass keep the game's colours, and the hurt and critical states still flash theirs, over the plate now;
+  - every mask's end slants (the one shape all the masks share is redrawn; the game slides the masks, so the end keeps its lean wherever it is);
+  - the game's pale backing, the thin strip under the bar (at every step of the states' flashes too), the bracket and the red scan lines are not shown;
+  - the emblem is a small star of the same skin, turned so that its right thorn runs into the bar, with the game's own hooded head on its plate in the line's pale bone, its red lines dark (the picture is drawn a quarter larger for the thorns; its red glow and scan lines are clear).
+- The disguise's and the awareness's discs stay off the screen; the red opening that closes in as Alex is hurt stays too.
+- The log says `Alpha: the HUD is the alpha's: the map on its plate in a skin of four thorns in the corner, the health bar in the same hand` (or `the game's own health bar (it is not laid out as expected)`), and `Native: the minimap's zoom: 132, 100, 62 ...`.
+- Seen on pictures made here from the patched movie itself, beside the footage's frames: the minimap at the three zooms, the bar full, hurt and nearly empty. Not seen in the game.
 
 ### Added (b84)
 - **The Alpha mod is back, with models** (said: "I put two archives in the dev folder, both change Alex's models: one the claws and the ground spikes, the other Alex's model to the alpha's; we go on with the alpha mod"). Extras, Mods, Alpha has four switches, all off at first: **Alpha models** (new), **Sweater zipped** (new), **Alpha picture** and **Alpha HUD** (b81's, never seen in the game; under new setting names, so what a player left on in b80 or b81 does not come on by itself).

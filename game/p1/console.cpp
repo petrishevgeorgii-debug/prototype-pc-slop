@@ -287,7 +287,7 @@ __port_beta = function(flags)
     end
     tod = B.hour
   end
-  -- The alpha mod's HUD has no health bar: Alex's health goes to the port each frame, as
+  -- The alpha mod's HUD shows Alex's health at the picture's edges too: it goes to the port each frame, as
   -- "hp <part of his full health>", before any message.
   local hp = nil
   if string.find(flags, 'h', 1, true) and go_GetHealth and go_GetMaxHealth and PLAYER_1 then

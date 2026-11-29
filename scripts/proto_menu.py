@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 57        # of this script's output (part of the cache key)
+VERSION = 58        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1534,7 +1534,10 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
     log(f'Menu: quit to the desktop from {" and ".join({"protomainmenu.gfx": "the main menu", "protoquit.gfx": "the pause menu"}[n] for n in quits)}'
         if quits else 'Menu: no quit to the desktop (the main menu and quit screens were not found or not recognised)')
     if alpha_hud:
-        log('Alpha: the HUD is the alpha\'s: the map on its plate in the corner, no health bar' if BETA_HUD in patched else
+        import proto_alpha
+        log(('Alpha: the HUD is the alpha\'s: the map on its plate in a skin of four thorns in the corner, '
+             + ('the health bar in the same hand' if proto_alpha.has_bar(patched[BETA_HUD]) else
+                'the game\'s own health bar (it is not laid out as expected)')) if BETA_HUD in patched else
             'Alpha: the HUD stays (protohud.gfx not found or not recognised)')
     elif beta_hud:
         log('Beta 2008: the HUD is the 2008 build\'s: its minimap a grid of streets in a ring that takes the alert\'s colour, the objective between two brackets' if BETA_HUD in patched else

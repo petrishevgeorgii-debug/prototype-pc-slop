@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The alpha mod's HUD (scripts/proto_alpha.py): the minimap in the bottom left corner on its
-plate (the map's mask redrawn as the plate's outline, a dark plate under the map, the map no
-longer see-through), the health bar and the discs off the screen, the overlay's picture larger
-for the thorns; and its pictures (the plate's rim and the line with four thorns, the plate, the
-map as white streets on near black). The movie here is made up: the HUD's parts, placed and named
-as the game's."""
+plate (the map's mask redrawn as the plate's outline, a dark plate under the map), the discs off
+the screen, the overlay's picture larger for the thorns, the health bar in the same hand (a dark
+plate between two pale lines, a white fill, the masks' ends slanting); and its pictures (the
+skin with its edge and four thorns and the plate's rim, the plate, the map as white streets on
+dark, the emblem's small star). The movie here is made up: the HUD's parts, placed and named as
+the game's."""
 import json
 import math
 from pathlib import Path
@@ -21,26 +22,80 @@ import proto_beta as pb  # noqa: E402
 import proto_menu as pm  # noqa: E402
 from test_proto_beta_health import END, SHOW, image, place, shape, sprite  # noqa: E402
 
-RING_PICTURE, BEHIND_PICTURE = 1, 2
+RING_PICTURE, BEHIND_PICTURE, HEAD_PICTURE = 1, 2, 3
 RING, FLAT, BEHIND, MASK = 20, 21, 22, 23
 OVERLAY, LINES, MINIMAP, HEALTH, LOOKS, AWARE = 30, 31, 40, 50, 60, 61
+# the health bar's parts (the game's own numbers are others)
+BAR_MASK, HEAD, STRIP, BRACKET_SHAPE = 70, 71, 72, 73
+MASKS, BACKING, BRACKET, FILL_BODY, FILL, HURT, NORM, ICON, ICON_ONE, SCAN = 80, 81, 82, 83, 84, 85, 86, 87, 88, 89
+CREAM = ((0, 0, 0, 45), (255, 234, 207, 0))
+SHOWN = ((256, 256, 256, 230), None)
 RED_LIGHT = ((0, 0, 0, 102), (153, 0, 0, 0))     # the game's place of the lines behind its map
 
 
 def sized_shape(char, bitmap, bounds):
-    """A picture's shape with bounds (x0, x1, y0, y1 in the HUD's units), as the game's."""
+    """A shape with bounds (x0, x1, y0, y1 in the HUD's units), as the game's: a picture's, or
+    (bitmap None) a flat one."""
     w = pb._BitWriter()
     values = [round(v * 20) for v in bounds]
     n = pb._nbits(*values)
     w.u(n, 5)
     for v in values:
         w.s(v, n)
-    fill = b'\x40' + struct.pack('<H', bitmap) + pb._matrix(20, 20, 0, 0)
+    fill = b'\x40' + struct.pack('<H', bitmap) + pb._matrix(20, 20, 0, 0) if bitmap else b'\0\xff\xff\xff'
     return pm.tag(2, struct.pack('<H', char) + w.bytes() + b'\x01' + fill + b'\0' + b'\x10' + b'\0')
 
 
-def movie(masks=1):
+def placed(depth, char, matrix, name=None, cx=None, clip=None, move=0):
+    f = {'move': move, 'depth': depth}
+    if char is not None:
+        f['char'] = char
+    if matrix is not None:
+        f['matrix'] = tuple(round(v) for v in matrix)
+    for key, value in (('name', name), ('cx', cx), ('clip', clip)):
+        if value is not None:
+            f[key] = value
+    return pm.tag(26, pb._build_place(f))
+
+
+def health_bar(lines_free=True):
+    """normHealth and its emblem as the game lays them out: the masks one sprite of one shape
+    (300 by 16) drawn twice as wide, the backing a pale flat layer, a strip under the bar, a
+    bracket, red scan lines, a red fill with its light, and a state that puts a red backing and
+    a red strip in the bar's place and flashes them."""
+    S = 65536
+    hurt = pm.tag(39, struct.pack('<HH', HURT, 2)
+                  + placed(1, BACKING, (S, S, 0, 0, 0, -12), cx=((0, 0, 0, 51), (204, 0, 0, 0)))
+                  + placed(3, STRIP, (S, S, 0, 0, 0, 0), cx=((0, 0, 0, 256), (204, 0, 0, 0))) + SHOW
+                  + placed(1, None, None, cx=((0, 0, 0, 30), (220, 40, 40, 0)), move=1)
+                  + placed(3, None, None, cx=((23, 23, 23, 256), (185, 0, 0, 0)), move=1) + SHOW + END)
+    norm = pm.tag(39, struct.pack('<HH', NORM, 2)
+                  + placed(1, SCAN, (S, S, 0, 0, 3899, -780), name=b'mcScanlines')
+                  + placed(4, MASKS, (2 * S, S, 0, 0, 0, 0), name=b'BGMask', clip=10)
+                  + placed(6, BACKING, (S, S, 0, 0, 6100, -202), cx=CREAM)
+                  + (b'' if lines_free else placed(7, FLAT, (S, S, 0, 0, 0, 0)))
+                  + placed(8, STRIP, (S, S, 0, 0, 6100, -190), cx=SHOWN)
+                  + placed(12, BRACKET, (S, S, 0, 0, 5780, -660), cx=SHOWN)
+                  + placed(34, MASKS, (2 * S, S, 0, 0, 0, -20), name=b'normHPMask', clip=42)
+                  + placed(36, FILL, (S, S, 0, 0, 6100, -200), cx=SHOWN) + SHOW
+                  + placed(6, HURT, (S, S, 0, 0, 6100, -190)) + SHOW + END)
+    return (image(HEAD_PICTURE, pa.EMBLEM)
+            + sized_shape(BAR_MASK, None, (0, 300, 0, 16)) + sized_shape(HEAD, HEAD_PICTURE, (-32, 32, -32, 32))
+            + shape(STRIP) + shape(BRACKET_SHAPE)
+            + sprite(MASKS, placed(1, BAR_MASK, (65536, 1.875 * 65536, 0, 0, -3000, -300)))
+            + sprite(BACKING, place(1, FLAT)) + sprite(BRACKET, place(1, BRACKET_SHAPE)) + sprite(SCAN, place(1, FLAT))
+            + sprite(FILL_BODY, place(1, FLAT))
+            + sprite(FILL, placed(1, FILL_BODY, (2 * S, S, 0, 0, 0, 0), cx=((0, 0, 0, 256), (155, 0, 0, 0))),
+                     placed(3, FILL_BODY, (2 * S, 6554, 0, 0, 0, 0), cx=((0, 0, 0, 256), (255, 51, 0, 0))))
+            + hurt + norm
+            + sprite(ICON_ONE, placed(1, HEAD, (S, S, 0, 0, -100, 0), cx=SHOWN))
+            + sprite(ICON, place(1, ICON_ONE, (640, 640)))
+            + sprite(HEALTH, place(1, ICON, (30, 17), name=b'mcIcon'), place(3, NORM, (-4760, 680), name=b'normHealth')))
+
+
+def movie(masks=1, bar=True, lines_free=True):
     head = b'GFX\x08' + b'\0\0\0\0' + b'\x08\0' + struct.pack('<HH', 0x1e00, 1)
+    health = health_bar(lines_free) if bar else sprite(HEALTH, place(1, FLAT))
     body = (image(RING_PICTURE, pa.OVERLAY) + image(BEHIND_PICTURE, pa.BEHIND)
             + shape(RING, RING_PICTURE) + shape(FLAT) + shape(MASK)
             + sized_shape(BEHIND, BEHIND_PICTURE, pa.BEHIND_BOUNDS)
@@ -51,7 +106,7 @@ def movie(masks=1):
                      place(6, FLAT, (121, -77), name=b'map', cx=((256, 256, 256, 192), None)),
                      place(12, OVERLAY, (100, -53), name=b'minimapOverlay'),
                      place(24, FLAT, (120, -80), name=b'player', scale=6553))
-            + sprite(HEALTH, place(1, FLAT)) + sprite(LOOKS, place(1, FLAT)) + sprite(AWARE, place(1, FLAT))
+            + health + sprite(LOOKS, place(1, FLAT)) + sprite(AWARE, place(1, FLAT))
             + place(124, HEALTH, (1657, 945), name=b'healthHUD')
             + place(373, MINIMAP, (3389, 11840), name=b'minimapHUD')
             + place(398, AWARE, (5322, 10663), name=b'awarenessHUD')
@@ -85,11 +140,13 @@ class HudTests(unittest.TestCase):
         self.assertGreater(pa.MINIMAP_CENTRE[1] + min(ys), 500)
         self.assertLess(pa.MINIMAP_CENTRE[1] + max(ys), 700)
 
-    def test_the_health_bar_and_the_discs_are_off_the_screen(self):
+    def test_the_discs_are_off_the_screen_and_the_health_bar_stays(self):
+        self.assertEqual(set(pa.GONE), {b'perceptionHUD', b'awarenessHUD'})
         for name in pa.GONE:
             tx, ty = self.root[name]['matrix'][4:]
             self.assertLess(tx / 20, -2000, name)
             self.assertLess(ty / 20, -2000, name)
+        self.assertEqual(self.root[b'healthHUD']['matrix'][4:], (1657, 945))
 
     def test_the_maps_mask_is_the_plates_outline_about_the_maps_middle(self):
         mask = next(f for f in self.inside if 'clip' in f)
@@ -139,12 +196,96 @@ class HudTests(unittest.TestCase):
             self.assertFalse(pa.has_plate(pa.patch_hud(other)))
 
 
+class HealthTests(unittest.TestCase):
+    """The health bar in the alpha's hand (patch_health)."""
+
+    def setUp(self):
+        self.game = movie()
+        self.out = pa.patch_hud(self.game)
+        self.bar = pb._places(self.out, NORM)
+        self.first = {}
+        for f in self.bar:
+            if not f['move'] and 'char' in f:
+                self.first.setdefault(f['depth'], f)
+
+    def test_a_dark_plate_between_two_pale_lines_in_the_backings_mask(self):
+        mask = self.first[4]
+        plate, top, bottom = self.first[5], self.first[7], self.first[9]
+        self.assertTrue(mask['depth'] < 5 and 9 < mask['clip'])
+        self.assertEqual(len({plate['char'], top['char'], bottom['char']}), 1)       # one white bar, placed three times
+        code, body, end = pa.shape_tag(self.out, plate['char'])
+        self.assertEqual(pa.shape_polygon(self.out[body:end]), [(0, 0), (12000, 0), (12000, 20), (0, 20)])
+        # the game's bar is y -10.1 .. -0.1 at x 305: the plate is BAR_PLATE high about its middle
+        self.assertEqual(plate['matrix'][4], 6100)
+        self.assertAlmostEqual(plate['matrix'][1] / 65536, pa.BAR_PLATE, places=3)
+        self.assertAlmostEqual(plate['matrix'][5] / 20 + pa.BAR_PLATE / 2, -5.1, delta=0.06)
+        mul, add = plate['cx']
+        self.assertTrue(max(mul[:3]) < 30 and mul[3] == pa.BAR_PLATE_ALPHA and add is None, plate['cx'])
+        for line, y in ((top, -13.1), (bottom, -13.1 + pa.BAR_PLATE)):
+            self.assertAlmostEqual(line['matrix'][1] / 65536, pa.BAR_LINE, places=3)
+            self.assertAlmostEqual(line['matrix'][5] / 20 + pa.BAR_LINE / 2, y, delta=0.06)
+            self.assertTrue(min(line['cx'][0][:3]) > 190 and line['cx'][0][3] > 200)
+        # the shape is defined before the sprite that places it
+        order = [struct.unpack_from('<H', self.out, body)[0] for code, _, body, _ in
+                 pm.tags(self.out, pm.movie_start(self.out), len(self.out)) if code in (2, 39)]
+        self.assertLess(order.index(plate['char']), order.index(NORM))
+
+    def test_the_games_backing_strip_bracket_and_scan_lines_are_not_shown(self):
+        for depth in (1, 6, 8, 12):
+            self.assertEqual(self.first[depth]['cx'][0][3], 0, depth)
+        self.assertEqual(self.first[6]['matrix'], (65536, 65536, 0, 0, 6100, -202))   # where it was
+
+    def test_the_fill_is_white(self):
+        body, light = [f for f in pb._places(self.out, FILL) if 'char' in f]
+        self.assertEqual(body['cx'], ((0, 0, 0, 256), pa.BAR_FILL + (0,)))
+        self.assertEqual(light['cx'], ((0, 0, 0, 256), (255, 255, 252, 0)))
+        self.assertEqual(self.first[36]['cx'], SHOWN)
+
+    def test_every_masks_end_slants(self):
+        code, body, end = pa.shape_tag(self.out, BAR_MASK)
+        points = pa.shape_polygon(self.out[body:end])
+        # 16 high, drawn 1.875 times as tall and twice as wide: BAR_SLANT over the plate's height
+        lean = pa.BAR_SLANT * (16 * 1.875) / pa.BAR_PLATE / 2
+        self.assertEqual(points[:2] + points[3:], [(0, 0), (6000, 0), (0, 320)])
+        self.assertAlmostEqual(points[2][0], (300 - lean) * 20, delta=0.51)
+        self.assertEqual(points[2][1], 320)
+        self.assertEqual((self.first[4]['matrix'], self.first[34]['matrix'][:2]), ((131072, 65536, 0, 0, 0, 0), (131072, 65536)))
+
+    def test_a_state_flashes_its_colour_over_the_plate_and_its_strip_is_never_shown(self):
+        steps = pb._places(self.out, HURT)
+        backing = next(f for f in steps if f.get('char') == BACKING)
+        self.assertEqual(backing['cx'], ((0, 0, 0, 51), (204, 0, 0, 0)))                # its own colour
+        self.assertAlmostEqual(backing['matrix'][1] / 65536, pa.BAR_PLATE / 10, places=3)
+        self.assertEqual(backing['matrix'][5], -12 - round((pa.BAR_PLATE - 10) / 2 * 20))
+        later = [f for f in steps if f['move'] and f['depth'] == 1]
+        self.assertEqual(later[0]['cx'], ((0, 0, 0, 30), (220, 40, 40, 0)))             # ... at every step
+        strip = [f for f in steps if f['depth'] == 3]
+        self.assertEqual(len(strip), 2)
+        for f in strip:
+            self.assertEqual(f['cx'][0][3], 0)
+            self.assertEqual(f['cx'][1][3], 0)
+
+    def test_the_emblems_picture_is_larger_about_its_middle(self):
+        head = next(f for f in pb._places(self.out, ICON_ONE) if f.get('char') == HEAD)
+        self.assertEqual(head['matrix'], (round(65536 * pa.EMBLEM_GROW), round(65536 * pa.EMBLEM_GROW), 0, 0, -100, 0))
+        self.assertEqual(head['cx'], SHOWN)
+
+    def test_a_bar_laid_out_otherwise_stays_and_the_minimap_is_still_the_alphas(self):
+        for other in (movie(lines_free=False), movie(bar=False)):
+            made = pa.patch_hud(other)
+            self.assertTrue(pa.has_plate(made))
+            self.assertEqual(pb._places(made, NORM), pb._places(other, NORM))
+            self.assertEqual(pa.patch_health(other), other)
+        self.assertEqual(struct.unpack_from('<I', self.out, 4)[0], len(self.out))
+        self.assertEqual(pa.patch_hud(self.game), self.out)                             # the same each time
+
+
 class OutlineTests(unittest.TestCase):
     def test_the_plate_is_taller_than_wide_with_straight_sides(self):
         points = pa.outline()
         xs, ys = zip(*points)
-        self.assertAlmostEqual(max(xs) - min(xs), 114, delta=4)
-        self.assertAlmostEqual(max(ys) - min(ys), 142, delta=4)
+        self.assertAlmostEqual(max(xs) - min(xs), 108, delta=4)         # the footage's: about 110 by 147
+        self.assertAlmostEqual(max(ys) - min(ys), 145, delta=4)
         self.assertAlmostEqual(max(abs(x) for x in xs), pa.PLATE_HALF, delta=1.5)
         # clockwise on the screen (y down), and convex: every turn the same way
         turns = []
@@ -161,26 +302,42 @@ class OutlineTests(unittest.TestCase):
         self.assertEqual(pa.shape_polygon(body), points)
         self.assertIsNone(pa.shape_polygon(struct.pack('<H', 7) + b'\x08\0' + b'\x01\0\xff\xff\xff\0\x10\0'))
 
-    def test_the_line_keeps_close_to_the_plate_and_runs_out_into_four_thorns(self):
-        line = pa.frame_line()
+    def test_the_skin_runs_out_into_four_thorns_and_is_the_plates_rim_on_its_right(self):
+        edge = pa.skin()
         plate = pa.outline()
-        far = {}
-        for x, y in line:
-            far[round(math.degrees(math.atan2(y, x)))] = math.hypot(x, y)
-        reach = max(math.hypot(x, y) for x, y in line)
-        for at, tip, _ in pa.THORNS:
-            a = math.radians(at)
-            nearest = min(math.hypot(x - tip * math.cos(a), y - tip * math.sin(a)) for x, y in line)
-            self.assertLess(nearest, 1.0, at)               # the tip itself is a point of the line (the other thorns add a trace)
-            self.assertLessEqual(tip, reach + 1e-6)
-            self.assertLess(reach, 118)
-        for degrees in (-60, 65, 140, -155):               # between the thorns: by the plate
-            gap = far[degrees] - pa.reach(plate, degrees)
-            self.assertTrue(pa.GAP <= gap < pa.GAP + 9, (degrees, gap))
+        for name, tip in pa.TIPS.items():                   # each tip is a point of the edge, and its farthest thereabouts
+            self.assertIn(tuple(float(v) for v in tip), edge, name)
+        self.assertEqual(max(edge, key=lambda p: math.hypot(*p)), tuple(float(v) for v in pa.TIPS['bottom']))
+        # the thorns as the footage has them: up and a little left, right and down, down, left
+        self.assertTrue(pa.TIPS['top'][1] < -100 and -60 < pa.TIPS['top'][0] < -30)
+        self.assertTrue(pa.TIPS['right'][0] > 95 and pa.TIPS['right'][1] > 55)
+        self.assertTrue(pa.TIPS['bottom'][1] > 115 and abs(pa.TIPS['bottom'][0]) < 30)
+        self.assertTrue(pa.TIPS['left'][0] < -95 and abs(pa.TIPS['left'][1]) < 15)
+        # two of them run off the screen, as the footage's do
+        self.assertLess(pa.MINIMAP_CENTRE[0] + pa.TIPS['left'][0], 0)
+        self.assertGreater(pa.MINIMAP_CENTRE[1] + pa.TIPS['bottom'][1], 720)
+
+        def inside(x, y):                                   # of the convex plate
+            return all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0
+                       for (x0, y0), (x1, y1) in zip(plate, plate[1:] + plate[:1]))
+        under = [p for p in edge if inside(*p)]
+        self.assertTrue(under)                              # along the plate's top right and right it lies under the rim
+        self.assertTrue(all(x > -10 and y < 30 for x, y in under), under)
+        # ... and no deeper than the rim is wide
+        rim = pa.outline(1 - (pa.RIM + 1.5) / pa.PLATE_HALF)
+        for x, y in under:
+            self.assertFalse(all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0
+                                 for (x0, y0), (x1, y1) in zip(rim, rim[1:] + rim[:1])), (x, y))
+        # a turned, smaller one (the emblem's): the same shape
+        small = pa.skin(0.5, 90)
+        self.assertEqual(len(small), len(edge))
+        for (x, y), (sx, sy) in zip(edge, small):
+            self.assertAlmostEqual(sx, -y * 0.5, places=6)
+            self.assertAlmostEqual(sy, x * 0.5, places=6)
 
 
 class PictureTests(unittest.TestCase):
-    def test_the_overlay_is_the_plates_rim_and_the_line_with_its_thorns(self):
+    def test_the_overlay_is_the_skin_with_its_edge_and_the_plates_rim(self):
         size = (512, 512)
         frame = pa._frame(size, (93, 93, 420, 420))
         self.assertEqual(frame.size, size)
@@ -193,14 +350,20 @@ class PictureTests(unittest.TestCase):
             self.assertEqual(at(x, y)[3], 0)
         for x, y in pa.outline(pa.CLIP):                                 # the rim covers the mask's edge all round
             r, g, b, a = at(x, y)
-            self.assertTrue(a > 215 and max(r, g, b) < 130, (x, y, r, g, b, a))
-        for direction, tip, _ in pa.THORNS:                              # the thorns: pale, to their tips
-            a = math.radians(direction)
-            x, y = (tip - 6) * math.cos(a), (tip - 6) * math.sin(a)
-            near = [at(x + dx, y + dy) for dx in (-1.5, 0, 1.5) for dy in (-1.5, 0, 1.5)]
-            self.assertTrue(any(p[3] > 180 and min(p[:3]) > 150 for p in near), (direction, near))
-            self.assertLess(abs(tip * math.cos(a)) * k, 254)             # inside the picture
-            self.assertLess(abs(tip * math.sin(a)) * k, 254)
+            self.assertTrue(a > 215 and min(r, g, b) > 140, (x, y, r, g, b, a))
+        for name, (x, y) in pa.TIPS.items():                             # the thorns: pale near their tips, in the picture
+            d = math.hypot(x, y)
+            px, py = x * (d - 9) / d, y * (d - 9) / d
+            near = [at(px + dx, py + dy) for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2)]
+            self.assertTrue(any(p[3] > 180 and min(p[:3]) > 170 for p in near), (name, near))
+            self.assertLess(abs(x) * k, 254)
+            self.assertLess(abs(y) * k, 254)
+        # the skin between the plate and its edge is a veil: grey, see-through
+        for x, y in [(tx * 0.72, ty * 0.72) for tx, ty in pa.TIPS.values()]:
+            r, g, b, a = at(x, y)
+            self.assertTrue(60 < a < 150 and min(r, g, b) > 120, (x, y, r, g, b, a))
+        for x, y in ((75, -60), (-95, -70), (95, 20), (40, 110)):       # past the edge: nothing
+            self.assertLess(at(x, y)[3], 20, (x, y))
         self.assertEqual(frame.getpixel((2, 2))[3], 0)
         self.assertEqual(frame.getpixel((509, 2))[3], 0)
 
@@ -212,37 +375,62 @@ class PictureTests(unittest.TestCase):
 
         def at(x, y):
             return plate.getpixel((round(256 + x * kx), round(128 + y * ky)))
-        for x, y in [(0, 0)] + pa.outline(0.9):
+        for x, y in [(0, 0)] + pa.outline(0.9):                          # dark, and a little see-through
             r, g, b, a = at(x, y)
-            self.assertTrue(a > 235 and max(r, g, b) < 30, (x, y, r, g, b, a))
+            self.assertTrue(abs(a - pa.PLATE_DARK[1]) < 6 and max(r, g, b) < 30, (x, y, r, g, b, a))
         for x, y in pa.outline(1.06):                                    # nothing past the rim's outer edge
             self.assertLess(at(x, y)[3], 12)
         for corner in ((0, 0), (511, 0), (0, 255), (511, 255)):
             self.assertEqual(plate.getpixel(corner)[3], 0)
 
-    def test_the_map_is_white_streets_on_near_black_and_clear_water(self):
+    def test_the_map_is_white_streets_on_dark_see_through_blocks(self):
         from PIL import Image
-        game = Image.new('RGBA', (96, 96), (0, 0, 0, 0))                 # water: clear
+        game = Image.new('RGBA', (96, 96), (0, 0, 0, 0))                 # water
         game.paste((0, 0, 0, 255), (8, 8, 88, 88))                       # the island: black blocks
-        game.paste((140, 140, 140, 255), (8, 40, 88, 52))                # a street across it
-        for grow in (0, 1):                                              # (0: no rank filter at all)
-            old, pa.MAP_GROW = pa.MAP_GROW, grow
-            try:
-                made = pa._map(game)(game)
-            finally:
-                pa.MAP_GROW = old
-            street, block, water = made.getpixel((48, 46)), made.getpixel((48, 20)), made.getpixel((2, 2))
-            self.assertTrue(street[3] == 255 and min(street[:3]) > 215, street)
-            self.assertTrue(block[3] == 255 and max(block[:3]) < 40, block)
-            self.assertEqual(water[3], 0)
-            self.assertLess(max(made.getpixel((48, 56 + grow))[:3]), 60)     # the street no wider than asked
+        game.paste((140, 140, 140, 255), (8, 40, 88, 52))                # a street across it, 12 high
+        made = pa._map(game)(game)
+        street, block, water = made.getpixel((48, 46)), made.getpixel((48, 20)), made.getpixel((2, 2))
+        self.assertTrue(street[3] == 255 and min(street[:3]) > 215, street)
+        self.assertTrue(block[3] == pa.MAP_ALPHA[0] and max(block[:3]) < 70, block)
+        self.assertEqual(water[3], pa.MAP_ALPHA[1])
+        self.assertLess(pa.MAP_ALPHA[1], pa.MAP_ALPHA[0])
+        # the street a pixel thinner on each side than the game draws it
+        column = [made.getpixel((48, y)) for y in range(34, 58)]
+        white = [y for y, p in zip(range(34, 58), column) if min(p[:3]) > 200]
+        self.assertEqual((white[0], white[-1]), (41, 50), white)
+
+    def test_the_emblem_is_a_small_star_with_the_games_head_on_its_plate(self):
+        from PIL import Image, ImageDraw
+        game = Image.new('RGBA', (128, 128), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(game)
+        draw.ellipse((34, 14, 94, 114), fill=(255, 230, 208, 255), outline=(230, 50, 20, 255), width=5)   # a head, its line red
+        made = pa._emblem(game)(game)
+        self.assertEqual(made.size, (128, 128))
+        k = 128 / (64 * pa.EMBLEM_GROW)
+        r, g, b, a = made.getpixel((64, 64))                             # the head: the line's pale bone
+        self.assertTrue(a > 240 and min(r, g, b) > 190 and r - b < 40, (r, g, b, a))
+        edge = [made.getpixel((64, y)) for y in range(30, 64)]
+        self.assertTrue(any(p[3] > 200 and max(p[:3]) < 60 for p in edge))        # ... its red line dark, and the plate
+        px = made.load()
+        self.assertFalse(any(px[x, y][3] > 100 and px[x, y][0] > 150 and px[x, y][1] < 90
+                             for x in range(128) for y in range(128)))             # no red left
+        # the right thorn runs along the bar: its tip to the right of the middle, near the picture's edge
+        x, y = pa._turned([pa.TIPS['right']], pa.EMBLEM_TURN)[0]
+        tip = (x * pa.EMBLEM_SCALE, y * pa.EMBLEM_SCALE)
+        self.assertIn(tip, [(round(px, 9), round(py, 9)) for px, py in pa.skin(pa.EMBLEM_SCALE, pa.EMBLEM_TURN)] + [tip])
+        self.assertGreater(tip[0], 34)
+        self.assertLess(abs(tip[1] + 3.8), 3.0)                          # at the bar's own height (its middle is 3.8 above the emblem's)
+        self.assertLess(tip[0] * k, 64)                                  # inside the picture
+        self.assertEqual(made.getpixel((1, 1))[3], 0)
 
     def test_the_alphas_pictures(self):
-        self.assertEqual(set(pa.ALPHA_PICTURES), {'protohud__I1D0.dds', 'protohud__I1D3.dds', 'protohud__I1C3.dds'})
-        self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds'})
-        self.assertEqual(pa.ALPHA_PICTURES['protohud__I1D3.dds']((64, 64), (0, 0, 64, 64)).getchannel('A').getextrema(), (0, 0))
+        self.assertEqual(set(pa.ALPHA_PICTURES), {'protohud__I1D0.dds', 'protohud__I1D3.dds', 'protohud__I1C3.dds',
+                                                  'protohud__IF3.dds', 'protohud__IF8.dds'})
+        self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds', 'protohud__IF0.dds'})
+        for name in ('protohud__I1D3.dds', 'protohud__IF3.dds', 'protohud__IF8.dds'):
+            self.assertEqual(pa.ALPHA_PICTURES[name]((64, 64), (0, 0, 64, 64)).getchannel('A').getextrema(), (0, 0))
         self.assertGreater(min(pa.MAP_STREET), 220)             # white streets
-        self.assertLess(max(pa.MAP_BLOCK), 40)                  # on near black
+        self.assertLess(max(pa.MAP_BLOCK), 70)                  # on dark
         self.assertEqual(set(pa.PERMANENT_PICTURES), {f'hud_minimap_{n}_diffuse.dds' for n in pb.MINIMAP_AREAS})
         # the engine's zooms: three, each well under the game's own (220, 160, 75)
         self.assertEqual(len(pa.ALPHA_ZOOM), 3)
@@ -270,7 +458,7 @@ class PictureEdgeTests(unittest.TestCase):
                 self.assertAlmostEqual(nx * px + ny * py, d * 720, delta=0.1)
         for x, y in pa.outline(0.98):                            # the plate is inside all of them
             self.assertTrue(all(nx * x + ny * y < d * 720 for nx, ny, d in planes))
-        for x, y in pa.frame_line()[::40]:                       # and the line round it is outside
+        for x, y in pa.TIPS.values():                            # and the thorns are outside
             self.assertTrue(any(nx * x + ny * y > d * 720 for nx, ny, d in planes))
 
 

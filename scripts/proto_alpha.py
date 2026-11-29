@@ -3,26 +3,35 @@
 """The alpha mod's HUD: the game's HUD as the earliest footage of the game shows it.
 
 That footage (filmed off a screen, a year and more before the game) has one thing on the screen:
-a small map in the bottom left corner. Measured on its sharpest frames set straight (b81; b80's
-was drawn from a blurred average and from a preview that had the map at the wrong zoom):
+a small map in the bottom left corner. Traced on its sharpest frames set straight (b85: the
+twenty-four sharpest of its corner, the outline drawn over frame 069 enlarged five times and laid
+over three others; b81's line was a guess at the same four thorns that stood off the plate, and
+its plate an egg):
 
-  - a dark plate, taller than wide (about 114 by 144 of the HUD's 1280 x 720), an uneven rounded
-    shield leaning to the left, with a thin grey rim;
-  - on it the map as a bold grid: white streets about as wide as two fifths of their pitch on
-    near black blocks, five to seven streets across the plate (the game's own minimap shows two
-    and a half), more of them the faster Alex moves;
-  - round it a thin pale line that keeps close to the plate and runs out into four long thin
-    thorns: up and to the left, to the right and down, down, and to the left;
-  - no health bar: the picture is seen through an opening in red that closes in as Alex is hurt.
+  - a plate, taller than wide (about 110 by 147 of the HUD's 1280 x 720): a hexagon of sorts
+    with rounded corners, its rim a band of pale grey, the map in it dark and a little
+    see-through;
+  - the map is the city's grid: white streets a third as wide as their pitch, the avenues
+    heavier, on dark blocks; five or six streets down the plate when Alex stands, more as he
+    runs;
+  - the plate sits in a skin stretched out to four thorns: up and a little to the left, to the
+    right and down, down, and to the left (the last two run off the screen). The skin's edge is
+    a pale line about three units wide which is the plate's own rim along the plate's top and
+    right, and stands off it elsewhere; the skin between is a grey veil.
+
+The footage has no health bar. The mod keeps the game's, in the same hand (asked for: "keep the
+health bar, but in the alpha's style"): a small star of the same skin with the game's own
+hooded head on its plate, and out of its right thorn the bar, a dark plate between two pale
+lines with a white fill, cut slanting at its end.
 
 protohud.gfx (patch_hud): the minimap smaller and in the corner; the map cut to the plate's own
-outline (the game's round mask redrawn as that outline) and no longer see-through; a dark plate
-under the map (where the island ends the game's map is clear); the overlay's picture a little
-larger for the thorns; the health bar and the disguise's and the awareness's discs off the
-screen; the overlay tinted by the alert as the 2008 mod's ring is. Its pictures in fe_ingame
-(ALPHA_PICTURES, ALPHA_FILTERS): the overlay is the plate's rim and the line with its thorns, the
-picture behind the map is the plate, the N is clear, the map is white streets on near black. In
-fe_permanent (PERMANENT_PICTURES) the zones' colours over the map are clear.
+outline (the game's round mask redrawn as that outline); a dark plate under the map (where the
+island ends the game's map is clear); the overlay's picture larger for the thorns; the
+disguise's and the awareness's discs off the screen; the overlay tinted by the alert as the
+2008 mod's ring is; the health bar (patch_health). Its pictures in fe_ingame (ALPHA_PICTURES,
+ALPHA_FILTERS): the overlay is the skin, its line and the plate's rim; the picture behind the
+map is the plate; the N is clear; the map is white streets on dark; the health bar's emblem is
+the small star. In fe_permanent (PERMANENT_PICTURES) the zones' colours over the map are clear.
 
 The map's zoom is the engine's (game/p1/minimap.cpp: 220, 160 and 75 hundredths by Alex's speed
 become ALPHA_ZOOM); the red opening is the picture's (post_process.frag, the health sent by
@@ -35,34 +44,44 @@ import proto_beta as pb
 import proto_menu as pm
 
 # The minimap in the footage, in the HUD's 1280 x 720.
-MINIMAP_CENTRE = (80.0, 605.0)     # the plate's middle (the game's ring: 178, 589)
+MINIMAP_CENTRE = (86.0, 606.0)     # the plate's middle (the game's ring: 178, 589)
 MINIMAP_SCALE = 0.76               # the minimap's size: the marks the game keeps at its ring's edge sit on the plate's sides
 MINIMAP_ORIGIN = (6.0, -4.0)       # what the map and its marks turn about, from the minimap's own origin
-OVERLAY_SCALE = 1.2                # the overlay's picture drawn this much larger: room for the thorns
+OVERLAY_SCALE = 1.3                # the overlay's picture drawn this much larger: room for the thorns
 OVERLAY_HALF = 128                 # half the overlay's shape, in the HUD's units (its picture is 512 across)
 OFF = (-4000, -4000)               # where the parts the footage does not have are put
-GONE = (b'healthHUD', b'perceptionHUD', b'awarenessHUD')
+GONE = (b'perceptionHUD', b'awarenessHUD')
 # The plate's outline about its middle, in the HUD's units on the screen (clockwise from its top
 # left corner; its corners are rounded off: outline()).
-PLATE = ((-42, -73), (29, -66), (55, -30), (59, 22), (31, 64), (5, 75), (-40, 38), (-59, -15))
-PLATE_HALF = 57.0                  # the plate's half width
-CORNER = 7.5                      # how far from its point a corner is cut and rounded
+PLATE = ((-43, -62), (6, -68), (38, -50), (53, 0), (44, 50), (4, 79), (-38, 60), (-57, -4))
+PLATE_HALF = 55.0                  # the plate's half width
+CORNER = 6.0                       # how far from its point a corner is cut and rounded
 RIM = 5.0                          # the rim's width
-CLIP = 0.955                       # the map's mask: the outline this much smaller (its edge under the rim)
-GAP = 3.5                          # the line round the plate: this far from it ...
-# ... and its thorns: (direction in degrees, clockwise from the right; the tip's distance from
-# the plate's middle; how wide the thorn spreads at its foot, in degrees)
-THORNS = ((-110.5, 116.0, 5.0), (25.0, 106.0, 6.0), (105.0, 114.0, 5.0), (169.0, 84.0, 7.0))
-CUSP = 0.62                        # how sharply a thorn's sides curve in (1: evenly; less: hollower)
-LINE = (226, 216, 192)             # the line: a pale bone
-MAP_STREET, MAP_BLOCK = (242, 242, 236), (24, 23, 23)
-MAP_GROW = 0                       # the streets wider by this many of the picture's pixels on each side (0: as the game draws them with their outlines)
-PLATE_DARK = (15, 14, 14)
+CLIP = 0.945                       # the map's mask: the outline this much smaller (its edge under the rim)
+# The skin's edge: its four thorns' tips about the plate's middle, and from each tip to the next
+# (clockwise) the points the edge passes. From the top thorn it comes down onto the plate's top,
+# is the plate's rim round its top right corner and down its right side (the points there lie
+# under the rim: the plate's own edge is the line), and leaves it for the right thorn; on the
+# other three sides it stands some fifteen units off the plate.
+TIPS = {'top': (-46, -106), 'right': (102, 68), 'bottom': (-20, 122), 'left': (-100, 4)}
+SKIN = (('top', ((-31, -82), (-14, -72), (4, -64), (34, -47), (49, -10), (50, 16), (64, 38))),
+        ('right', ((72, 56), (48, 54), (28, 63), (10, 78), (-3, 96))),
+        ('bottom', ((-30, 97), (-32, 78), (-45, 51), (-67, 26), (-86, 11))),
+        ('left', ((-86, -8), (-67, -30), (-55, -55), (-49, -80))))
+LINE = (226, 220, 204)             # the skin's edge: a pale bone
+LINE_WIDTH = 3.0                   # ... its width
+VEIL = ((176, 172, 162), 104)      # the skin: its colour and alpha
+RIM_GREY = (184, 180, 168)         # the plate's rim
+MAP_STREET, MAP_BLOCK = (246, 246, 241), (50, 48, 46)
+MAP_ALPHA = (168, 120)             # the blocks' alpha and the water's (the plate under them is see-through too)
+PLATE_DARK = ((18, 17, 16), 128)   # the plate under the map: its colour and alpha
 BEHIND = 'protohud__I1C3.dds'      # the picture behind the game's map (its red lines): the plate
 OVERLAY = 'protohud__I1D0.dds'     # the game's ring
+EMBLEM = 'protohud__IF0.dds'       # the health bar's emblem (the hooded head)
 # The map's zoom in hundredths, standing, running and at speed (the game's: 220, 160, 75): the
-# streets' pitch on the plate about 21, 17 and 11 units, as the footage's (it has 14 to 22).
-ALPHA_ZOOM = (124, 96, 60)
+# streets' pitch on the plate about 25, 19 and 12 units (the footage's standing frames have 24
+# to 25, its running ones 17).
+ALPHA_ZOOM = (132, 100, 62)
 
 
 def outline(scale=1.0):
@@ -86,41 +105,28 @@ def outline(scale=1.0):
     return [(x * scale, y * scale) for x, y in points]
 
 
-def reach(points, degrees):
-    """How far the outline `points` (about the origin) reaches in a direction."""
-    a = math.radians(degrees)
-    dx, dy = math.cos(a), math.sin(a)
-    best = 0.0
-    for i, (x0, y0) in enumerate(points):
-        x1, y1 = points[(i + 1) % len(points)]
-        ex, ey = x1 - x0, y1 - y0
-        den = dx * ey - dy * ex
-        if abs(den) < 1e-9:
-            continue
-        t = (x0 * ey - y0 * ex) / den           # along the ray
-        s = (x0 * dy - y0 * dx) / den           # along the edge
-        if t > 0 and -1e-9 <= s <= 1 + 1e-9:
-            best = max(best, t)
-    return best
-
-
-def frame_line(count=720):
-    """The line round the plate with its thorns: [(x, y)] about the plate's middle, in the
-    HUD's units on the screen. It keeps GAP from the plate and rises to each thorn's tip as a
-    cusp, so a thorn's two sides curve in toward each other."""
-    plate = outline()
-    # (the thorns' own directions are among them: a tip is a point)
-    turns = sorted({360.0 * i / count for i in range(count)} | {at % 360.0 for at, _, _ in THORNS})
+def _through(points, steps=10):
+    """A smooth open curve through `points` (Catmull-Rom; its ends are points it stops at)."""
     out = []
-    for degrees in turns:
-        r = reach(plate, degrees) + GAP
-        for at, tip, spread in THORNS:
-            off = abs((degrees - at + 180.0) % 360.0 - 180.0)
-            rise = tip - (reach(plate, at) + GAP)
-            r += rise * math.exp(-((off / spread) ** CUSP))
-        a = math.radians(degrees)
-        out.append((r * math.cos(a), r * math.sin(a)))
+    last = len(points) - 1
+    for i in range(last):
+        p0, p1, p2, p3 = points[max(i - 1, 0)], points[i], points[i + 1], points[min(i + 2, last)]
+        for step in range(steps):
+            t = step / steps
+            out.append(tuple(0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t
+                                    + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t ** 3) for k in (0, 1)))
     return out
+
+
+def skin(scale=1.0, turn=0.0):
+    """The skin's edge with its four thorns: [(x, y)] about the plate's middle, in the HUD's
+    units on the screen, clockwise from the top thorn's tip; `turn`: turned by so many degrees."""
+    names = [name for name, _ in SKIN]
+    points = []
+    for i, (name, way) in enumerate(SKIN):
+        points += _through([TIPS[name], *way, TIPS[names[(i + 1) % len(names)]]])
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    return [((x * c - y * s) * scale, (x * s + y * c) * scale) for x, y in points]
 
 
 SOLID = bytes((1, 0, 255, 255, 255, 0, 0x10))    # one solid fill, no lines; 1 fill bit, 0 line bits
@@ -250,6 +256,14 @@ def has_plate(data):
     return False
 
 
+def has_bar(data):
+    """Whether a HUD movie has the alpha's health bar: its plate lies in the bar's sprite."""
+    sprite = pb._sprite_placing(data, b'normHealth')
+    places = pb._places(data, sprite) if sprite is not None else []
+    lines = [f for f in places or [] if f['depth'] in (5, 7, 9) and 'char' in f and not f['move']]
+    return len(lines) == 3 and len({f['char'] for f in lines}) == 1
+
+
 def alpha_hud(data):
     """protohud.gfx as the alpha's, or None when the HUD is not laid out as the game's: all of
     it or none (the map's zoom, the picture's red edges and the pictures are made for it)."""
@@ -311,7 +325,7 @@ def patch_hud(data):
         if 'clip' in f and f.get('char') == mask:
             f['matrix'] = (65536, 65536, 0, 0, round(ox * 20), round(oy * 20))
             return True
-        if f.get('name') == b'map':                 # (the game's is 192 of 256: the ground shows through)
+        if f.get('name') == b'map':                 # (the game's is 192 of 256; the picture has its own alpha now)
             f['cx'] = ((256, 256, 256, 256), None)
             return True
         if f.get('name') == b'player':              # Alex's mark red: white would be lost on the white streets
@@ -343,7 +357,145 @@ def patch_hud(data):
         f['matrix'] = (round(sx * OVERLAY_SCALE), round(sy * OVERLAY_SCALE), r0, r1,
                        round(ox * 20) - at[4], round(oy * 20) - at[5])
         return True
-    return pb.edit_places(data, overlay['char'], larger)
+    return patch_health(pb.edit_places(data, overlay['char'], larger))
+
+
+# ---- the health bar, in the alpha's hand
+#
+# The game's bar (sprite normHealth in healthHUD) is flat layers 600 units long and 10 high, each
+# cut by a mask the game slides along it: the backing by BGMask (the health Alex can have), the
+# red fill by normHPMask (the health he has), and others for what was lost, gained and the
+# critical mass. Under it lie a thin strip and a bracket, behind it red scan lines; left of it the
+# emblem, the hooded head.
+BAR_PLATE = 16.0        # the bar's plate: its height (the fill keeps the game's 10)
+BAR_LINE = 1.4          # the pale lines along the plate's top and bottom: their width
+BAR_SLANT = 7.0         # how far the bar's end leans over the plate's height
+BAR_FILL = (244, 242, 234)
+BAR_PLATE_ALPHA = 226
+EMBLEM_GROW = 1.25      # the emblem's picture drawn this much larger: room for its thorns
+EMBLEM_SCALE = 0.31     # the emblem's star: the minimap's this much smaller ...
+EMBLEM_TURN = -39.0     # ... and turned, so that its right thorn runs into the bar
+
+
+def _tint(colour, alpha=256):
+    """A colour transform that makes a white shape `colour`."""
+    return (tuple(round(c * 256 / 255) for c in colour) + (alpha,), None)
+
+
+def patch_health(data):
+    """protohud.gfx with the health bar in the alpha's hand: a dark plate between two pale
+    lines, a white fill, every mask's end slanting, the strip, the bracket and the scan lines
+    not shown, the emblem's picture larger; unchanged if the bar is not laid out as the game's."""
+    sprite = pb._sprite_placing(data, b'normHealth')
+    if sprite is None:
+        return data
+    places = pb._places(data, sprite)
+    first = [f for f in places if not f['move'] and 'char' in f]
+    cream = (255, 234, 207)
+    backing = next((f for f in first if f['depth'] == 6 and f.get('cx') and f['cx'][1] and f['cx'][1][:3] == cream
+                    and 'matrix' in f), None)
+    mask = next((f for f in first if f.get('name') == b'BGMask' and 'clip' in f and 'matrix' in f), None)
+    fill_mask = next((f for f in first if f.get('name') == b'normHPMask' and 'clip' in f), None)
+    if not backing or not mask or not fill_mask or not mask['depth'] < 5 < 9 < mask['clip'] \
+            or any(f['depth'] in (5, 7, 9) for f in places):
+        return data
+    fills = {f['char'] for f in first if fill_mask['depth'] < f['depth'] <= fill_mask['clip']
+             and f.get('cx') == ((256, 256, 256, 230), None)}
+    inner = [f for f in pb._places(data, mask['char']) or [] if 'char' in f and 'matrix' in f]
+    if len(fills) != 1 or len(inner) != 1:
+        return data
+    mask_shape = inner[0]['char']
+    bounds = shape_bounds(data, mask_shape)
+    if not bounds or bounds[0] != 0 or bounds[2] != 0 or bounds[1] <= 0 or bounds[3] <= 0:
+        return data
+    fill = fills.pop()
+    strip_chars = {f['char'] for f in first if f['depth'] == 8}
+    bar_x, bar_y = backing['matrix'][4:]
+    grow = BAR_PLATE / 10
+    top = bar_y / 20 - (BAR_PLATE - 10) / 2          # the plate's top, in normHealth
+
+    def bar(f):
+        if 'char' not in f or f['move']:
+            return False
+        if f.get('char') == backing['char'] and f['depth'] == 6:   # the game's pale backing: the plate is there now
+            mul, add = f.get('cx') or ((256, 256, 256, 256), None)
+            f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
+            return True
+        if f.get('name') == b'mcScanlines':             # the red lines behind the bar
+            f['cx'] = ((256, 256, 256, 0), None)
+            return True
+        return False
+    data = pb.edit_places(data, sprite, bar)
+    # The bar's other states (hurt, the critical mass) put a backing that flashes in their colour
+    # in its place: over the plate now, and as tall as it.
+    for owner in {f['char'] for f in places if f['depth'] == 6 and 'char' in f and f['char'] != backing['char']}:
+        inside = pb._places(data, owner) or []
+        strips = {f['depth'] for f in inside if 'char' in f and f['char'] in strip_chars}
+
+        def state(f):
+            if f['depth'] in strips and 'cx' in f:      # its strip under the bar, at every step of its flash
+                mul, add = f['cx']
+                mul = mul or (256, 256, 256, 256)
+                f['cx'] = ((mul[0], mul[1], mul[2], 0), (add[0], add[1], add[2], 0) if add else None)
+                return True
+            if f.get('char') != backing['char'] or f['move'] or 'matrix' not in f:
+                return False
+            sx, _, r0, r1, tx, ty = f['matrix']
+            f['matrix'] = (sx, round(grow * 65536), r0, r1, tx, round(ty - (BAR_PLATE - 10) / 2 * 20))
+            return True
+        data = pb.edit_places(data, owner, state)
+    # The thin strip under the bar and the bracket at its start: not shown, wherever they are.
+    for depth in (8, 12):
+        for char in {f['char'] for f in first if f['depth'] == depth}:
+            data = pb.hide_char(data, char)
+
+    def white(f):                                       # the fill and its light: white for the game's reds
+        add = (f.get('cx') or (None, None))[1]
+        if f['move'] or not add:
+            return False
+        f['cx'] = (f['cx'][0], (BAR_FILL if add[1] < 40 else (255, 255, 252)) + (add[3],))
+        return True
+    data = pb.edit_places(data, fill, white)
+    # Every mask's end slants (the game slides them: the end keeps its lean wherever it is).
+    lean = BAR_SLANT * (bounds[3] * inner[0]['matrix'][1] / 65536) / BAR_PLATE / (mask['matrix'][0] / 65536)
+    x1, y1 = bounds[1] * 20, bounds[3] * 20
+    data = replace_shape(data, mask_shape, polygon_shape(mask_shape, [(0, 0), (x1, 0), (x1 - lean * 20, y1), (0, y1)]))
+    # The plate and the two pale lines along it, in the backing's mask (which cuts them to the
+    # health Alex can have): one white bar a unit high, placed three times.
+    white_bar = max(pb._char_ids(data)) + 1
+    length = 600 * 20
+    made = pb._define_at(data, sprite, pm.tag(2, polygon_shape(white_bar, [(0, 0), (length, 0), (length, 20), (0, 20)])))
+    if made is data:
+        return data
+    data = made
+    for depth, y, tall, tint in ((5, top, BAR_PLATE, _tint(PLATE_DARK[0], BAR_PLATE_ALPHA)),
+                                 (7, top - BAR_LINE / 2, BAR_LINE, _tint(LINE, 240)),
+                                 (9, top + BAR_PLATE - BAR_LINE / 2, BAR_LINE, _tint(LINE, 240))):
+        data = pb.add_place(data, sprite, {'move': 0, 'depth': depth, 'char': white_bar, 'cx': tint,
+                                           'matrix': (65536, round(tall * 65536), 0, 0, bar_x, round(y * 20))})
+    # The emblem's picture larger, about its own middle (its shape is).
+    ids = pb.image_ids(data)
+    heads = set(pb._shapes_with(data, ids[EMBLEM])) if EMBLEM in ids else set()
+
+    def larger(f):
+        if f['move'] or f.get('char') not in heads or 'matrix' not in f:
+            return False
+        sx, sy, r0, r1, tx, ty = f['matrix']
+        f['matrix'] = (round(sx * EMBLEM_GROW), round(sy * EMBLEM_GROW), r0, r1, tx, ty)
+        return True
+    owners = set()
+
+    def find(pos, end, owner):
+        for code, _, body, tag_end in pm.tags(data, pos, end):
+            if code == 39:
+                find(body + 4, tag_end, struct.unpack_from('<H', data, body)[0])
+            elif code in (26, 70) and owner is not None and pb._parse_place(data, body, code, tag_end).get('char') in heads:
+                owners.add(owner)
+    if heads:
+        find(pm.movie_start(data), len(data), None)
+    for owner in sorted(owners):
+        data = pb.edit_places(data, owner, larger)
+    return data
 
 
 BEHIND_BOUNDS = (-141.0, 115.0, -112.0, 116.0)   # the picture behind the map: its shape in the game's HUD
@@ -357,40 +509,83 @@ def _mask(size, k, points):
     return m
 
 
-def _frame(size, box):
-    """The minimap's overlay (the game's ring): the plate's rim, and round the plate the pale
-    line with its four thorns. The picture's middle is the map's (`box`, the game's ring in the
-    picture, is not used)."""
+def _turned(points, degrees):
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return [(x * c - y * s, x * s + y * c) for x, y in points]
+
+
+def _skin_picture(size, k, scale=1.0, turn=0.0, window=None):
+    """The skin with its pale edge and four thorns, and the plate's rim in it, about the
+    picture's middle; k: the picture's pixels to one of the HUD's units on the screen. `window`:
+    what the plate holds inside its rim (None: nothing, the map is seen through it; a colour and
+    alpha: a plate of its own)."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
     up = 3
     W, H = size[0] * up, size[1] * up
-    # the picture's pixels to one of the HUD's units on the screen
-    k = size[0] / (2 * OVERLAY_HALF) / (MINIMAP_SCALE * OVERLAY_SCALE) * up
-    plate = _mask((W, H), (k, k), outline())
-    soft = ImageFilter.GaussianBlur(up * 0.5)
-    rim = ImageChops.subtract(plate, _mask((W, H), (k, k), outline(1 - RIM / PLATE_HALF))).filter(soft)
-    hair = ImageChops.subtract(plate, _mask((W, H), (k, k), outline(1 - 1.6 / PLATE_HALF))).filter(soft)
-    # the line: drawn by hand, its width never quite the same
-    points = frame_line()
-    wander = pb._noise((len(points), 1), 81, 14).load()
+    k = k * up
+    edge = skin(scale, turn)
+    plate_points = _turned(outline(scale), turn)
+    inside = _turned(outline(scale * (1 - RIM / PLATE_HALF)), turn)
+    soft = ImageFilter.GaussianBlur(up * 0.45)
+    star = _mask((W, H), (k, k), edge).filter(soft)
+    plate = _mask((W, H), (k, k), plate_points).filter(soft)
+    hole = _mask((W, H), (k, k), inside).filter(soft)
+    # the edge: a line of even width that thins to nothing at each thorn's tip
+    tips = [((x * math.cos(math.radians(turn)) - y * math.sin(math.radians(turn))) * scale,
+             (x * math.sin(math.radians(turn)) + y * math.cos(math.radians(turn))) * scale) for x, y in TIPS.values()]
     line = Image.new('L', (W, H), 0)
     draw = ImageDraw.Draw(line)
-    for i, (x, y) in enumerate(points):
-        nx, ny = points[(i + 1) % len(points)]
-        width = (1.9 + (wander[i, 0] - 128) / 128 * 1.6) * k
-        draw.line((W / 2 + x * k, H / 2 + y * k, W / 2 + nx * k, H / 2 + ny * k), fill=255, width=max(2, round(width)))
-    line = line.filter(ImageFilter.GaussianBlur(up * 0.6))
-    shadow = line.filter(ImageFilter.GaussianBlur(up * 2.2)).point(lambda v: min(255, v * 2))
-    rgb = Image.new('RGB', (W, H), (20, 18, 16))
-    rgb.paste((104, 104, 92), (0, 0), hair)          # the rim's own edge, a dull grey
-    grain = pb._noise((W, H), 82, up * 1.5).point(lambda v: 128 + (v - 128) // 5)
-    bone = Image.merge('RGB', [ImageChops.add(Image.new('L', (W, H), c), grain, 1, -128) for c in LINE])
-    rgb.paste(bone, (0, 0), line)
-    alpha = shadow.point(lambda v: v * 120 // 255)   # a dark breath under the line: it reads on a pale street
-    alpha = ImageChops.lighter(ImageChops.lighter(alpha, rim), line)
-    out = rgb.convert('RGBA')
-    out.putalpha(alpha)
+    full = LINE_WIDTH * math.sqrt(scale) * k
+    for i, (x, y) in enumerate(edge):
+        nx, ny = edge[(i + 1) % len(edge)]
+        near = min(math.hypot(x - tx, y - ty) for tx, ty in tips) / (9.0 * scale)
+        width = full * min(1.0, 0.3 + 0.7 * near)
+        r = width / 2
+        draw.line((W / 2 + x * k, H / 2 + y * k, W / 2 + nx * k, H / 2 + ny * k), fill=255, width=max(1, round(width)))
+        draw.ellipse((W / 2 + x * k - r, H / 2 + y * k - r, W / 2 + x * k + r, H / 2 + y * k + r), fill=255)
+    line = line.filter(soft)
+    # ... and the plate's own outer edge, the same pale line
+    own = Image.new('L', (W, H), 0)
+    draw = ImageDraw.Draw(own)
+    for i, (x, y) in enumerate(plate_points):
+        nx, ny = plate_points[(i + 1) % len(plate_points)]
+        draw.line((W / 2 + x * k, H / 2 + y * k, W / 2 + nx * k, H / 2 + ny * k), fill=255, width=max(1, round(full * 0.85)))
+    own = own.filter(soft)
+    grain = pb._noise((W, H), 82, up * 1.5).point(lambda v: 128 + (v - 128) // 6)
+    bone = Image.merge('RGB', [ImageChops.add(Image.new('L', (W, H), c), grain, 1, -128) for c in LINE]).convert('RGBA')
+
+    def pale(mask):
+        layer = bone.copy()
+        layer.putalpha(mask.point(lambda v: v * 244 // 255))
+        return layer
+    out = Image.new('RGBA', (W, H), VEIL[0] + (0,))
+    shadow = Image.new('RGBA', (W, H), (12, 11, 10, 0))
+    shadow.putalpha(ImageChops.lighter(line, own).filter(ImageFilter.GaussianBlur(up * 1.8)).point(lambda v: v * 70 // 255))
+    out.alpha_composite(shadow)                         # a dark breath under the lines: they read on a pale street
+    veil = Image.new('RGBA', (W, H), VEIL[0] + (0,))
+    veil.putalpha(ImageChops.subtract(star, plate).point(lambda v: v * VEIL[1] // 255))
+    out.alpha_composite(veil)
+    out.alpha_composite(pale(ImageChops.subtract(line, plate)))     # (under the plate the edge is the plate's own)
+    rim = Image.new('RGBA', (W, H), RIM_GREY + (0,))
+    rim.putalpha(ImageChops.subtract(plate, hole).point(lambda v: v * 236 // 255))
+    out.alpha_composite(rim)
+    if window:
+        dark = Image.new('RGBA', (W, H), window[0] + (0,))
+        dark.putalpha(hole.point(lambda v: v * window[1] // 255))
+        out.alpha_composite(dark)
+    out.alpha_composite(pale(own))
+    if not window:                                      # the map is seen through the plate
+        alpha = ImageChops.multiply(out.getchannel('A'), hole.point(lambda v: 255 - v))
+        out.putalpha(alpha)
     return out.resize(size, Image.LANCZOS)
+
+
+def _frame(size, box):
+    """The minimap's overlay (the game's ring): the skin with its edge and four thorns, and in it
+    the plate's rim round the map. The picture's middle is the map's (`box`, the game's ring in
+    the picture, is not used)."""
+    # the picture's pixels to one of the HUD's units on the screen
+    return _skin_picture(size, size[0] / (2 * OVERLAY_HALF) / (MINIMAP_SCALE * OVERLAY_SCALE))
 
 
 def _plate(size, box):
@@ -401,28 +596,54 @@ def _plate(size, box):
     k = (size[0] / (x1 - x0) / MINIMAP_SCALE * up, size[1] / (y1 - y0) / MINIMAP_SCALE * up)
     mask = _mask((size[0] * up, size[1] * up), k, outline(0.975))
     mask = mask.filter(ImageFilter.GaussianBlur(up * 0.6)).resize(size, Image.LANCZOS)
-    out = Image.new('RGBA', size, PLATE_DARK + (0,))
-    out.putalpha(mask.point(lambda v: v * 250 // 255))
+    out = Image.new('RGBA', size, PLATE_DARK[0] + (0,))
+    out.putalpha(mask.point(lambda v: v * PLATE_DARK[1] // 255))
     return out
 
 
 def _map(original):
-    """The city map as the footage's: white streets, wider than the game's, on near black
-    blocks, nothing see-through; the water is clear (the plate is under it)."""
+    """The city map as the footage's: white streets as wide as the game draws them (a third of
+    their pitch) on dark blocks that are a little see-through, the water more so (the plate is
+    under both)."""
     def f(image):
         from PIL import Image, ImageChops, ImageFilter
         w, h = original.size
         land = original.getchannel('A').point(lambda a: 255 if a >= 192 else 0)
         light = original.convert('RGB').convert('L')
         street = ImageChops.multiply(light.point(lambda v: 255 if v >= 100 else 0), land)
-        if MAP_GROW > 0:   # (a rank filter of size 1 stops Pillow dead)
-            street = street.filter(ImageFilter.MaxFilter(2 * MAP_GROW + 1))
-        street = street.filter(ImageFilter.GaussianBlur(0.8)).point(lambda v: 255 if v > 110 else 0)
-        street = ImageChops.multiply(street.filter(ImageFilter.GaussianBlur(0.5)), land)
+        # (the game's streets with their outlines are two fifths of their pitch: a pixel off each side)
+        street = street.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.6))
         grain = pb._noise((w, h), 2010, 0.8).point(lambda v: 128 + (v - 128) // 14)
         road = Image.merge('RGB', [ImageChops.add(Image.new('L', (w, h), c), grain, 1, -128) for c in MAP_STREET])
         out = Image.composite(road, Image.new('RGB', (w, h), MAP_BLOCK), street)
-        out.putalpha(land)
+        blocks = land.point(lambda v: MAP_ALPHA[0] if v else MAP_ALPHA[1])
+        out.putalpha(ImageChops.lighter(blocks, street))
+        return out
+    return f
+
+
+def _emblem(original):
+    """The health bar's emblem: a small star of the minimap's skin, turned so that its right
+    thorn runs into the bar, and on its plate the game's own hooded head in the line's pale
+    bone (its red lines dark)."""
+    def f(image):
+        from PIL import Image, ImageChops
+        w, h = original.size
+        k = w / (64 * EMBLEM_GROW)                      # the picture is 64 units across, drawn larger
+        out = _skin_picture((w, h), k, EMBLEM_SCALE, EMBLEM_TURN, (PLATE_DARK[0], 238))
+        box = original.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
+        if not box:
+            return out
+        head = original.crop(box)
+        tall = 2 * 62 * EMBLEM_SCALE * k * 0.74         # the plate is some 124 units tall and turned
+        size = (max(1, round(head.width * tall / head.height)), max(1, round(tall)))
+        head = head.resize(size, Image.LANCZOS)
+        r, g, b, a = head.split()
+        red = ImageChops.subtract(r, g).point(lambda v: 0 if v < 60 else min(255, (v - 60) * 4))   # the game's red lines
+        ink = Image.new('RGB', size, PLATE_DARK[0])
+        drawn = Image.composite(ink, Image.new('RGB', size, LINE), red).convert('RGBA')
+        drawn.putalpha(a)
+        out.alpha_composite(drawn, ((w - size[0]) // 2, (h - size[1]) // 2))
         return out
     return f
 
@@ -431,8 +652,10 @@ ALPHA_PICTURES = {
     OVERLAY: _frame,                    # the minimap's overlay (the game's ring)
     'protohud__I1D3.dds': pb._clear,    # the N
     BEHIND: _plate,                     # behind the minimap (the game's red lines)
+    'protohud__IF3.dds': pb._clear,     # the emblem's red glow
+    'protohud__IF8.dds': pb._clear,     # the red scan lines of the emblem and the bar
 }
-ALPHA_FILTERS = {'protohud__I1C7.dds': _map}
+ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem}
 # The zones' colours and the events' discs the minimap lays over its map: the footage's map is its
 # streets alone (as the 2008 mod's).
 PERMANENT_PICTURES = {f'hud_minimap_{name}_diffuse.dds': pb._clear for name in pb.MINIMAP_AREAS}
