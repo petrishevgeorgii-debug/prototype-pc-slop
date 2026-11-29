@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 91
+BETA = 92
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's evening: the engine's hour its picture is played at (THEORDER_BETA: e and the
@@ -165,6 +165,7 @@ DEFAULTS = {
     # that nothing a player left on then comes on by itself.)
     'alpha_models': False, 'alpha_zipped': False, 'alpha_picture': False, 'alpha_interface': False,
     'alpha_font': True,  # (the alpha's font, as the 2008 one: with the alpha HUD unless switched off)
+    'alpha_camera': False,  # (the footage's camera: THEORDER_BETA a)
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -313,10 +314,10 @@ def game_environment(values):
     remaster = bool(values.get('remaster_look'))
     # The alpha mod: its models (scripts/proto_models.py), its picture (THEORDER_LOOK=alpha, and
     # e180: the engine's evening light, the hour 18.0), its HUD (scripts/proto_alpha.py, and h:
-    # Alex's health to the screen's edges).
+    # Alex's health to the screen's edges), its camera (a: it comes before the 2008 one).
     alpha = bool(values.get('alpha_picture')) and not remaster
     own_look = remaster or alpha
-    env['THEORDER_BETA'] = ('c' if values.get('beta_camera') else '') + \
+    env['THEORDER_BETA'] = ('a' if values.get('alpha_camera') else '') + ('c' if values.get('beta_camera') else '') + \
         ('l' if values.get('beta_light') and not own_look else '') + \
         ('h' if values.get('alpha_interface') else '') + (ALPHA_EVENING if alpha else '')
     env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_interface') else '0'

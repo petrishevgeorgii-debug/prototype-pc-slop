@@ -373,7 +373,7 @@ def patch_hud(data):
         f['matrix'] = (round(sx * OVERLAY_SCALE), round(sy * OVERLAY_SCALE), r0, r1,
                        round(ox * 20) - at[4], round(oy * 20) - at[5])
         return True
-    return patch_powers(patch_health(pb.edit_places(data, overlay['char'], larger)))
+    return patch_rest(patch_popup(patch_powers(patch_health(pb.edit_places(data, overlay['char'], larger)))))
 
 
 # ---- the health bar, in the alpha's hand
@@ -708,6 +708,231 @@ def _define_first(data, tags):
     return data
 
 
+# ---- the objective's popup
+#
+# The footage shows its objectives and messages ("Find the Breeders", "You are leaving the game
+# area", "Game Over") in a dark see-through box along the bottom of the screen, from beside the
+# minimap to near the right edge and down to the screen's bottom, the text small and white at
+# the box's top left (measured on three frames set straight: the box 280 to 1105 across and from
+# 602 down, the text from 292, 636). The game's popup is a title and a text set from the right
+# over red scan lines that slide in. Here the game's popup keeps its timeline (its title and its
+# text come and go as they did) and is laid out as the footage's: the scan lines and the flash
+# are never seen, a dark box of the movie's own comes and goes with the texts, and the title
+# (white) and the text (bone) are set from the left at the box's top left.
+POPUP_BOX = (280.0, 602.0, 1105.0, 720.0)   # the box on the screen: left, top, right, bottom
+POPUP_DARK = 196                            # how dark it is, of 256
+POPUP_PAD = (12.0, 8.0)                     # the title's left and top from the box's
+POPUP_LINE = 30.0                           # the text's top under the title's
+POPUP_WIDE = 790.0                          # the fields' width
+POPUP_FADE = 8                              # frames the box takes to come and to go
+POPUP_TEXTS = {b'mcTitle': WHEEL_WHITE, b'mcMessage': LINE}
+
+
+def has_popup(data):
+    """Whether a HUD movie has the alpha's popup: its box lies in the popup's sprite."""
+    popup = pb._sprite_placing(data, b'popupHUD')
+    if popup is None:
+        return False
+    return any(f['depth'] == 2 and 'char' in f and not f['move'] and shape_tag(data, f['char'])
+               and shape_polygon(data[shape_tag(data, f['char'])[1]:shape_tag(data, f['char'])[2]]) for f in pb._places(data, popup) or [])
+
+
+def patch_popup(data):
+    """protohud.gfx with the objective's popup as the footage's (see above); unchanged when the
+    popup is not laid out as the game's."""
+    popup = pb._sprite_placing(data, b'popupHUD')
+    if popup is None:
+        return data
+    at = {}
+
+    def look(f):
+        if f.get('name') == b'popupHUD' and 'matrix' in f and not f['move']:
+            at['x'], at['y'] = f['matrix'][4] / 20, f['matrix'][5] / 20
+        return False
+    pb.edit_root_places(data, look)
+    places = pb._places(data, popup)
+    texts = {f.get('name'): f for f in places if f.get('name') in POPUP_TEXTS and 'char' in f and 'matrix' in f and not f['move']}
+    art = sorted({f['depth'] for f in places if 'name' not in f and 'char' in f and not f['move']})
+    count, labels = pb._sprite_frames(data, popup)
+    if not at or len(texts) != 2 or not art or 'OUTRO' not in labels or count < labels['OUTRO'] + 2 * POPUP_FADE \
+            or any(f['depth'] == 2 for f in places) or min(f['depth'] for f in texts.values()) <= 2:
+        return data
+    fields = {}
+    for name, place in texts.items():
+        inner = [f for f in pb._places(data, place['char']) or [] if 'char' in f and not f['move'] and pb.text_field(data, f['char'])]
+        if len(inner) != 1 or 'matrix' not in inner[0]:
+            return data
+        fields[name] = inner[0]
+
+    def unseen(f):                                  # the game's scan lines and flash: moved and faded as before, never seen
+        if f['depth'] not in art or 'name' in f:
+            return False
+        f['cx'] = ((256, 256, 256, 0), None)
+        return True
+    data = pb.edit_places(data, popup, unseen)
+    x0, y0, x1, y1 = (POPUP_BOX[0] - at['x'], POPUP_BOX[1] - at['y'], POPUP_BOX[2] - at['x'], POPUP_BOX[3] - at['y'])
+    for name, field in fields.items():
+        data = pb.edit_text_field(data, field['char'], width=POPUP_WIDE, align=0, colour=POPUP_TEXTS[name])
+        left, _, top, _, _ = pb.text_field(data, field['char'])
+        sprite_x, sprite_y = texts[name]['matrix'][4] / 20, texts[name]['matrix'][5] / 20
+        want = (x0 + POPUP_PAD[0], y0 + POPUP_PAD[1] + (POPUP_LINE if name == b'mcMessage' else 0.0))
+
+        def set_left(f, char=field['char'], x=want[0] - left - sprite_x, y=want[1] - top - sprite_y):
+            if f.get('char') != char or 'matrix' not in f:
+                return False
+            sx, sy, r0, r1, _, _ = f['matrix']
+            f['matrix'] = (sx, sy, r0, r1, round(x * 20), round(y * 20))
+            return True
+        data = pb.edit_places(data, texts[name]['char'], set_left)
+    box = max(pb._char_ids(data)) + 1
+    made = pb._define_at(data, popup, pm.tag(2, polygon_shape(box, [(x0 * 20, y0 * 20), (x1 * 20, y0 * 20), (x1 * 20, y1 * 20), (x0 * 20, y1 * 20)])))
+    if made is data:
+        return data
+    data = made
+
+    def shown(part):
+        return [{'move': 1, 'depth': 2, 'cx': _tint(PLATE_DARK[0], round(POPUP_DARK * part))}]
+    frames = {0: [{'move': 0, 'depth': 2, 'char': box, 'matrix': (65536, 65536, 0, 0, 0, 0), 'cx': _tint(PLATE_DARK[0], 0)}]}
+    first = labels.get('INTRO', 1)
+    frames[first] = shown(0)                        # (a popup shown again starts from nothing)
+    for i in range(1, POPUP_FADE + 1):
+        frames[first + i] = shown(i / POPUP_FADE)
+        frames[labels['OUTRO'] + POPUP_FADE + i] = shown(1 - i / POPUP_FADE)
+    return pb.add_frames(data, popup, frames)
+
+
+# ---- the rest of the HUD
+#
+# What the footage does not show at all (it has a minimap, an objective's box and nothing else)
+# stays the game's, in the alpha's colours: the target lock and the aiming marks, the evolution
+# points, the timer, the events' meters, the hints, the mission's callout, the upgrade popups,
+# the controls' reminders. The game gives these their colour where it places them (a white
+# picture or a text, made red, orange or cream by its place's colour transform, or a text
+# field's own colour): every such colour is set anew, red to the HUD's bone (the darker the
+# dimmer), cream to white, orange to gold; green, blue, grey and white stay. What the mod has
+# already made (the minimap, the health bar, whose hurt flash stays red as the screen's edges
+# are, the power wheel, the objective's popup), the two discs that are gone and the poison's
+# veil are left alone, as is every part one of those shares with the rest.
+REST_KEPT = (b'minimapHUD', b'healthHUD', b'powersHUD', b'popupHUD', b'awarenessHUD', b'perceptionHUD', b'poisonHUD')
+REST_GOLD = (245, 190, 70)
+
+
+def alpha_colour(colour):
+    """A colour of the game's HUD in the alpha's: red is bone (the darker the dimmer), cream
+    white, what lies between them (a text that fades from cream to red) between those, orange
+    and yellow gold; anything else is itself."""
+    r, g, b = colour[:3]
+    if r < 24 or not r >= g >= b or r - b < 0.15 * r:            # not warm: green, blue, grey, white, the near black
+        return (r, g, b)                                         # (and the alpha's own bone: made once, it stays)
+    bone = [c * (r / 255) ** 1.5 for c in LINE]
+    if g < 0.3 * r:                                              # red
+        return tuple(round(c) for c in bone)
+    if b < 0.4 * g:                                              # orange, yellow
+        return tuple(round(c * min(1.0, r / REST_GOLD[0])) for c in REST_GOLD)   # (gold itself stays)
+    white = [c * r / 255 for c in WHEEL_WHITE]
+    t = min(1.0, max(0.0, (0.8 - g / r) / 0.5))                  # cream (0) to red (1)
+    return tuple(round(w + (c - w) * t) for w, c in zip(white, bone))
+
+
+def _reach(data, char, sprites, seen):
+    """Every character a character shows, itself too."""
+    if char in seen:
+        return seen
+    seen.add(char)
+    for f in sprites.get(char, ()):
+        if 'char' in f:
+            _reach(data, f['char'], sprites, seen)
+    return seen
+
+
+def patch_rest(data):
+    """protohud.gfx with the rest of the HUD in the alpha's colours (see above); how many
+    places and texts were changed is the movie's own business: unchanged where nothing is red."""
+    sprites = {}
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39:
+            sprite = struct.unpack_from('<H', data, body)[0]
+            sprites[sprite] = pb._places(data, sprite) or []
+    parts = {}
+
+    def look(f):
+        if 'char' in f and not f['move'] and 'name' in f:
+            parts[f['name']] = f['char']
+        return False
+    pb.edit_root_places(data, look)
+    kept, mine = set(), set()
+    for name, char in parts.items():
+        _reach(data, char, sprites, kept if name in REST_KEPT else mine)
+    mine -= kept
+    if not mine or not kept:
+        return data
+
+    def recolour(f):
+        cx = f.get('cx')
+        if not cx or not cx[1]:
+            return False
+        new = alpha_colour(cx[1])
+        if new == tuple(cx[1][:3]):
+            return False
+        f['cx'] = (cx[0], new + (cx[1][3],))
+        return True
+    for sprite in sorted(mine & set(sprites)):
+        if any(f.get('cx') and f['cx'][1] and alpha_colour(f['cx'][1]) != tuple(f['cx'][1][:3]) for f in sprites[sprite]):
+            data = pb.edit_places(data, sprite, recolour)
+    # the texts' own colours
+    for code, _, body, end in list(pm.tags(data, pm.movie_start(data), len(data))):
+        if code == 37 and struct.unpack_from('<H', data, body)[0] in mine:
+            at = pb._colour_at(data, body)
+            if at is None:
+                continue
+            new = alpha_colour(tuple(data[at:at + 3]))
+            if new != tuple(data[at:at + 3]):
+                data = _text_colour(data, struct.unpack_from('<H', data, body)[0], new)
+    return data
+
+
+def _text_colour(data, char, colour):
+    """The movie with an edit text in another colour (the field's and its first text's)."""
+    start = pm.movie_start(data)
+    out = bytearray(data[:start])
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code == 37 and struct.unpack_from('<H', data, body)[0] == char:
+            made = pb._edit_colour(data, body, end, (colour[0] << 16) | (colour[1] << 8) | colour[2])
+            if made is not None:
+                out += pm.tag(37, made)
+                continue
+        out += data[head:end]
+    return pm.with_length(bytes(out))
+
+
+def _dark_panel(original):
+    """The red smear behind the game's popups (the controls' reminders, an upgrade's popup) as a
+    dark plate: the smear's light a faint pale streak on the plate's dark."""
+    def f(image):
+        from PIL import Image, ImageChops
+        r, g, b, a = image.convert('RGBA').split()
+        most = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        out = Image.merge('RGB', [most.point(lambda v, d=d, c=c: d + (c - d) * v * 3 // (10 * 255)) for d, c in zip(MARK_DARK, LINE)]).convert('RGBA')
+        out.putalpha(a)
+        return out
+    return f
+
+
+def _meter_icon(original):
+    """An event meter's icon (cream in a red glow) in the alpha's colours: the glow a dark
+    line round it, the icon white."""
+    def f(image):
+        from PIL import Image, ImageChops
+        r, g, b, a = image.convert('RGBA').split()
+        red = ImageChops.subtract(r, g).point(lambda v: 255 if v > 110 else 0)
+        most = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        pale = Image.merge('RGB', [most.point(lambda v, c=c: v * c // 255) for c in WHEEL_WHITE])
+        out = Image.composite(Image.new('RGB', image.size, MARK_DARK), pale, red).convert('RGBA')
+        out.putalpha(a)
+        return out
+    return f
+
+
 # ---- the main menu's layout
 #
 # The game's main menu is a list down the left edge in a bracket of fine red lines, the logo shown
@@ -951,6 +1176,9 @@ def _gold_ring(original):
 
 
 ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem, 'protohud__I54.dds': _gold_ring}
+# The events' meters' icons: white in a dark line.
+ALPHA_FILTERS.update({f'protohud__{name}.dds': _meter_icon for name in (
+    'I145', 'I147', 'I149', 'I14B', 'I14D', 'I14F', 'I151', 'I154', 'I156', 'I158', 'I15A', 'I15C', 'I15E', 'I160', 'I162')})
 # The powers' figures (the wheel's and the quick select's): bone on the dark plate.
 ALPHA_FILTERS.update({f'protohud__{name}.dds': _bone_figure for name in (
     'I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21')})
@@ -1099,4 +1327,6 @@ PAUSE_FILTERS.update({f'protomap__{name}.dds': _after(_map_icon, _mark('objectiv
 # streets alone (as the 2008 mod's).
 PERMANENT_PICTURES = {f'hud_minimap_{name}_diffuse.dds': pb._clear for name in pb.MINIMAP_AREAS}
 PERMANENT_PICTURES.update(MINIMAP_DOTS)
-PERMANENT_FILTERS = MINIMAP_MARKS
+# ... and the red smears behind the game's popups, in the HUD and in the menus (fe_permanent too).
+POPUP_PANELS = {name: _dark_panel for name in ('protonewpopup__I38.dds', 'protopopup__I24.dds', 'protopopup__I29.dds')}
+PERMANENT_FILTERS = {**MINIMAP_MARKS, **POPUP_PANELS}

@@ -489,7 +489,8 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(set(pa.ALPHA_PICTURES), {'protohud__I1D0.dds', 'protohud__I1D3.dds', 'protohud__I1C3.dds',
                                                   'protohud__IF3.dds', 'protohud__IF8.dds'})
         self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds', 'protohud__IF0.dds', 'protohud__I54.dds',
-                                                 *(f'protohud__{n}.dds' for n in ('I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21'))})
+                                                 *(f'protohud__{n}.dds' for n in ('I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21')),
+                                                 *(n for n in pa.ALPHA_FILTERS if pa.ALPHA_FILTERS[n] is pa._meter_icon)})
         for name in ('protohud__I1D3.dds', 'protohud__IF3.dds', 'protohud__IF8.dds'):
             self.assertEqual(pa.ALPHA_PICTURES[name]((64, 64), (0, 0, 64, 64)).getchannel('A').getextrema(), (0, 0))
         self.assertGreater(min(pa.MAP_STREET), 220)             # white streets
@@ -837,7 +838,7 @@ class MarksTests(unittest.TestCase):
         self.assertEqual(names(pa.MINIMAP_MARKS), {'event_consume', 'event_glide', 'event_goto', 'event_infected', 'event_kill',
                                                     'event_locomotion', 'event_military', 'event_war', 'event_woi', 'enemystriketeam',
                                                     'objective_consume', 'objective_goto', 'objective_mission', 'objective_protect'})
-        self.assertIs(pa.PERMANENT_FILTERS, pa.MINIMAP_MARKS)
+        self.assertEqual(set(pa.PERMANENT_FILTERS), set(pa.MINIMAP_MARKS) | set(pa.POPUP_PANELS))
         large = pa.MINIMAP_DOTS['hud_minimap_enemylarge_diffuse.dds']((32, 32), None)
         small = pa.MINIMAP_DOTS['hud_minimap_enemysmall_diffuse.dds']((32, 32), None)
         count = lambda im: sum(1 for x in range(32) for y in range(32) if im.getpixel((x, y))[3] > 200 and min(im.getpixel((x, y))[:3]) > 200)

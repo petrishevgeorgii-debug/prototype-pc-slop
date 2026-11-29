@@ -168,7 +168,9 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // THEORDER_BETA (run.py, from the launcher's Extras > Mods): 'c' the camera a little farther from
 // Alex and farther still at speed, as in the April 2008 build: the game's own camera calls (cm_*),
 // made from Lua every frame of the HUD screen; each guarded, so a build without one of them just
-// goes without. 'l' the engine's light: the game's second day profile (tod_BlendTo). 'h' and
+// goes without. 'a' the alpha mod's camera, which comes before 'c': the earliest footage's, far
+// enough for Alex to stand a third of the picture's height (in the game he stands half of it)
+// and straight behind him; what the game's own camera reads goes to the log once, to set it by. 'l' the engine's light: the game's second day profile (tod_BlendTo). 'h' and
 // 'e<hour x 10>' are the alpha mod's: Alex's health and the engine's hour for the presenter,
 // and the engine's evening light (tod_SetTimeOfDay).
 const char kBeta[] = R"LUA(
@@ -187,16 +189,17 @@ __port_beta = function(flags)
     local ok, v = pcall(time_GetElapsedRealTime)
     if ok and type(v) == 'number' then t = v end
   elseif os and os.clock then t = os.clock() end
-  if string.find(flags, 'c', 1, true) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
+  local alpha = string.find(flags, 'a', 1, true)
+  if (alpha or string.find(flags, 'c', 1, true)) and cm_GetCameraBaseDist and cm_SetCameraBaseDist and PLAYER_1 then
     try(function()
       local now = cm_GetCameraBaseDist(0)
       if not B.base then B.base = now end
       -- On foot the distance is the game's own (or ours); in a vehicle the game sets another one,
       -- which is left alone.
       if B.set and math.abs(now - B.set) > 0.3 and math.abs(now - B.base) > 0.3 then return end
-      local speed = 0
+      local speed, p = 0, nil
       if go_GetPosition then
-        local p = go_GetPosition(PLAYER_1)
+        p = go_GetPosition(PLAYER_1)
         if p and B.last and B.t and t > B.t then
           local dx, dy, dz = p.x - B.last.x, p.y - B.last.y, p.z - B.last.z
           speed = math.sqrt(dx * dx + dy * dy + dz * dz) / (t - B.t)
@@ -206,18 +209,49 @@ __port_beta = function(flags)
       end
       local target = math.min(speed / 30, 1)
       B.k = (B.k or 0) + (target - (B.k or 0)) * 0.04
+      -- The alpha's: one distance, at rest and at speed (the footage's Alex is as tall running
+      -- as standing), eased in over the first second.
       local d = B.base * (1.18 + 0.22 * B.k)
+      if alpha then
+        B.far = (B.far or 1) + (1.6 - (B.far or 1)) * 0.05
+        d = B.base * B.far
+      end
       cm_SetCameraBaseDist(0, d)
       B.set = d
-      -- As in the 2008 demo: a little to the side (over the right shoulder) and from above.
       if cm_GetCameraAvatarOffset and cm_SetCameraAvatarOffset and Vector then
         if not B.offset then
           local o = cm_GetCameraAvatarOffset(0)
           B.offset = { x = o.x, y = o.y, z = o.z }
         end
-        cm_SetCameraAvatarOffset(0, Vector(B.offset.x + 0.65, B.offset.y + 0.45, B.offset.z))
+        if alpha then
+          -- Straight behind Alex: he stands in the middle of the footage's picture.
+          cm_SetCameraAvatarOffset(0, Vector(0, B.offset.y, B.offset.z))
+        else
+          -- As in the 2008 demo: a little to the side (over the right shoulder) and from above.
+          cm_SetCameraAvatarOffset(0, Vector(B.offset.x + 0.65, B.offset.y + 0.45, B.offset.z))
+        end
       end
-      if cm_SetCameraMinHeight then cm_SetCameraMinHeight(4.3) end  -- the game's own is 3.4
+      -- (the lowest the camera's target goes, in the world's own height: the game's own is 3.4;
+      -- the alpha's camera leaves it)
+      if cm_SetCameraMinHeight and not alpha then cm_SetCameraMinHeight(4.3) end
+      if alpha and not B.cameraTold then  -- once in the log: what the game's camera reads
+        B.cameraTold = true
+        local function read(f, ...)
+          if not f then return '?' end
+          local ok, v = pcall(f, ...)
+          if not ok then return 'error' end
+          if type(v) == 'number' then return string.format('%.2f', v) end
+          if type(v) == 'userdata' or type(v) == 'table' then
+            local ok2, text = pcall(function() return string.format('%.2f %.2f %.2f', v.x, v.y, v.z) end)
+            if ok2 then return text end
+          end
+          return tostring(v)
+        end
+        B.cameraSay = string.format('Alpha: the camera: the game\'s distance %.2f (now %.2f), its offset %s, lowest %s, highest %s, FOV %s; Alex at %s, the camera at %s',
+          B.base, d, B.offset and string.format('%.2f %.2f %.2f', B.offset.x, B.offset.y, B.offset.z) or '?',
+          read(cm_GetCameraMinHeight), read(cm_GetCameraMaxHeight), read(cm_GetChaseCamFOV),
+          p and string.format('%.2f %.2f %.2f', p.x, p.y, p.z) or '?', read(cm_GetCurrentCameraPosition))
+      end
     end)
   elseif B.base and B.set and cm_SetCameraBaseDist then
     try(function()  -- switched off: the game's camera again
@@ -228,6 +262,7 @@ __port_beta = function(flags)
       if cm_SetCameraMinHeight then cm_SetCameraMinHeight(3.4) end
     end)
     B.set = nil
+    B.far = nil
   end
   -- The engine's light (l): the game's own second day profile (tod_BlendTo("default[0]",
   -- "day[1]", seconds); the game plays in "day[0]" and its scripts name no other use of the
@@ -308,7 +343,8 @@ __port_beta = function(flags)
   end
   local say = nil
   if #errors > 0 then say = table.concat(errors, '; ')
-  elseif B.say then say = B.say; B.say = nil end
+  elseif B.say then say = B.say; B.say = nil
+  elseif B.cameraSay then say = B.cameraSay; B.cameraSay = nil end
   -- the values for the port first ("hp 0.412 scene 0 tod 19.00"), then any message after a bar
   local values = hp
   if tod then values = (values and (values .. ' ') or '') .. string.format('tod %.2f', tod) end

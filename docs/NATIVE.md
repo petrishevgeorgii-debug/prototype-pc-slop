@@ -239,6 +239,28 @@ white `dccccc`, a blue `006ec9`, a teal `33dccc`, and so on. `game/p1/marks.cpp`
 constants before the game runs them: bone, white, a dim bone and orange for the greens, blues
 and reds; the gold, tan, orange, brown and amber stay.
 
+## The chase camera (the 2008 mod, the alpha mod)
+
+`proto::ChaseCamera` (the camera manager keeps five at `+0x28`; the Lua calls take the index, 0
+in play). Its constructor (`0x70e050`) sets the avatar's offset `(0, 0.1, 0)` at `+0x5c` (it is
+turned by the avatar's own matrix every frame, `0x71216b`: a point beside, above and ahead of
+Alex as he faces, which the camera looks at), the base distance at `+0x68` from the camera's
+data (`+0x788`), and a field of view of 1.396 (80 degrees across; `cm_GetChaseCamFOV` gives
+degrees, `cm_SetChaseCamFOV(degrees, seconds)` eases to one). `+0x6c` and `+0x70` are the
+highest and the lowest the camera's target goes, as heights of the world itself
+(`cm_SetCameraMaxHeight(h)`, `cm_SetCameraMinHeight(h)`: the target's height is held between
+them at `0x70ed9e`, and the camera's pitch between `asin((h - target) / distance)` of each at
+`0x713aa4`). `cm_GetCameraBaseDist(i)`, `cm_SetCameraBaseDist(i, d)`,
+`cm_GetCameraAvatarOffset(i)`, `cm_SetCameraAvatarOffset(i, Vector)` read and write the fields
+as they are. The mods set them from Lua every frame of play (`game/p1/console.cpp`,
+`THEORDER_BETA`): `c`, the 2008 camera (the distance 1.18 times the game's and up to 1.40 at
+speed, the offset 0.65 to a side and 0.45 up, the lowest height 4.3 for the game's 3.4), and
+`a`, the alpha's, which comes first (1.6 times the game's distance at any speed: Alex stands a
+third of the footage's picture and half of the game's; the offset's side 0, so he stands in the
+middle). A distance the game sets itself (a vehicle's) is left alone. The alpha's writes what
+the game's camera reads to the log once (`Alpha: the camera: ...`): the distance, the offset,
+the heights, the field of view, where Alex and the camera are.
+
 ## Frame rates above 60
 
 The 60 FPS patch sets the flip rate to 0 (every vblank; 1 while a movie plays), and the game steps

@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The mods' Lua (game/p1/console.cpp, __port_beta), run in a Lua of this machine with the game's
+calls stood in for: the cameras. Skipped where there is no Lua."""
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from paths import ROOT
+
+LUA = next((found for found in map(shutil.which, ('lua5.1', 'lua', 'luajit', 'lua5.3', 'lua5.4', 'texlua')) if found), None)
+
+# The game's side: a chase camera of distance 4, set 0.2 to a side and 0.1 up, Alex walking.
+GAME = r'''
+local cam = { dist = 4.0, offset = { x = 0.2, y = 0.1, z = 0 }, low = 3.4 }
+function Vector(x, y, z) return { x = x, y = y, z = z } end
+PLAYER_1 = 1
+function cm_GetCameraBaseDist(i) return cam.dist end
+function cm_SetCameraBaseDist(i, d) cam.dist = d end
+function cm_GetCameraAvatarOffset(i) return cam.offset end
+function cm_SetCameraAvatarOffset(i, v) cam.offset = { x = v.x, y = v.y, z = v.z } end
+function cm_SetCameraMinHeight(h) cam.low = h end
+function cm_GetCameraMinHeight() return cam.low end
+function cm_GetChaseCamFOV() return 80 end
+local clock, alex = 0, 0
+function time_GetElapsedRealTime() return clock end
+function go_GetPosition(who) return { x = alex, y = 2, z = 0 } end
+local said = {}
+local function frames(flags, n, speed)
+  for i = 1, n do
+    clock = clock + 1 / 60
+    alex = alex + (speed or 0) / 60
+    local out = __port_beta(flags)
+    if out then said[#said + 1] = out end
+  end
+end
+local function show(name)
+  print(string.format('%s %.3f %.3f %.3f %.3f %.2f', name, cam.dist, cam.offset.x, cam.offset.y, cam.offset.z, cam.low))
+end
+'''
+
+
+def run(script):
+    source = (ROOT / 'game' / 'p1' / 'console.cpp').read_text(encoding='utf-8')
+    beta = re.search(r'const char kBeta\[\] = R"LUA\((.*?)\)LUA";', source, re.S).group(1)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / 'beta.lua'
+        path.write_text(beta + GAME + script, encoding='utf-8')
+        done = subprocess.run([LUA, str(path)], capture_output=True, text=True, timeout=60)
+    if done.returncode:
+        raise AssertionError(done.stderr or done.stdout)
+    return dict(line.split(' ', 1) for line in done.stdout.splitlines() if ' ' in line)
+
+
+@unittest.skipUnless(LUA, 'no Lua on this machine')
+class CameraTests(unittest.TestCase):
+    def numbers(self, text):
+        return [float(v) for v in text.split()]
+
+    def test_the_alphas_camera_is_far_and_straight_behind(self):
+        out = run('''
+frames('a', 600)
+show('alpha')
+for i, line in ipairs(said) do print('said ' .. line) end
+frames('', 2)
+show('off')
+''')
+        dist, x, y, z, low = self.numbers(out['alpha'])
+        self.assertAlmostEqual(dist, 4.0 * 1.6, places=2)       # Alex a third of the picture, not half
+        self.assertEqual((x, y, z), (0.0, 0.1, 0.0))             # in the middle; the height the game's
+        self.assertEqual(low, 3.4)                               # the game's own
+        # ... what the game's camera reads, once in the log
+        self.assertIn("the game's distance 4.00", out['said'])
+        self.assertIn('its offset 0.20 0.10 0.00', out['said'])
+        self.assertIn('lowest 3.40', out['said'])
+        self.assertIn('FOV 80.00', out['said'])
+        self.assertIn('highest ?', out['said'])                   # a call this game does not have
+        # switched off: the game's camera again
+        self.assertEqual(self.numbers(out['off']), [4.0, 0.2, 0.1, 0.0, 3.4])
+
+    def test_the_alphas_camera_eases_in_and_is_as_far_at_speed(self):
+        out = run('''
+frames('a', 1)
+show('first')
+frames('a', 600, 40)
+show('running')
+''')
+        self.assertLess(self.numbers(out['first'])[0], 4.0 * 1.05)
+        self.assertAlmostEqual(self.numbers(out['running'])[0], 4.0 * 1.6, places=2)
+
+    def test_the_2008_camera_is_as_it_was(self):
+        out = run('''
+frames('c', 600)
+show('still')
+frames('c', 600, 40)
+show('running')
+''')
+        dist, x, y, z, low = self.numbers(out['still'])
+        self.assertAlmostEqual(dist, 4.0 * 1.18, places=2)
+        self.assertAlmostEqual(x, 0.85, places=3)
+        self.assertAlmostEqual(y, 0.55, places=3)
+        self.assertEqual(low, 4.3)
+        self.assertAlmostEqual(self.numbers(out['running'])[0], 4.0 * 1.40, places=1)
+        self.assertNotIn('said', out)
+
+    def test_the_alphas_camera_comes_before_the_2008_one(self):
+        out = run('''
+frames('ca', 600)
+show('both')
+''')
+        self.assertAlmostEqual(self.numbers(out['both'])[0], 4.0 * 1.6, places=2)
+        self.assertEqual(self.numbers(out['both'])[1], 0.0)
+
+    def test_a_vehicles_own_distance_is_left_alone(self):
+        out = run('''
+frames('a', 600)
+cm_SetCameraBaseDist(0, 12)
+frames('a', 60)
+show('vehicle')
+''')
+        self.assertEqual(self.numbers(out['vehicle'])[0], 12.0)
+
+
+if __name__ == '__main__':
+    unittest.main()

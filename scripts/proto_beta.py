@@ -1866,6 +1866,46 @@ def _decode_stored(gnf):
         return image.convert('RGBA').crop((0, 0, width, height)).transpose(Image.FLIP_TOP_BOTTOM)
 
 
+def _colour_block(block, opaque=False):
+    """The eight colour bytes of a BC1/BC3 block of sixteen RGBA pixels: its two colours the two
+    of its visible pixels furthest apart, as 5:6:5, every pixel the nearest of the four the block
+    then holds. `opaque` is for BC1, where the first colour has to be the greater of the two for
+    the block to hold four colours and no clear pixel."""
+    def packed(c):
+        return ((c[0] * 31 + 127) // 255) << 11 | ((c[1] * 63 + 127) // 255) << 5 | (c[2] * 31 + 127) // 255
+
+    def spread(v):
+        r, g, b = v >> 11, (v >> 5) & 63, v & 31
+        return (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2)
+    seen = sorted({p[:3] for p in block if p[3] > 8} or {p[:3] for p in block})
+    first, second = (seen[0], seen[0]) if len(seen) == 1 else max(
+        ((a, b) for i, a in enumerate(seen) for b in seen[i + 1:]),
+        key=lambda ab: sum((u - v) ** 2 for u, v in zip(*ab)))
+    c0, c1 = packed(first), packed(second)
+    if opaque and c0 < c1:
+        c0, c1 = c1, c0
+    bits = 0
+    if c0 != c1:
+        e0, e1 = spread(c0), spread(c1)
+        four = [e0, e1, tuple((2 * u + v) // 3 for u, v in zip(e0, e1)), tuple((u + 2 * v) // 3 for u, v in zip(e0, e1))]
+        nearest = {c: min(range(4), key=lambda k: sum((u - v) ** 2 for u, v in zip(four[k], c)))
+                   for c in {p[:3] for p in block}}
+        for i, p in enumerate(block):
+            bits |= nearest[p[:3]] << (2 * i)
+    return c0.to_bytes(2, 'little') + c1.to_bytes(2, 'little') + bits.to_bytes(4, 'little')
+
+
+def _bc1_small(image):
+    """BC1 blocks (linear) of a picture without alpha, its colours chosen as _bc3_small's. The
+    game keeps the smears behind its popups this way (GNF format 35), eight bytes a block."""
+    px = image.convert('RGBA').load()
+    out = bytearray()
+    for by in range(0, image.height, 4):
+        for bx in range(0, image.width, 4):
+            out += _colour_block([px[bx + i % 4, by + i // 4][:3] + (255,) for i in range(16)], opaque=True)
+    return bytes(out)
+
+
 def _bc3_small(image):
     """BC3 blocks (linear, as proto_prompts.encode_bc3's) of an RGBA picture, each block's two
     colours chosen as the two of its visible pixels furthest apart and every pixel given the
@@ -1879,12 +1919,6 @@ def _bc3_small(image):
     px = image.convert('RGBA').load()
     out = bytearray()
 
-    def packed(c):
-        return ((c[0] * 31 + 127) // 255) << 11 | ((c[1] * 63 + 127) // 255) << 5 | (c[2] * 31 + 127) // 255
-
-    def spread(v):
-        r, g, b = v >> 11, (v >> 5) & 63, v & 31
-        return (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2)
     for by in range(0, image.height, 4):
         for bx in range(0, image.width, 4):
             block = [px[bx + i % 4, by + i // 4] for i in range(16)]
@@ -1897,21 +1931,7 @@ def _bc3_small(image):
                 for i, p in enumerate(block):
                     bits |= nearest[p[3]] << (3 * i)
             out += bytes((high, low)) + bits.to_bytes(6, 'little')
-            # colour: the two visible pixels furthest apart, as 5:6:5
-            seen = sorted({p[:3] for p in block if p[3] > 8} or {p[:3] for p in block})
-            first, second = (seen[0], seen[0]) if len(seen) == 1 else max(
-                ((a, b) for i, a in enumerate(seen) for b in seen[i + 1:]),
-                key=lambda ab: sum((u - v) ** 2 for u, v in zip(*ab)))
-            c0, c1 = packed(first), packed(second)
-            bits = 0
-            if c0 != c1:
-                e0, e1 = spread(c0), spread(c1)
-                four = [e0, e1, tuple((2 * u + v) // 3 for u, v in zip(e0, e1)), tuple((u + 2 * v) // 3 for u, v in zip(e0, e1))]
-                nearest = {c: min(range(4), key=lambda k: sum((u - v) ** 2 for u, v in zip(four[k], c)))
-                           for c in {p[:3] for p in block}}
-                for i, p in enumerate(block):
-                    bits |= nearest[p[:3]] << (2 * i)
-            out += c0.to_bytes(2, 'little') + c1.to_bytes(2, 'little') + bits.to_bytes(4, 'little')
+            out += _colour_block(block)
     return bytes(out)
 
 
@@ -1945,8 +1965,10 @@ def patch_pictures(data, pictures=None, filters=None):
         if gnf[:4] != b'GNF ':
             continue
         fmt, width, height, tiling, gheader = proto_prompts.gnf_info(gnf)
-        if fmt != 37 or tiling != 13 or width % 4 or height % 4:
+        if fmt not in (35, 37) or tiling != 13 or width % 4 or height % 4:
             continue
+        if fmt == 35 and (width % 32 or height % 32 or name not in filters):
+            continue  # BC1, without alpha: only whole tiles, and only made from the game's own
         # A picture is stored in whole 32 x 32 tiles: one narrower or shorter is drawn into the
         # first columns and rows of the stored (upside down) picture, the rest left clear.
         wide, padded = (width + 31) // 32 * 32, (height + 31) // 32 * 32
@@ -1961,7 +1983,10 @@ def patch_pictures(data, pictures=None, filters=None):
             image = pictures[name]((width, height), box)
         stored = Image.new('RGBA', (wide, padded), (0, 0, 0, 0))
         stored.paste(image.transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
-        blocks = proto_prompts.tile_bc(_bc3_small(stored), wide // 4, padded // 4, 16)
+        if fmt == 35:
+            blocks = proto_prompts.tile_bc(_bc1_small(stored), wide // 4, padded // 4, 8)
+        else:
+            blocks = proto_prompts.tile_bc(_bc3_small(stored), wide // 4, padded // 4, 16)
         at = pos + 16 + gheader
         if at + len(blocks) > pos + total:
             continue

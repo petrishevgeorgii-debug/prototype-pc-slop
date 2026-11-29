@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 64        # of this script's output (part of the cache key)
+VERSION = 65        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1565,6 +1565,10 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
              + ('; the power wheel and the quick select on its plates' if proto_alpha.has_wheel(patched[BETA_HUD]) else
                 '; the game\'s own power wheel (it is not laid out as expected)')) if BETA_HUD in patched else
             'Alpha: the HUD stays (protohud.gfx not found or not recognised)')
+        if BETA_HUD in patched:
+            log('Alpha: the objectives in a dark band at the bottom, set from the left; the rest of the HUD in the alpha\'s colours'
+                if proto_alpha.has_popup(patched[BETA_HUD]) else
+                'Alpha: the game\'s own objective popup (it is not laid out as expected); the rest of the HUD in the alpha\'s colours')
         if not beta_hud:
             log('Alpha: the main menu in the alpha\'s layout: the logo, the list on a plate between two lines'
                 if BETA_MAIN in patched and proto_alpha.has_main_menu(patched[BETA_MAIN]) else

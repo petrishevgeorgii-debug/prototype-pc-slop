@@ -18,7 +18,7 @@ def asked(**values):
 class AlphaTests(unittest.TestCase):
     def test_all_of_it_is_off_at_first(self):
         self.assertEqual(asked(), ('0', 'unzipped', '0', '', None))
-        for key in ('alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface'):
+        for key in ('alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface', 'alpha_camera'):
             self.assertIs(L.DEFAULTS[key], False)
 
     def test_each_switch_asks_for_its_own_part(self):
@@ -28,6 +28,10 @@ class AlphaTests(unittest.TestCase):
         self.assertEqual(asked(alpha_interface=True), ('0', 'unzipped', '1', 'h', None))
         self.assertEqual(asked(alpha_models=True, alpha_picture=True, alpha_interface=True, beta_camera=True),
                          ('1', 'unzipped', '1', 'ch' + L.ALPHA_EVENING, 'alpha'))
+
+    def test_the_alphas_camera_is_a_flag_of_its_own(self):
+        self.assertEqual(asked(alpha_camera=True)[3], 'a')
+        self.assertEqual(asked(alpha_camera=True, beta_camera=True, alpha_interface=True)[3], 'ach')
 
     def test_the_remaster_picture_comes_before_the_alphas(self):
         self.assertEqual(asked(alpha_picture=True, remaster_look=True, beta_light=True), ('0', 'unzipped', '0', '', 'remaster'))
