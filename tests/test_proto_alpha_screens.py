@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The alpha mod's pause list, its map and its upgrades (scripts/proto_alpha.py: patch_pause,
-patch_map, patch_shop). The movies here are made up: the parts placed and named as the game's."""
+"""The alpha mod's pause list, its map, its upgrades, its other lists and its windows
+(scripts/proto_alpha.py: patch_pause, patch_map, patch_shop, patch_rows, patch_boxes). The
+movies here are made up: the parts placed and named as the game's."""
 from pathlib import Path
 import struct
 import sys
@@ -469,13 +470,280 @@ class ShopTests(unittest.TestCase):
         self.assertFalse(pa.has_shop(map_movie()))
 
 
+# ---- the events' and the statistics' lists
+
+ROW_MASK, ROW_PICTURE, ROW_BAR, ROW_SWELL_BAR, ROW_SWELL, MEDAL, EVENT, STAT = 20, 1, 21, 22, 23, 24, 25, 26
+E_NAME, E_AWARD, E_SCORE, E_NAME_ON, E_AWARD_ON, E_SCORE_ON, E_NAME_OFF, E_AWARD_OFF, E_SCORE_OFF, S_NAME, S_RESULT = range(30, 41)
+SHADOW = bytes.fromhex('0100000000ff00000000000000000fc9000000000300000121')      # a text's shadow in a row not to be had
+
+
+def boxed(char, x0, x1, y0, y1, bitmap=None):
+    """A shape with bounds given, one fill: a flat colour or a picture."""
+    w = pb._BitWriter()
+    values = [round(v * 20) for v in (x0, x1, y0, y1)]
+    n = pb._nbits(*values)
+    w.u(n, 5)
+    for v in values:
+        w.s(v, n)
+    fill = b'\x40' + struct.pack('<H', bitmap) + pb._matrix(20, 20, 0, 0) if bitmap else b'\0\xff\xff\xff'
+    return pm.tag(2, struct.pack('<H', char) + w.bytes() + b'\x01' + fill + b'\0\x10\0')
+
+
+def masked(depth, char, upto):
+    return pm.tag(26, pb._build_place({'move': 0, 'depth': depth, 'char': char, 'matrix': (65536, 65536, 0, 0, 0, 0), 'clip': upto}))
+
+
+def list_movie(bar=True):
+    """The events' row (plain, chosen, not to be had: a dark picture under a mask, red and
+    swelling when chosen) and the statistics' (one state)."""
+    at = lambda x, y, sx=65536: (sx, 65536, 0, 0, x, y)    # noqa: E731
+    bar_at = (40205, 46555, 0, 0, -394, -13)
+    event = pm.tag(39, struct.pack('<HH', EVENT, 3) + label(b'unhighlight')
+                   + masked(1, ROW_MASK, 3) + (put(2, ROW_BAR, bar_at, cx=((256, 256, 256, 102), None)) if bar else b'')
+                   + masked(4, ROW_MASK, 7)
+                   + put(8, E_NAME, at(-6120, -278), b'txtEventName', rest=RED_GLOW) + put(9, E_AWARD, at(3058, -280, 75056), b'txtAward', rest=RED_GLOW)
+                   + put(10, E_SCORE, at(1168, -280), b'txtScore', rest=RED_GLOW) + put(11, MEDAL, at(732, 0), b'mcMedal') + SHOW
+                   + gone(8) + gone(9) + gone(10) + label(b'highlight') + moved(2, (40204, 46555, 0, 0, -395, -13), ((0, 0, 0, 102), (200, 0, 0, 0)))
+                   + put(5, ROW_SWELL, at(-274, 5)) + put(8, E_AWARD_ON, at(3057, -280, 75022), b'txtAward', rest=RED_GLOW)
+                   + put(9, E_SCORE_ON, at(1168, -280), b'txtScore', rest=RED_GLOW) + put(10, E_NAME_ON, at(-6128, -278), b'txtEventName', rest=RED_GLOW) + SHOW
+                   + gone(1) + gone(4) + gone(5) + gone(8) + gone(9) + gone(10) + label(b'unavailable')
+                   + masked(1, ROW_MASK, 3) + moved(2, None, ((256, 256, 256, 102), None)) + masked(4, ROW_MASK, 5)
+                   + put(6, E_NAME_OFF, at(-6120, -278), b'txtEventName', rest=SHADOW) + put(7, E_AWARD_OFF, at(3052, -280), b'txtAward', rest=SHADOW)
+                   + put(8, E_SCORE_OFF, at(1171, -280), b'txtScore', rest=SHADOW) + SHOW + END)
+    stat = sprite(STAT, masked(1, ROW_MASK, 3), put(2, ROW_BAR, (40204, 46555, 0, 0, -370, -15), cx=((256, 256, 256, 128), None)),
+                  put(4, S_NAME, at(-6057, -278), b'txtStatName', rest=RED_GLOW), put(5, S_RESULT, at(3060, -278), b'txtResult', rest=RED_GLOW))
+    texts = b''.join(edit_text(char, (-2, 330, -2, 35), align=0) for char in range(E_NAME, S_RESULT + 1))
+    body = (image(ROW_PICTURE, 'protoevents__I2.dds') + boxed(ROW_MASK, -310.95, 274.05, -18.3, 18.05)
+            + boxed(ROW_BAR, -475.8, 477.8, -24.55, 26.55, ROW_PICTURE) + shape(FLAT) + bar_shape(ROW_SWELL_BAR) + texts
+            + sprite(ROW_SWELL, put(1, ROW_SWELL_BAR, (17759882, 963985, 0, 0, -5518, -298), cx=((0, 0, 0, 154), (200, 0, 0, 0))))
+            + sprite(MEDAL, place(1, FLAT)) + event + stat + exported((EVENT, b'evententry'), (STAT, b'statentry')))
+    return pm.with_length(HEAD + body + SHOW + END)
+
+
+class ListTests(unittest.TestCase):
+    def setUp(self):
+        self.game = list_movie()
+        self.events = pa.patch_rows(self.game, *pa.LISTS[pa.EVENTS])
+        self.out = pa.patch_rows(self.events, *pa.LISTS[pa.STATISTICS])
+        self.frames = pa._timeline(self.out, EVENT)
+
+    def parts(self, char):
+        out = {}
+        for f in pb._places(self.out, char):
+            sx, sy, _, _, tx, ty = f['matrix']
+            out[f['depth']] = ((tx / 20, ty / 20, tx / 20 + sx / 65536, ty / 20 + sy / 65536),
+                               tuple(round(v * 255 / 256) for v in f['cx'][0][:3]), f['cx'][0][3])
+        return out
+
+    def test_an_events_row_lies_on_the_upgrades_plate_inside_its_mask(self):
+        self.assertFalse(pa.has_rows(self.game, b'evententry'))
+        self.assertTrue(pa.has_rows(self.out, b'evententry'))
+        plain, chosen, off = (next(f for f in frame if f['depth'] == 2) for frame in self.frames)
+        self.assertEqual((plain['move'], chosen['move'], off['move']), (0, 1, 1))
+        self.assertEqual(off['char'], plain['char'])
+        self.assertNotEqual(chosen['char'], plain['char'])
+        for f in (plain, chosen, off):
+            self.assertEqual((f['matrix'], f['cx']), ((65536, 65536, 0, 0, 0, 0), ((256, 256, 256, 256), None)))
+        parts = self.parts(plain['char'])
+        # as wide as the game's bar (585 of a picture 954 wide, drawn at 0.61) where the mask shows it
+        # (here the mask's left edge is inside the bar's), 30 high about its middle
+        self.assertLess(-19.7 - 0.61348 * 475.8, -310.95)
+        box = (-310.95, -15.0, -19.7 + 0.61348 * 477.8, 15.0)
+        for got, want in zip(parts[1][0], box):
+            self.assertAlmostEqual(got, want, delta=0.1)
+        self.assertEqual(parts[1][1:], (pa.PAUSE_DARK, 256))
+        self.assertEqual(len(parts), 5)
+        self.assertEqual({p[1:] for d, p in parts.items() if d > 1}, {(pa.LINE, pa.SHOP_EDGE[1])})
+        for rect, _, _ in parts.values():                                                   # nothing of it is cut by the mask
+            self.assertTrue(-310.95 <= rect[0] and rect[2] <= 274.05 and -18.3 <= rect[1] and rect[3] <= 18.05, rect)
+        white = self.parts(chosen['char'])
+        self.assertEqual((len(white), white[1][1:], white[1][0]), (1, (pa.WHEEL_WHITE, 256), parts[1][0]))
+        self.assertEqual(pa.LIST_HIGH, 30.0)
+        self.assertEqual([f['clip'] for frame in self.frames for f in frame if 'clip' in f], [3, 7, 3, 5])      # the masks as they were
+        swelling = [f for f in self.frames[1] if f.get('char') == ROW_SWELL]
+        self.assertEqual([seen(f) for f in swelling], [0])
+        self.assertEqual(seen(next(f for f in self.frames[0] if f.get('name') == b'mcMedal')), 256)
+
+    def test_the_names_are_bone_dark_when_chosen_dim_when_not_to_be_had(self):
+        for chars, colour in (((E_NAME, E_AWARD, E_SCORE, S_NAME, S_RESULT), pa.LINE), ((E_NAME_ON, E_AWARD_ON, E_SCORE_ON), pa.PAUSE_DARK),
+                              ((E_NAME_OFF, E_AWARD_OFF, E_SCORE_OFF), pa.PAUSE_NAMES['disabled'])):
+            for char in chars:
+                self.assertEqual(text_colour(self.out, char), colour, char)
+        glows = [f['rest'] for frame in self.frames for f in frame if f.get('rest')]
+        self.assertEqual(glows, [RED_GLOW[:5] + b'\0' + RED_GLOW[6:]] * 6 + [SHADOW] * 3)    # the red glow unseen; a shadow stays
+        # a name in from the plate's left edge, a result in from its right
+        at = {f['name']: f['matrix'][4] for f in self.frames[0] if f.get('name', b'').startswith(b'txt')}
+        self.assertEqual(at, {b'txtEventName': -6120 + 120, b'txtAward': 3058 - 120, b'txtScore': 1168 - 120})
+        self.assertEqual([f['matrix'][4] for f in self.frames[2] if f.get('name', b'').startswith(b'txt')], [-6120 + 120, 3052 - 120, 1171 - 120])
+        self.assertAlmostEqual(-6120 / 20 + 6 + 2 - (-19.7 - 0.61348 * 475.8), 13.6, delta=0.2)
+        self.assertEqual(struct.unpack_from('<I', self.out, 4)[0], len(self.out))
+
+    def test_a_statistics_row_has_one_state_and_the_same_plate(self):
+        self.assertFalse(pa.has_rows(self.events, b'statentry'))
+        self.assertTrue(pa.has_rows(self.out, b'statentry'))
+        places = {f['depth']: f for f in pb._places(self.out, STAT)}
+        parts = self.parts(places[2]['char'])
+        self.assertEqual((len(parts), parts[1][1:]), (5, (pa.PAUSE_DARK, 256)))
+        self.assertAlmostEqual(parts[1][0][2], 274.05, delta=0.06)                           # the game's bar ran past the mask's right edge
+        self.assertAlmostEqual(parts[1][0][0], -18.5 - 0.61346 * 475.8, delta=0.1)
+        self.assertEqual((places[4]['matrix'][4], places[5]['matrix'][4]), (-6057 + 120, 3060 - 120))
+        self.assertEqual(places[1]['clip'], 3)
+
+    def test_a_list_laid_out_otherwise_is_left_alone(self):
+        other = list_movie(bar=False)
+        self.assertEqual(pa.patch_rows(other, *pa.LISTS[pa.EVENTS]), other)
+        for name in pa.LISTS:
+            self.assertEqual(pa.patch_rows(self.out, *pa.LISTS[name]), self.out)
+            self.assertEqual(pa.patch_rows(map_movie(), *pa.LISTS[name]), map_movie())
+
+
+# ---- the windows
+
+OUTLINE, WINDOW_FRAME, WINDOW, ROW_OUTLINE, ROW_FRAME, MARK_OUTLINE, MARK_FRAME, POINTS_OUTLINE, POINTS_FRAME = 20, 21, 22, 23, 24, 25, 26, 27, 28
+DESCRIPTION, CORE, W_TEXT, D_TEXT, FILLED, FILLED_FRAME = 29, 30, 31, 32, 33, 34
+TEXT_GLOW = bytes.fromhex('0102ff0000ff0000050000000500000121')
+WHITE_GLOW = bytes.fromhex('0102ffffffff0000050000000500000121')
+
+
+def outline(char, x0, x1, y0, y1, colour=(153, 0, 0), fill=None):
+    """A DefineShape4 of lines alone (or with a fill) and bounds given."""
+    w = pb._BitWriter()
+    values = [round(v * 20) for v in (x0, x1, y0, y1)]
+    n = pb._nbits(*values)
+    w.u(n, 5)
+    for v in values:
+        w.s(v, n)
+    styles = (b'\x01\0' + bytes(fill) + b'\xff' if fill else b'\0') + b'\x01' + struct.pack('<H', 20) + b'\0\0' + bytes(colour) + b'\xff'
+    r = pb._BitWriter()
+    r.u(1, 4), r.u(1, 4), r.u(0, 1), r.u(8 | 1 | (4 if fill else 0), 5), r.u(11, 5), r.s(-300, 11), r.s(200, 11)
+    if fill:
+        r.u(1, 1)
+    r.u(1, 1), r.u(1, 1), r.u(1, 1), r.u(9, 4), r.u(0, 1), r.u(1, 1), r.s(300, 11), r.u(0, 6)
+    return pm.tag(83, struct.pack('<H', char) + w.bytes() * 2 + b'\0' + styles + r.bytes())
+
+
+def window_movie(faint=77):
+    """Windows as the game's: an outline in a sprite of its own, placed faint and added to what
+    is under it, beside a text with a red glow; the upgrade's description (it holds the hatched
+    strip's sprite); the evolution points' on the main timeline; and what is drawn the same way
+    and is no window: a row's frame, a small mark, a frame with a fill."""
+    at = lambda x, y, sx=65536, sy=65536: (sx, sy, 0, 0, x, y)    # noqa: E731
+
+    def faintly(depth, char, matrix, alpha=faint, blend=True):
+        f = {'move': 0, 'depth': depth, 'char': char, 'matrix': matrix, 'cx': ((256, 256, 256, alpha), None)}
+        if blend:
+            f.update(flags3=2, rest=b'\x08', actions=0)
+        return pm.tag(70 if blend else 26, pb._build_place(f))
+    body = (outline(OUTLINE, -160, 160.1, -172.3, 28.5) + outline(ROW_OUTLINE, -610.9, -19.2, -15.4, 20.6)
+            + outline(MARK_OUTLINE, -54.5, 55.7, -53.15, 53.85, (255, 0, 0)) + outline(POINTS_OUTLINE, -155.55, 156.1, -13.2, 27.3)
+            + outline(FILLED, -160, 160, -100, 100, fill=(10, 0, 0)) + shape(FLAT)
+            + edit_text(W_TEXT, (-2, 294, -2, 38), align=0) + edit_text(D_TEXT, (-2, 300, -2, 233), align=0)
+            + sprite(WINDOW_FRAME, place(1, OUTLINE)) + sprite(ROW_FRAME, place(1, ROW_OUTLINE)) + sprite(MARK_FRAME, place(1, MARK_OUTLINE))
+            + sprite(POINTS_FRAME, place(1, POINTS_OUTLINE)) + sprite(FILLED_FRAME, place(1, FILLED)) + sprite(CORE, place(1, FLAT))
+            + sprite(WINDOW, place(1, FLAT, cx=((256, 256, 256, 207), None)), faintly(4, WINDOW_FRAME, at(52, 2228, sy=56817), blend=False),
+                     put(27, W_TEXT, at(-2965, -694), b'nameTxt', rest=TEXT_GLOW), put(28, D_TEXT, at(-2965, 0), b'whiteTxt', rest=WHITE_GLOW),
+                     faintly(30, ROW_FRAME, at(6135, -41)), faintly(32, MARK_FRAME, at(0, 0)), faintly(34, FILLED_FRAME, at(0, 0)))
+            + sprite(DESCRIPTION, faintly(3, WINDOW_FRAME, at(239, 1767, 63164, 71683)), place(8, CORE, name=b'mcCoreUpgrade'))
+            + exported((WINDOW, b'Window'), (DESCRIPTION, b'DescriptionBox'))
+            + place(16, WINDOW, (20560, 10592), name=b'mcDescBox') + place(46, DESCRIPTION, (20386, 7325), name=b'mcDescBox2')
+            + faintly(56, POINTS_FRAME, at(20625, 12754, 65822, 59235)))
+    return pm.with_length(HEAD + body + SHOW + END)
+
+
+class WindowTests(unittest.TestCase):
+    def setUp(self):
+        self.game = window_movie()
+        self.out = pa.patch_boxes(self.game)
+
+    def inside(self, sprite):
+        return {f['depth']: f for f in pb._places(self.out, sprite)}
+
+    def root(self):
+        got = []
+        pb.edit_root_places(self.out, lambda f: got.append(f) and False)
+        return {f['depth']: f for f in got}
+
+    def test_a_window_lies_between_two_pale_lines(self):
+        self.assertFalse(pa.has_boxes(self.game))
+        self.assertTrue(pa.has_boxes(self.out))
+        frame = self.inside(WINDOW_FRAME)
+        self.assertEqual(sorted(frame), [1, 2, 3])
+        self.assertEqual((frame[1]['char'], seen(frame[1])), (OUTLINE, 0))                  # the game's outline: there, and not seen
+        scale = 56817 / 65536                                                                # the window draws its frame flatter
+        wide = pa.BOX_LINE[0] / scale
+        for depth, top in ((2, -172.3), (3, 28.5 - wide)):
+            f = frame[depth]
+            sx, sy, _, _, tx, ty = f['matrix']
+            self.assertAlmostEqual(tx / 20, -160, delta=0.06)
+            self.assertAlmostEqual(sx / 65536, 320.1, delta=0.06)
+            self.assertAlmostEqual(ty / 20, top, delta=0.06)
+            self.assertAlmostEqual(sy / 65536 * scale, pa.BOX_LINE[0], delta=0.03)          # 1.4 on the screen
+            self.assertEqual((tuple(round(v * 255 / 256) for v in f['cx'][0][:3]), f['cx'][0][3]), (pa.LINE, pa.BOX_LINE[1]))
+            self.assertIsNotNone(pa.shape_polygon(self.out[pa.shape_tag(self.out, f['char'])[1]:pa.shape_tag(self.out, f['char'])[2]]))
+        window = self.inside(WINDOW)
+        self.assertEqual((seen(window[4]), window[4]['matrix']), (256, (65536, 56817, 0, 0, 52, 2228)))    # whole, where it was
+        self.assertEqual(seen(window[1]), 207)                                              # the dark box under it as it was
+        self.assertEqual(struct.unpack_from('<I', self.out, 4)[0], len(self.out))
+
+    def test_the_red_glow_of_its_texts_is_not_shown(self):
+        window = self.inside(WINDOW)
+        self.assertEqual(window[27]['rest'], TEXT_GLOW[:5] + b'\0' + TEXT_GLOW[6:])
+        self.assertEqual(window[28]['rest'], WHITE_GLOW)                                    # (a glow that is not red stays)
+
+    def test_the_window_on_the_main_timeline_and_the_adding_blend(self):
+        points = self.root()[56]
+        self.assertEqual((seen(points), points['flags3'], points['rest']), (256, 2, b'\x01'))
+        frame = self.inside(POINTS_FRAME)
+        self.assertEqual((sorted(frame), seen(frame[1])), ([1, 2, 3], 0))
+        self.assertAlmostEqual(frame[3]['matrix'][5] / 20 + frame[3]['matrix'][1] / 65536, 27.3, delta=0.06)   # the lower line ends at the outline's foot
+
+    def test_the_upgrades_description_keeps_no_line(self):
+        # the first place found of the outline's sprite decides: here the window's, so the sprite has its lines;
+        # in a movie where only the description places it, it has none
+        alone = window_movie()
+        only = pa.patch_boxes(pb.edit_places(alone, WINDOW, lambda f: f.update(cx=((256, 256, 256, 255), None)) or True if f.get('char') == WINDOW_FRAME else False))
+        self.assertEqual([f['depth'] for f in pb._places(only, WINDOW_FRAME)], [1])
+        self.assertEqual(seen(pb._places(only, WINDOW_FRAME)[0]), 0)
+        placed = {f['depth']: f for f in pb._places(only, DESCRIPTION)}
+        self.assertEqual((seen(placed[3]), placed[3]['rest']), (256, b'\x01'))
+        self.assertTrue(pa.has_boxes(only))
+        self.assertEqual(pa.BOX_BARE, b'mcCoreUpgrade')
+
+    def test_what_is_no_window_is_left_alone(self):
+        window = self.inside(WINDOW)
+        for depth, char in ((30, ROW_FRAME), (32, MARK_FRAME), (34, FILLED_FRAME)):         # too wide, too small and not red alone, filled
+            self.assertEqual((window[depth]['char'], seen(window[depth]), window[depth]['rest']), (char, 77, b'\x08'))
+            self.assertEqual(len(pb._places(self.out, char)), 1)
+            self.assertEqual(seen(pb._places(self.out, char)[0]), 256)
+        for other in (self.out, window_movie(faint=255), map_movie(), list_movie()):       # made once; an outline drawn whole is no window's
+            self.assertEqual(pa.patch_boxes(other), other)
+
+
+class ScreenTests(unittest.TestCase):
+    def test_each_screen_gets_its_parts(self):
+        self.assertEqual(pa.SCREENS, (pa.MAP, pa.SHOP, pa.EVENTS, pa.STATISTICS))
+        self.assertEqual(set(pa.LISTS), {pa.EVENTS, pa.STATISTICS})
+        self.assertEqual(pa.BOXES, (pa.SHOP, pa.EVENTS, pa.MAP))
+        self.assertTrue(pa.has_map(pa.patch_screen(pa.MAP, map_movie())))
+        self.assertTrue(pa.has_shop(pa.patch_screen(pa.SHOP, shop_movie())))
+        made = pa.patch_screen(pa.EVENTS, list_movie())
+        self.assertTrue(pa.has_rows(made, b'evententry'))
+        self.assertFalse(pa.has_rows(made, b'statentry'))
+        self.assertTrue(pa.has_rows(pa.patch_screen(pa.STATISTICS, list_movie()), b'statentry'))
+        self.assertTrue(pa.has_boxes(pa.patch_screen(pa.SHOP, window_movie())))            # (no rows there: the windows all the same)
+        self.assertFalse(pa.has_boxes(pa.patch_screen(pa.STATISTICS, window_movie())))
+        self.assertEqual(pa.patch_screen('protoother.gfx', window_movie()), window_movie())
+        self.assertEqual(pa.patch_screen(pa.MAP, b'GFX\x08' + b'\0' * 30), b'GFX\x08' + b'\0' * 30)    # not a movie to be read: as it is
+
+
 class MenuTests(unittest.TestCase):
     def test_the_alpha_takes_the_map_and_the_upgrades(self):
-        movies = {pm.ALPHA_MAP: map_movie(), pm.ALPHA_SHOP: shop_movie()}
         self.assertEqual(pm.MARKERS[pm.ALPHA_MAP][:2], tuple(pa.MAP_ZONES))
         self.assertIn(pa.SHOP_ROW, pm.MARKERS[pm.ALPHA_SHOP])
-        self.assertEqual((pm.ALPHA_MAP, pm.ALPHA_SHOP), (pa.MAP, pa.SHOP))
-        for name in movies:                                                                 # told among an archive's unnamed members
+        self.assertEqual(pm.ALPHA_SCREENS, pa.SCREENS)
+        for name, (row, _, _) in pa.LISTS.items():
+            self.assertEqual(pm.MARKERS[name][0], row)
+        for name in pm.ALPHA_SCREENS:                                                                 # told among an archive's unnamed members
             self.assertEqual(pm.identify(b''.join(pm.MARKERS[name])), name)
 
 

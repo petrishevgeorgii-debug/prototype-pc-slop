@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 69        # of this script's output (part of the cache key)
+VERSION = 70        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -463,6 +463,9 @@ BETA_HUD = 'protohud.gfx'
 BETA_PAUSE = 'protoingamepause.gfx'   # the pause menu's list (proto_beta.patch_pause)
 ALPHA_MAP = 'protomap.gfx'            # the pause's map (proto_alpha.patch_map)
 ALPHA_SHOP = 'protopowerpurchase.gfx' # the pause's upgrades (proto_alpha.patch_shop)
+ALPHA_EVENTS = 'protoevents.gfx'      # the pause's events and its statistics (proto_alpha.patch_rows)
+ALPHA_STATISTICS = 'protostatistics.gfx'
+ALPHA_SCREENS = (ALPHA_MAP, ALPHA_SHOP, ALPHA_EVENTS, ALPHA_STATISTICS)
 BETA_MAIN = 'protomainmenu.gfx'       # the main menu's layout (proto_beta.patch_main_menu)
 
 
@@ -554,6 +557,8 @@ MARKERS = {
     BETA_PAUSE: (b'woi_GetIsWebInterfaceAvailable', b'fe_GetIsUpgradesStoreAvailable', b'mc_inPauseTransition'),
     ALPHA_MAP: (b'mcInfectedLayer', b'mcMilitaryLayer', b'AddZoneMarkersToPauseMap'),
     ALPHA_SHOP: (b'protoupgradeentry2', b'mcUpgradeList', b'mcCategoryList'),
+    ALPHA_EVENTS: (b'evententry', b'mcEventList', b'mcMarkedEventIcon'),
+    ALPHA_STATISTICS: (b'statentry', b'mcStatList', b'txtStatName'),
     CONTROLS: (b'StdTypeWriter', b'protoPlainListButton', b'UpdateTypeWriter'),
     TRAINER_FILE: (b'$PROMOCODE', b'CODE_LENGTH', b'mcEntry'),
     OVERLAY: (b'VideoOptionsOverlay', b'ControllerOptionsOverlay', b'tglResolution'),
@@ -651,14 +656,11 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta
                     out[BETA_PAUSE] = made
             except (ValueError, StopIteration, IndexError, KeyError, struct.error):
                 pass  # another build of the pause menu: it stays as it is
-        for name, patch in ((ALPHA_MAP, proto_alpha.patch_map), (ALPHA_SHOP, proto_alpha.patch_shop)):   # ... its map, its upgrades
+        for name in ALPHA_SCREENS:          # ... its map, its upgrades, its events and statistics
             if name in movies:
-                try:
-                    made = patch(movies[name])
-                    if made != movies[name]:
-                        out[name] = made
-                except (ValueError, StopIteration, IndexError, KeyError, struct.error):
-                    pass  # another build of the screen: it stays as it is
+                made = proto_alpha.patch_screen(name, movies[name])
+                if made != movies[name]:
+                    out[name] = made
     if beta_hud:  # every menu's chosen control in the mod's red (the HUD is not a menu: no film there)
         import proto_beta
         for name, movie in movies.items():
@@ -1327,7 +1329,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
     sources = [hud / n for n in (*SCREENS, OVERLAY)]
     display_sources = [hud / n for n in DISPLAY_INPUTS]
     quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD, BETA_PAUSE) if beta_hud else ()),
-                                      *((BETA_HUD, BETA_PAUSE, ALPHA_MAP, ALPHA_SHOP) if alpha_hud and not beta_hud else ()))]
+                                      *((BETA_HUD, BETA_PAUSE, *ALPHA_SCREENS) if alpha_hud and not beta_hud else ()))]
     archives = sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
     loose = all(s.is_file() for s in sources)
     if not loose and not archives:
@@ -1389,7 +1391,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         pass
     target = out / str(HUD).replace('\\', '/').lower()
     names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))),
-             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, ALPHA_MAP, ALPHA_SHOP, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
+             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, *ALPHA_SCREENS, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     alex_target = out / 'p1' / 'art' / 'alex' / 'alex.p3d.rz'
@@ -1603,6 +1605,14 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
             log('Alpha: the upgrades on plates: every row a dark plate with a pale edge, a bought one\'s name gold, the chosen row white'
                 if ALPHA_SHOP in patched and proto_alpha.has_shop(patched[ALPHA_SHOP]) else
                 'Alpha: the upgrades\' list stays the game\'s (protopowerpurchase.gfx not found or not laid out as expected)')
+            lists = [what for name, what in ((ALPHA_EVENTS, 'the events'), (ALPHA_STATISTICS, 'the statistics'))
+                     if name in patched and proto_alpha.has_rows(patched[name], proto_alpha.LISTS[name][0])]
+            log(f'Alpha: {" and ".join(lists)} on the same plates' if lists else
+                'Alpha: the events\' and the statistics\' lists stay the game\'s (their movies were not found or are not laid out as expected)')
+            windows = [what for name, what in ((ALPHA_SHOP, 'the upgrades'), (ALPHA_EVENTS, 'the events'), (ALPHA_MAP, 'the map'))
+                       if name in patched and proto_alpha.has_boxes(patched[name])]
+            log(f'Alpha: the windows of {", ".join(windows)} between two pale lines, without the game\'s outlines' if windows else
+                'Alpha: the pause\'s windows keep the game\'s outlines (none was found laid out as expected)')
     elif beta_hud:
         log('Beta 2008: the HUD is the 2008 build\'s: its minimap a grid of streets in a ring that takes the alert\'s colour, the objective between two brackets' if BETA_HUD in patched else
             'Beta 2008: the HUD stays (protohud.gfx not found or not recognised)')

@@ -1514,6 +1514,261 @@ def patch_shop(data):
     return data
 
 
+# The pause's other lists, the events' and the statistics', on the same plates. A row there is a
+# sprite too (evententry: plain, chosen, not to be had; statentry: one state), its bar a dark
+# picture under a mask, red and swelling when chosen, the texts orange with a red glow. The
+# plates are the upgrades': 30 high in rows 40 apart, as wide as the game's bar.
+LISTS = {'protoevents.gfx': (b'evententry', (b'txtEventName', b'txtScore', b'txtAward'), (b'txtScore', b'txtAward')),
+         'protostatistics.gfx': (b'statentry', (b'txtStatName', b'txtResult'), (b'txtResult',))}    # a row, its texts, those at its right
+LIST_HIGH = 30.0
+LIST_NAMES = {None: LINE, 'unhighlight': LINE, 'highlight': PAUSE_DARK, 'unavailable': PAUSE_NAMES['disabled']}
+
+
+def _list_bar(data, export):
+    """(a list's row sprite, the place of its bar: the lowest thing of its first frame that is
+    neither a mask nor named nor a text), or None."""
+    row = pb.exports(data).get(export.decode())
+    if row is None:
+        return None
+    texts = {struct.unpack_from('<H', data, body)[0] for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data)) if code == 37}
+    bar = min((f for f in _timeline(data, row)[0] if 'char' in f and not f['move'] and 'clip' not in f and 'name' not in f
+               and 'matrix' in f and f['char'] not in texts), key=lambda f: f['depth'], default=None)
+    return (row, bar) if bar else None
+
+
+def _list_row(data, export):
+    """(a list's row sprite, its bar's depth, the plate's box in the row's units: as wide as the
+    game's bar and inside the mask over it, LIST_HIGH high about the bar's middle), or None."""
+    found = _list_bar(data, export)
+    if not found or found[1]['matrix'][2] or found[1]['matrix'][3]:
+        return None
+    row, bar = found
+    inside = [f for f in pb._places(data, bar['char']) or [] if 'char' in f]
+    bounds = shape_bounds(data, inside[0]['char'] if len(inside) == 1 else bar['char'])
+    if not bounds:
+        return None
+    sx, sy, _, _, tx, ty = bar['matrix']
+    middle = round(ty / 20 + sy / 65536 * (bounds[2] + bounds[3]) / 2)
+    x0, x1 = tx / 20 + sx / 65536 * bounds[0], tx / 20 + sx / 65536 * bounds[1]
+    for f in _timeline(data, row)[0]:
+        if 'clip' in f and 'char' in f and f['depth'] < bar['depth'] <= f['clip']:
+            mask, (msx, _, _, _, mtx, _) = shape_bounds(data, f['char']), f.get('matrix') or (65536, 65536, 0, 0, 0, 0)
+            if mask:
+                x0, x1 = max(x0, mtx / 20 + msx / 65536 * mask[0]), min(x1, mtx / 20 + msx / 65536 * mask[1])
+    return row, bar['depth'], (x0, middle - LIST_HIGH / 2, x1, middle + LIST_HIGH / 2)
+
+
+def has_rows(data, export):
+    """Whether a list's rows are the alpha's: the bar is a plate of the mod's."""
+    found = _list_bar(data, export)
+    return bool(found) and any(shape_tag(data, f.get('char', -1)) and shape_polygon(data[shape_tag(data, f['char'])[1]:shape_tag(data, f['char'])[2]])
+                               for f in pb._places(data, found[1]['char']) or [])
+
+
+def patch_rows(data, export, names, right):
+    """A list's movie with its rows on the alpha's plates (see above): `export` the row's sprite,
+    `names` its texts, `right` those that end at its right edge; unchanged when the row is not
+    laid out as the game's."""
+    found = _list_row(data, export)
+    if not found or has_rows(data, export):
+        return data
+    row, depth, (x0, y0, x1, y1) = found
+    first = {f['char'] for f in _timeline(data, row)[0] if 'char' in f}
+    states, texts, swelling, state = [], {}, set(), None
+    for code, _, body, tag_end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == row:
+            for c2, _, b2, e2 in pm.tags(data, body + 4, tag_end):
+                if c2 == 43:
+                    state = data[b2:data.index(b'\0', b2)].decode('latin-1')
+                elif c2 in (26, 70):
+                    states.append(state)
+                    f = pb._parse_place(data, b2, c2, e2)
+                    if f.get('name') in names and 'char' in f and state in LIST_NAMES:
+                        texts[f['char']] = LIST_NAMES[state]
+                    elif state == 'highlight' and 'char' in f and not f['move'] and 'name' not in f and 'clip' not in f \
+                            and f['char'] not in first and pb._places(data, f['char']):
+                        swelling.add(f['char'])                 # the chosen row's red, swelling: a sprite of its own
+    square = max(pb._char_ids(data)) + 1
+    plain, chosen = square + 1, square + 2
+    show, end = pm.tag(1, b''), pm.tag(0, b'')
+
+    def laid(at, x0, y0, x1, y1, tint):
+        return pm.tag(26, pb._build_place({'move': 0, 'depth': at, 'char': square, 'cx': tint,
+                                           'matrix': (round((x1 - x0) * 65536), round((y1 - y0) * 65536), 0, 0, round(x0 * 20), round(y0 * 20))}))
+    wide, edge = SHOP_EDGE[0], _tint(LINE, SHOP_EDGE[1])
+    dark = laid(1, x0, y0, x1, y1, _tint(PAUSE_DARK, 256)) + laid(2, x0, y0, x1, y0 + wide, edge) + laid(3, x0, y1 - wide, x1, y1, edge) \
+        + laid(4, x0, y0 + wide, x0 + wide, y1 - wide, edge) + laid(5, x1 - wide, y0 + wide, x1, y1 - wide, edge)
+    white = laid(1, x0, y0, x1, y1, _tint(WHEEL_WHITE, 256))
+    tags = pm.tag(2, polygon_shape(square, [(0, 0), (20, 0), (20, 20), (0, 20)])) \
+        + pm.tag(39, struct.pack('<HH', plain, 1) + dark + show + end) + pm.tag(39, struct.pack('<HH', chosen, 1) + white + show + end)
+    made = pb._define_at(data, row, tags)
+    if made is data:
+        return data
+    data = made
+    at = iter(states)
+
+    def plated(f):
+        state = next(at)
+        if f.get('char') in swelling:
+            f['cx'] = ((256, 256, 256, 0), None)
+            return True
+        if f.get('name') in names:
+            rest, changed = f.get('rest') or b'', False
+            if f.get('flags3') == 1 and len(rest) == 17 and rest[:2] == b'\x01\x02':
+                f['rest'], changed = rest[:5] + b'\0' + rest[6:], True      # a text's red glow: there, and not seen
+            if 'matrix' in f:                               # in from the plate's edges: a name from the left, a result from the right
+                sx, sy, r0, r1, tx, ty = f['matrix']
+                f['matrix'], changed = (sx, sy, r0, r1, tx + round(SHOP_INSET * 20) * (-1 if f['name'] in right else 1), ty), True
+            return changed
+        if f['depth'] != depth or 'clip' in f or not ('char' in f or f['move']):
+            return False
+        f['char'] = chosen if state == 'highlight' else plain   # (a move with a character puts it in the old one's place)
+        f['matrix'] = (65536, 65536, 0, 0, 0, 0)
+        f['cx'] = ((256, 256, 256, 256), None)
+        return True
+    data = pb.edit_places(data, row, plated)
+    for char, colour in sorted(texts.items()):
+        data = _text_colour(data, char, colour)
+    return data
+
+
+# The windows beside those lists (an upgrade's description and the evolution points, an event's
+# name and its map, the map's own windows): the game draws a thin red outline about each, added
+# to the dark box under it at a third of its strength; under the menus' picture a faint gold
+# frame. Here each lies between two pale lines, as the objectives' plate: the outline is not
+# shown, a line runs along its top and one along its bottom; the red glow of the texts in the
+# window is not shown either. Only a window's outline is taken: a sprite that holds nothing but
+# a shape of red lines without a fill, placed faint, 150 to 400 wide and 30 or more high (not a
+# row's frame, not the screen's own, not the small marks drawn the same way). The upgrade's
+# description keeps no line: the game's hatched strip lies across where its top one would run,
+# and the evolution points' window under it has the two of its own.
+BOXES = ('protopowerpurchase.gfx', 'protoevents.gfx', 'protomap.gfx')
+BOX_LINE = (1.4, 240)               # a line's width and alpha
+BOX_WIDE, BOX_HIGH, BOX_FAINT = (150.0, 400.0), 30.0, 128
+BOX_BARE = b'mcCoreUpgrade'        # a window that holds this (the upgrade's description) gets no lines
+
+
+def _outline(data, sprite):
+    """(the place of the outline a sprite holds and nothing else, its bounds), or None."""
+    inside = [f for f in pb._places(data, sprite) or [] if 'char' in f]
+    if len(inside) != 1 or inside[0]['move']:
+        return None
+    styles = shape_styles(data, inside[0]['char'])
+    if not styles or styles[0] or not styles[1] or any(c[0] < 100 or c[1] or c[2] for _, c in styles[1]):
+        return None
+    bounds = shape_bounds(data, inside[0]['char'])
+    return (inside[0], bounds) if bounds else None
+
+
+def _boxes(data):
+    """{an outline's sprite: (its inner place, its bounds, the scale down it is first placed
+    with, whether it stays without lines)} of the windows' outlines, and the sprites that place
+    them (None: the main timeline)."""
+    found, holders, bare = {}, set(), set()
+
+    def look(holder):
+        if holder is not None and any(g.get('name') == BOX_BARE for g in pb._places(data, holder) or []):
+            bare.add(holder)
+
+        def f(place):
+            cx = place.get('cx')
+            alpha = cx[0][3] if cx and cx[0] else 256
+            if place['move'] or 'char' not in place or 'matrix' not in place or not 0 < alpha <= BOX_FAINT:
+                return False
+            got = found.get(place['char']) or _outline(data, place['char'])
+            if not got:
+                return False
+            sx, sy = abs(place['matrix'][0]) / 65536, abs(place['matrix'][1]) / 65536
+            x0, x1, y0, y1 = got[1]
+            if not BOX_WIDE[0] <= (x1 - x0) * sx <= BOX_WIDE[1] or (y1 - y0) * sy < BOX_HIGH or place['matrix'][2] or place['matrix'][3]:
+                return False
+            found.setdefault(place['char'], (got[0], got[1], sy, holder in bare))
+            holders.add(holder)
+            return False
+        return f
+    for code, _, body, _ in list(pm.tags(data, pm.movie_start(data), len(data))):
+        if code == 39:
+            sprite = struct.unpack_from('<H', data, body)[0]
+            pb.edit_places(data, sprite, look(sprite))
+    pb.edit_root_places(data, look(None))
+    return found, holders
+
+
+def has_boxes(data):
+    """Whether a movie's windows are the alpha's: a sprite holds a hidden outline and nothing
+    else, or that and the two lines."""
+    for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39:
+            inside = [f for f in pb._places(data, struct.unpack_from('<H', data, body)[0]) or [] if 'char' in f]
+            styles = shape_styles(data, inside[0]['char']) if len(inside) in (1, 3) else None
+            if styles and not styles[0] and styles[1] and inside[0].get('cx') and inside[0]['cx'][0] and inside[0]['cx'][0][3] == 0 and all(
+                    shape_tag(data, f['char']) and shape_polygon(data[shape_tag(data, f['char'])[1]:shape_tag(data, f['char'])[2]]) for f in inside[1:]):
+                return True
+    return False
+
+
+def patch_boxes(data):
+    """A movie with its windows between two pale lines (see above); unchanged when it has no
+    window's outline."""
+    found, holders = _boxes(data)
+    if not found:
+        return data
+    square = max(pb._char_ids(data)) + 1
+    first = next(struct.unpack_from('<H', data, body)[0] for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data))
+                 if code == 39 and struct.unpack_from('<H', data, body)[0] in found)
+    made = pb._define_at(data, first, pm.tag(2, polygon_shape(square, [(0, 0), (20, 0), (20, 20), (0, 20)])))
+    if made is data:
+        return data
+    data = made
+    for sprite, (inner, (x0, x1, y0, y1), scale, bare) in sorted(found.items()):
+        wide = BOX_LINE[0] / scale                          # (the window's place draws it this much larger or smaller)
+
+        def hidden(f, depth=inner['depth']):
+            if f['depth'] != depth:
+                return False
+            f['cx'] = ((256, 256, 256, 0), None)
+            return True
+        data = pb.edit_places(data, sprite, hidden)
+        for n, top in enumerate(() if bare else (y0, y1 - wide)):
+            data = pb.add_place(data, sprite, {'move': 0, 'depth': inner['depth'] + 1 + n, 'char': square, 'cx': _tint(LINE, BOX_LINE[1]),
+                                               'matrix': (round((x1 - x0) * 65536), round(wide * 65536), 0, 0, round(x0 * 20), round(top * 20))})
+
+    def plain(f):
+        if f.get('char') in found and not f['move']:
+            cx = f.get('cx')
+            if cx and cx[0] and 0 < cx[0][3] <= BOX_FAINT:
+                f['cx'] = ((256, 256, 256, 256), None)
+                if f.get('flags3') == 2 and len(f.get('rest') or b'') == 1:
+                    f['rest'] = b'\x01'                     # (the plain blend for the adding one)
+                return True
+            return False
+        rest = f.get('rest') or b''
+        if f.get('flags3') == 1 and len(rest) == 17 and rest[:2] == b'\x01\x02' and rest[2] and not rest[3] and not rest[4] and rest[5]:
+            f['rest'] = rest[:5] + b'\0' + rest[6:]         # a text's red glow: there, and not seen
+            return True
+        return False
+    for holder in sorted(holders, key=lambda h: -1 if h is None else h):
+        data = pb.edit_root_places(data, plain) if holder is None else pb.edit_places(data, holder, plain)
+    return data
+
+
+EVENTS, STATISTICS = 'protoevents.gfx', 'protostatistics.gfx'
+SCREENS = (MAP, SHOP, EVENTS, STATISTICS)       # the pause's screens the alpha makes over, beside its list
+
+
+def patch_screen(name, data):
+    """One of the pause's screens (SCREENS) as the alpha's: its map, its rows on plates, its
+    windows between lines; a part that is not laid out as the game's stays the game's."""
+    steps = [patch_map] if name == MAP else [patch_shop] if name == SHOP else \
+        [lambda d: patch_rows(d, *LISTS[name])] if name in LISTS else []
+    for step in steps + ([patch_boxes] if name in BOXES else []):
+        try:
+            data = step(data)
+        except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+            pass
+    return data
+
+
 BEHIND_BOUNDS = (-141.0, 115.0, -112.0, 116.0)   # the picture behind the map: its shape in the game's HUD
 
 
