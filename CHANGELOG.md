@@ -12,6 +12,7 @@ The test builds b1-b90 that led to it, newest first:
   - The minimap's (`fe_permanent`, `MINIMAP_MARKS`, `MINIMAP_DOTS`): the nine events, the strike team, the four objectives, the two dots. The pause map's own (`fe_pause`, `PAUSE_FILTERS`): thirteen on the plate, three more in bone as they are (the hive, the base's badge, the skull). The frameless ones stay the game's: the large kill's skull, the triangle, the base, the hive, the helicopter.
   - `permanent_pictures` gives the package's filters with its pictures; the plates are of a size (`MARK_LEAST`), the small signs' a little smaller.
 - Seen here on a sheet of both packages' pictures as made and read back, beside the game's. Not seen in the game.
+- `tools/check_archives.py` makes the alpha's font with its HUD, as the launcher does (asked: "is the fix for the rcf archives in, so it works for my friend?"): the alpha HUD, its marks in both packages and its font come out the same from a game kept in archives as from loose files (181 files read the same from both, 17 of them changed).
 
 ### Added (b89)
 - **The Alpha mod: the game's menus, its font and the maps' marks** (asked for: "now change the main menu, the options, the Web of Intrigue, the font, the pause, the icons on the minimap and the large map"; asked what to go by, the footage having none of these: the alpha HUD's own hand, the footage's font, the game's icons in the alpha's colours). All of it comes with the Alpha HUD; the font has a switch of its own.

@@ -54,7 +54,7 @@ def pack(loose, target):
     return where
 
 
-# The mods' sets that are checked: the 2008 mod whole, and the alpha mod's HUD alone.
+# The mods' sets that are checked: the 2008 mod whole, and the alpha mod's HUD with its font.
 SETS = {'the 2008 mod': dict(beta_hud=True), 'the alpha HUD': dict(alpha_hud=True)}
 
 
@@ -73,6 +73,9 @@ def mods(game, out, log, beta_hud=False, alpha_hud=False):
             films = str(out / 'films')
             roots = [*roots, films] if proto_films.list_path(films).is_file() else [films, *roots]
         if proto_font.generate(game, out / 'font', base_roots=roots, log=log):
+            roots = [str(out / 'font'), *roots]
+    elif alpha_hud:     # (the alpha's font goes with its HUD, as in the launcher)
+        if proto_font.generate(game, out / 'font', base_roots=roots, log=log, style='alpha'):
             roots = [str(out / 'font'), *roots]
     return roots
 
