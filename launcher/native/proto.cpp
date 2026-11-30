@@ -1081,11 +1081,6 @@ Content extras(const std::string &cat) {
         beta("alpha_camera", "Камера альфы", "Alpha camera",
              "Камера как в самой ранней записи: дальше от Алекса (он занимает около трети высоты кадра, а не половину), ровно за его спиной, шире (угол обзора 90° вместо 80°) и чуть выше — без движения мыши или стика камера возвращается к взгляду сверху на 17° вместо 12°. На бегу и в полёте игра отодвигает камеру сама, как обычно. Если включена и «Камера 2008», действует эта.",
              "The camera of the earliest footage: farther from Alex (he stands about a third of the picture's height, not half), straight behind him, wider (90 degrees across for 80) and a little higher: left alone, the camera comes back to a view from 17 degrees above for 12. Running and in the air the game moves the camera back by itself, as it does. With the 2008 camera on as well, this one is used.");
-        // What the game cut and still keeps in its files.
-        c.items.push_back(head(ru() ? "Вырезанное" : "Cut content"));
-        beta("cut_spines", "Шипы", "Spines",
-             "Вырезанная защитная сила: шипы по всему телу Алекса. В файлах игры она есть целиком (модель, превращение, место среди сил), но игра её не предлагает. Пока это проба: шипы встают на место брони — выбери броню в колесе сил, и Алекс превратится в шипы. Что получилось, пишется в журнал запуска. Если игра шипы не примет, останется броня. Нужна открытая броня.",
-             "A cut defensive power: spines all over Alex's body. The game's files keep all of it (the model, the transformation, its place among the powers), but the game never offers it. For now a trial: the spines take the armour's place: choose the armour in the power wheel and Alex turns to the spines. What happens goes to the run's log. If the game does not take them, the armour stays. The armour must be unlocked.");
         c.items.push_back(head(t("shaderMods")));
         const Json &mods = ST["mods"];
         for (size_t i = 0; i < mods["named"].size(); ++i) {

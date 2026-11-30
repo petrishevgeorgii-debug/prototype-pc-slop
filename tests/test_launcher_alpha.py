@@ -34,10 +34,6 @@ class AlphaTests(unittest.TestCase):
         self.assertEqual(env(alpha_models=True)['THEORDER_ALPHA_HUNTERS'], 'alpha')
         self.assertEqual(env(alpha_models=True, alpha_hunters=False)['THEORDER_ALPHA_HUNTERS'], 'game')
         self.assertIs(L.DEFAULTS['alpha_hunters'], True)
-        # the cut spines: a letter of their own for the game's script, off at first
-        self.assertIs(L.DEFAULTS['cut_spines'], False)
-        self.assertEqual(asked(cut_spines=True)[3], 's')
-        self.assertEqual(asked(alpha_picture=True, alpha_camera=True, cut_spines=True)[3], 'a' + L.ALPHA_CLOCK + 's')
         self.assertEqual(asked(alpha_models=True, alpha_picture=True, alpha_interface=True, beta_camera=True),
                          ('1', 'unzipped', '1', 'c' + L.ALPHA_CLOCK, 'alpha'))
 

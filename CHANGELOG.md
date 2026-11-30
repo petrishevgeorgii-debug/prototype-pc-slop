@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b103 that led to it, newest first:
+The test builds b1-b104 that led to it, newest first:
+
+### Removed (b104)
+- **Cut content: Spines taken out again** (said of b103 before it was tried: "forget the spines, take them out"). The launcher's switch, the script's letter `s` and its part of the port's script in the game's Lua, their tests and the release notes' line are gone; nothing of the game's own spines was ever changed.
 
 ### Added (b103)
 - **Cut content: Spines, a trial** (chosen after the game's cut content was looked over: "do the spines"). A switch of its own in the launcher (Extras › Mods › Cut content › Spines; off at first).

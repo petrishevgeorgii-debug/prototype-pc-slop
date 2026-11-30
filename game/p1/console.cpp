@@ -177,8 +177,7 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // alpha mod's: the engine's hour (tod_SetTimeOfDay), which goes to the presenter as well; 't'
 // is its picture over the game's own running clock: the hour is read for the presenter alone. (Until
 // b93 'h' sent Alex's health too, for a red opening that closed in on the picture as he was
-// hurt: it came up over the game's scenes, and was asked to be taken out.) 's' the game's cut
-// defensive power, Spines, in the armour's place (see the script).
+// hurt: it came up over the game's scenes, and was asked to be taken out.)
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -383,51 +382,6 @@ __port_beta = function(flags)
       end
     end
   end
-  -- The game's cut defensive power, Spines (s). The game keeps all of it but a way to choose it:
-  -- its transformation (AlexSpinesTransformationDescription in alex_tod: Alex's body with spines,
-  -- alex_spines' model), its package (the stream package AlexSpines) and its place among the
-  -- HUD's powers; no unlockable names it, so the power wheel never offers it. Chosen here in the
-  -- armour's place: when Alex is to wear the armour, he is asked to wear the spines instead
-  -- (go_SetDesiredTransformation, as the game's missions put Alex in his armour), and what the
-  -- game makes of it goes to the log. Not taken three times: the armour stays.
-  if string.find(flags, 's', 1, true) and PLAYER_1 and go_MatchTransformationDescriptionName and go_SetDesiredTransformation then
-    try(function()
-      local function wears(name)
-        local ok, v = pcall(go_MatchTransformationDescriptionName, PLAYER_1, name, true)
-        return ok and v and true or false
-      end
-      if not B.spinesTold then
-        B.spinesTold = true
-        B.say = 'Spines: on, in the armour\'s place'
-      elseif wears('AlexSpines') then
-        if not B.spinesOn then
-          B.spinesOn = true
-          B.say = string.format('Spines: Alex wears the spines (%.1f seconds after he was asked)', t - (B.spinesAsked or t))
-        end
-        B.spinesAsked, B.spinesTries = nil, 0
-      else
-        if B.spinesOn then
-          B.spinesOn = false
-          B.say = 'Spines: Alex is out of the spines'
-        end
-        if wears('AlexArmour') and not B.spinesGaveUp then
-          if not B.spinesAsked or t - B.spinesAsked > 3 then
-            B.spinesTries = (B.spinesTries or 0) + 1
-            if B.spinesTries > 3 then
-              B.spinesGaveUp = true
-              B.say = 'Spines: the game did not take them three times: the armour stays'
-            else
-              B.spinesAsked = t
-              go_SetDesiredTransformation(PLAYER_1, 'Defense', 'AlexSpines', true)
-              B.say = string.format('Spines: the armour was chosen: Alex is asked to wear the spines (%d)', B.spinesTries)
-            end
-          end
-        elseif not wears('AlexArmour') then
-          B.spinesAsked = nil
-        end
-      end
-    end)
-  end
   local say = nil
   if #errors > 0 then say = table.concat(errors, '; ')
   elseif B.say then say = B.say; B.say = nil
@@ -557,7 +511,7 @@ void BetaRun(const char* flags) {
     const auto note = [&](const char* text) {  // each new message once in the log
         if (text && *text && last != text) {
             last = text;
-            if (std::strncmp(text, "Alpha: ", 7) == 0 || std::strncmp(text, "Spines: ", 8) == 0) {
+            if (std::strncmp(text, "Alpha: ", 7) == 0) {
                 std::printf("%s\n", text);
             } else {
                 std::printf("Beta 2008: %s\n", text);
