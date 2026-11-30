@@ -810,24 +810,27 @@ class MainMenuTests(unittest.TestCase):
         self.assertLess(island['depth'], 17)                                                        # under the logo and the list
         first = {f['depth']: f for f in frames_of(made, island['char'])[0]}
         n = len(pa.MAIN_SPREAD) + 1
-        city, mask = first[1], first[2]
-        self.assertEqual(city['char'], mask['char'])                                                # the streets, and the same as the mask
+        city = first[n + 2]                                                                         # over the spreads and the scan
         self.assertEqual(city['cx'], (pa.MAIN_CITY_TINT, None))
-        self.assertEqual(mask['clip'], 3 + n)                                                       # over the spreads and the scan
+        self.assertFalse(any('clip' in f for f in first.values()))                                  # no mask: the game's menus showed nothing under one
         self.assertEqual(city['matrix'][:2], (round(pa.MAIN_CITY[2] * 65536),) * 2)
         x0, x1, y0, y1 = pa.shape_bounds(made, city['char'])
         k = pa.MAIN_CITY[2]
         self.assertAlmostEqual(city['matrix'][4] / 20 + (x0 + x1) / 2 * k, 0, delta=0.1)          # the island's middle on the place's
         self.assertAlmostEqual(city['matrix'][5] / 20 + (y0 + y1) / 2 * k, 0, delta=0.1)
         for i, spread in enumerate(pa.MAIN_SPREAD + (pa.MAIN_ARMY,)):
-            frames = frames_of(made, first[3 + i]['char'])
+            frames = frames_of(made, first[1 + i]['char'])
             self.assertEqual(len(frames) - 1, sum(spread[2:5]))                                     # grows, stays, fades, over again
             alphas = [f['cx'][0][3] for frame in frames[:-1] for f in frame]
             self.assertEqual(max(alphas), pa.MAIN_SPREAD_ALPHA)
             self.assertLess(min(alphas), 4)
-        scan = frames_of(made, first[3 + n - 1 + 1]['char'])
+        scan = frames_of(made, first[n + 1]['char'])
         self.assertEqual(len(scan) - 1, sum(pa.MAIN_SCAN[:2]))
-        marks = [first[d] for d in sorted(first) if d > 3 + n][:len(pa.MAIN_MARKS)]
+        # the game's frame: its bars over the menu's top and bottom (to y 67 and from 641) clear
+        gx0, gx1, gy0, gy1 = -299.1, 314.7, -500.7, 646.15
+        half = (gy1 - gy0) / 2 * k + pa.MAIN_EDGE * 1.1
+        self.assertTrue(pa.MAIN_CITY[1] - half > 67 and pa.MAIN_CITY[1] + half < 641)
+        marks = [first[d] for d in sorted(first) if d > n + 2][:len(pa.MAIN_MARKS)]
         self.assertEqual(len(marks), len(pa.MAIN_MARKS))
         # without the map: the marks and the brackets alone
         alone = frames_of(self.made, self.at(depth=pa.MAIN_FREE[1])['char'])[0]

@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b107 that led to it, newest first:
+The test builds b1-b108 that led to it, newest first:
+
+### Fixed (b108)
+- **The Alpha HUD's main menu: the virus not seen, the island cut by the menu's bars** (asked with a screenshot of b107: "does it look right?"). The plate, the lead and the sight worked in the game as drawn here; two things did not:
+  - **No gold, no steel, no scan**: they lay under the streets' shape as a mask (b106), and the game drew nothing of what the mask held. They are under the streets now, with no mask: the spots fill the blocks between the streets, the streets drawn over them (as the big map's zones). Each spot is inside the island's shore with the game's map (found here from the streets drawn, closed and filled: 99 to 100% of each spot, its fainter edge too, inside; four moved, one of them made smaller), so none lies on the water. The scan goes across the brackets, fainter (alpha 90 of 256 at its foot, was 190), as it now passes over water too.
+  - **The island's top and bottom were under the bars** the game draws over the menu (to y 67 and from y 641 of 720; not drawn in the previews here till now). The island is 0.45 of the pause map (was 0.54), about 515 px high, its middle at y 354: it and its brackets between the bars. The sights' places follow its marks.
+  - **Checked here**: the menu drawn as made; the island's spots against its shore; `tests/test_proto_alpha.py` (no mask in the island, the streets over the spots and the scan, the island and its brackets between the bars, the sights on the marks).
 
 ### Added (b107)
 - **The Alpha HUD's main menu: a lead from the chosen row to the island** (made while the user was away: "vibe-code something cool, I'm away for an hour"). When a row is chosen, a pale line draws itself out of the right end of its plate, runs to the island and turns to a place on it, the row's own: one of the island's five marks each (New game: the event by the park; Continue: the objective in midtown; Options: the event on the east side; Extras: the event in the Village; Quit: the objective at the southern tip), where a white sight closes on it (four corners turning in from 45 degrees and 2.4 times the size) and holds, a ring going out from it every 1.2 seconds. Half a second from the row chosen to the sight closed; choosing another row draws the lead again from the start; with no row chosen there is none.

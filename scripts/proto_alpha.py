@@ -978,9 +978,11 @@ def _meter_icon(original):
 # the same, do it all as you like, only make it something really interesting") is the alpha's
 # HUD grown to a menu:
 #  - on the right, the whole island: the pause map's streets (its shape copied from protomap.gfx)
-#    faint bone, the virus spreading over them in the big map's gold and the army in its steel
-#    (ragged spots, under the streets' own shape as a mask: only the streets take their colour),
-#    each growing, staying and fading in a time of its own; a pale scan goes down the streets;
+#    faint bone, the virus spreading under them in the big map's gold and the army in its steel
+#    (ragged spots inside the shore, seen between the streets; b106 had them under the streets'
+#    shape as a mask, which the game showed nothing of), each growing, staying and fading in a
+#    time of its own; a pale scan goes down across the brackets; the island fits between the bars
+#    the game draws over the menu's top and bottom;
 #    the HUD's marks on it; brackets at its corners (b105 had the minimap's star there, the city
 #    going round in its window: "the idea is cool, the doing not so much, do something else");
 #  - on the left, the logo, and under it the list; the chosen row lies on a dark plate between
@@ -998,17 +1000,18 @@ MAIN_ROWS = (('mcBtnNew',), ('mcBtnContinue',), ('mcBtnOptions',), ('mcBtnExtra'
 MAIN_PICK = (112.0, 470.0, -6.0, 32.0)  # the chosen row's plate: left, right, top and bottom from its text's top
 MAIN_PICK_EASE = 0.35                   # how much of the way to the row chosen the plate goes in a frame
 MAIN_LINE = 1.6
-MAIN_CITY = (930.0, 360.0, 0.54)        # the island: its middle on the screen (its bounds'), its scale
+MAIN_CITY = (930.0, 354.0, 0.45)        # the island: its middle on the screen (its bounds'), its scale
 MAIN_CITY_TINT = (214, 208, 194, 120)   # the streets' colour multiplied: faint bone
 MAIN_EDGE = 16.0                        # the brackets at the island's corners: how far out, their arms
-# the virus going over the streets: (middle on the map, radius in its units, frames it grows,
+# the virus going over the island, under its streets (all of each inside its shore, with the game's
+# map): (middle on the map, radius in its units, frames it grows,
 # frames it stays, frames it fades, the frame it starts at); the army's (steel) last
-MAIN_SPREAD = (((-40.0, -300.0), 150.0, 900, 300, 180, 0), ((90.0, 60.0), 120.0, 780, 360, 180, 420),
-               ((-150.0, 360.0), 130.0, 840, 240, 240, 800), ((60.0, 470.0), 110.0, 720, 300, 180, 200))
+MAIN_SPREAD = (((-55.0, -300.0), 150.0, 900, 300, 180, 0), ((45.0, 60.0), 120.0, 780, 360, 180, 420),
+               ((-50.0, 290.0), 75.0, 840, 240, 240, 800), ((45.0, 455.0), 110.0, 720, 300, 180, 200))
 MAIN_ARMY = ((-80.0, 80.0), 110.0, 1500, 600, 300, 600)
 MAIN_RIM = (1.22, 90)                   # the spread's fainter edge: its size, the core's, and its alpha
 MAIN_SPREAD_ALPHA = 200                 # the virus's and the army's alpha at their fullest
-MAIN_SCAN = (300, 150, 30.0, 190)       # the scan down the island: frames going, frames waiting, its height px, its alpha
+MAIN_SCAN = (300, 150, 30.0, 90)        # the scan down the island: frames going, frames waiting, its height px, its alpha
 MAIN_MARKS = (((-60.0, -280.0), 'event'), ((120.0, 40.0), 'event'), ((-130.0, 330.0), 'event'),
               ((20.0, -120.0), 'objective'), ((40.0, 520.0), 'objective'))   # on the map, in its units
 MAIN_MARK = (11.0, 13.0)                # a mark's plate: its tip on the screen, an event's and an objective's
@@ -1017,7 +1020,7 @@ MAIN_FREE = (26, 10, 24)                # depths of the main timeline nothing is
 # the lead: from the chosen row's plate a line goes out to a place on the island, where a sight
 # closes on it; a place for each row on the screen: one of MAIN_MARKS each, where city_tags puts
 # them with the game's map (its streets' bounds -299.1, 314.7, -500.7, 646.15)
-MAIN_SITES = ((893.4, 169.5), (936.6, 255.9), (990.6, 342.3), (855.6, 498.9), (947.4, 601.5))
+MAIN_SITES = ((899.5, 195.3), (935.5, 267.3), (980.5, 339.3), (868.0, 469.8), (944.5, 555.3))
 MAIN_ELBOW = 716.0                      # where the lead turns towards the place, on the screen
 MAIN_LEAD = (8, 10, 12, 1.8, 16.0)      # frames the first part draws, the second, the sight closing; the line's width; the sight's size
 MAIN_SIGHT_PULSE = 72                   # frames of the sight's ring going out
@@ -1188,12 +1191,12 @@ def city_tags(first_id, streets=None):
             steps = _cycle(spread)
             lengths.append(len(steps))
             parts.append((blob, mx * k + ox, my * k + oy, steps))
-        # the scan: slices of a band, brightest at its foot, going down past the island
+        # the scan: slices of a band across the brackets, brightest at its foot, going down past the island
         going, waiting, height, alpha = MAIN_SCAN
         slices = 10
         band = shape([WHEEL_WHITE + (max(1, round(alpha * ((i + 1) / slices) ** 2)),) for i in range(slices)], [],
-                     [(_twips([(x0 - 4, -height + height * i / slices), (x1 + 4, -height + height * i / slices),
-                               (x1 + 4, -height + height * (i + 1) / slices), (x0 - 4, -height + height * (i + 1) / slices)]), i + 1, 0, 0)
+                     [(_twips([(x0 - MAIN_EDGE, -height + height * i / slices), (x1 + MAIN_EDGE, -height + height * i / slices),
+                               (x1 + MAIN_EDGE, -height + height * (i + 1) / slices), (x0 - MAIN_EDGE, -height + height * (i + 1) / slices)]), i + 1, 0, 0)
                       for i in range(slices)])
         scan = sprite([[_place(1, band if f == 0 else None, _scaled(1, 0, y0 + (y1 - y0 + height) * f / going), move=f > 0)]
                        for f in range(going)] + [[_place(1, None, _scaled(1, 0, y0 - height * 2), move=True)]] + [[]] * (waiting - 1))
@@ -1201,11 +1204,11 @@ def city_tags(first_id, streets=None):
         for blob, x, y, steps in parts:
             spreads.append(sprite([[_place(1, blob if f == 0 else None, _scaled(scale_, x, y), cx=((256, 256, 256, a * MAIN_SPREAD_ALPHA // 256), None), move=f > 0)]
                                    for f, (scale_, a) in enumerate(steps)]))
-        top = [_place(1, city, _scaled(k, ox, oy), cx=(MAIN_CITY_TINT, None)),
-               _place(2, city, _scaled(k, ox, oy), clip=3 + len(spreads))]   # up to the scan
-        top += [_place(3 + i, s_) for i, s_ in enumerate(spreads)]
-        top += [_place(3 + len(spreads), scan)]
-        depth = 4 + len(spreads)
+        # under the streets, seen between them (no mask: the game's menus did not show what one held)
+        top = [_place(1 + i, s_) for i, s_ in enumerate(spreads)]
+        top += [_place(1 + len(spreads), scan)]
+        top += [_place(2 + len(spreads), city, _scaled(k, ox, oy), cx=(MAIN_CITY_TINT, None))]
+        depth = 3 + len(spreads)
     else:
         x0, x1, y0, y1 = -180.0, 180.0, -300.0, 380.0
         top, depth, ox, oy = [], 1, 0.0, 0.0
