@@ -42,11 +42,6 @@ class AlphaTests(unittest.TestCase):
         self.assertEqual(asked(alpha_camera=True, beta_camera=True, alpha_interface=True)[3], 'ac')
         self.assertEqual((L.ALPHA_EVENING, L.ALPHA_CLOCK), ('e160', 't'))
 
-    def test_the_alphas_streets_are_a_flag_of_their_own(self):
-        self.assertIs(L.DEFAULTS['alpha_streets'], False)
-        self.assertEqual(asked(alpha_streets=True)[3], 'i')
-        self.assertEqual(asked(alpha_streets=True, alpha_camera=True, alpha_picture=True)[3], 'ai' + L.ALPHA_CLOCK)
-
     def test_the_remaster_picture_comes_before_the_alphas(self):
         self.assertEqual(asked(alpha_picture=True, remaster_look=True, beta_light=True), ('0', 'unzipped', '0', '', 'remaster'))
         self.assertEqual(asked(alpha_picture=True, beta_look=True, beta_light=True)[3:], (L.ALPHA_CLOCK, 'alpha'))

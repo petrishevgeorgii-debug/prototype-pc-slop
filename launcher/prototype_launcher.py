@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 110
+BETA = 111
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's hour: the engine's hour its picture is played at (THEORDER_BETA: e and the
@@ -174,7 +174,6 @@ DEFAULTS = {
     'alpha_camera': False,  # (the footage's camera: THEORDER_BETA a)
     'alpha_daynight': True,  # (with the alpha picture: the game's clock runs; off, the hour is kept at 16.0)
     'alpha_hunters': True,   # (with the alpha models: the hunters from their mod too, when it is there)
-    'alpha_streets': False,  # (infected walkers about the ordinary streets in free roam, as in the footage: THEORDER_BETA i)
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -323,12 +322,10 @@ def game_environment(values):
     remaster = bool(values.get('remaster_look'))
     # The alpha mod: its models (scripts/proto_models.py), its picture (THEORDER_LOOK=alpha, and
     # t: over the game's own running clock, or e160: the engine's afternoon light kept, the hour
-    # 16.0), its HUD (scripts/proto_alpha.py), its camera (a: it comes before the 2008 one), its
-    # streets (i: infected walkers about the city in free roam; game/p1/console.cpp).
+    # 16.0), its HUD (scripts/proto_alpha.py), its camera (a: it comes before the 2008 one).
     alpha = bool(values.get('alpha_picture')) and not remaster
     own_look = remaster or alpha
     env['THEORDER_BETA'] = ('a' if values.get('alpha_camera') else '') + ('c' if values.get('beta_camera') else '') + \
-        ('i' if values.get('alpha_streets') else '') + \
         ('l' if values.get('beta_light') and not own_look else '') + \
         ((ALPHA_CLOCK if values.get('alpha_daynight', True) else ALPHA_EVENING) if alpha else '')
     env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_interface') else '0'

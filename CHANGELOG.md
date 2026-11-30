@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b110 that led to it, newest first:
+The test builds b1-b111 that led to it, newest first:
+
+### Removed (b111)
+- **Alpha streets taken out** (said of b110: the infected already come into the ordinary streets in the game itself, so the switch added nothing). The launcher's switch, the script's letter `i` and its part of the port's script in the game's Lua, their tests and the release notes' lines are gone.
 
 ### Added (b110)
 - **The Alpha mod: Alpha streets** (asked for: "forget the animations, add something real and worth it, not in the main menu"). A switch of its own (Extras › Mods › Alpha; off at first). In the earliest footage the infected run about the city's ordinary streets among its people and its traffic, and Alex fights them there; in the game they keep to their zones. With the switch on, in free roam only, the infected come into the ordinary streets.
