@@ -741,6 +741,15 @@ def run_as(code, this):
     return this
 
 
+def settled(frames):
+    """{depth: fields} of a timeline's places taken together to its end (a move's fields over the place's)."""
+    out = {}
+    for frame in frames:
+        for f in frame:
+            out[f['depth']] = {**out.get(f['depth'], {}), **f} if f.get('move') else dict(f)
+    return out
+
+
 class MainMenuTests(unittest.TestCase):
     """The main menu in the alpha's layout (patch_main_menu)."""
 
@@ -808,7 +817,7 @@ class MainMenuTests(unittest.TestCase):
         island = next(f for f in frames_of(made)[0] if f['depth'] == pa.MAIN_FREE[1])
         self.assertEqual(island['matrix'][4:], tuple(round(v * 20) for v in pa.MAIN_CITY[:2]))
         self.assertLess(island['depth'], 17)                                                        # under the logo and the list
-        first = {f['depth']: f for f in frames_of(made, island['char'])[0]}
+        first = settled(frames_of(made, island['char']))                                       # as it stands once come in
         n = len(pa.MAIN_SPREAD) + 1
         city = first[n + 2]                                                                         # over the spreads and the scan
         self.assertEqual(city['cx'], (pa.MAIN_CITY_TINT, None))
@@ -833,8 +842,8 @@ class MainMenuTests(unittest.TestCase):
         marks = [first[d] for d in sorted(first) if d > n + 2][:len(pa.MAIN_MARKS)]
         self.assertEqual(len(marks), len(pa.MAIN_MARKS))
         # without the map: the marks and the brackets alone
-        alone = frames_of(self.made, self.at(depth=pa.MAIN_FREE[1])['char'])[0]
-        self.assertEqual(len(alone), len(pa.MAIN_MARKS) + 1)
+        alone = settled(frames_of(self.made, self.at(depth=pa.MAIN_FREE[1])['char']))
+        self.assertEqual(len(alone), len(pa.MAIN_MARKS) + 2)                                        # and the scan of the coming in
         self.assertTrue(pa.has_main_menu(self.made))
         self.assertFalse(pa.has_main_menu(self.game))
 
@@ -912,6 +921,45 @@ class MainMenuTests(unittest.TestCase):
         for _ in range(60):
             run_as(code, this)
         self.assertAlmostEqual(this['_y'], target, places=3)
+
+    def test_the_island_comes_in_and_stops(self):
+        import test_proto_alpha_screens as screens
+        made = pa.patch_main_menu(self.game, screens.map_movie())
+        char = next(f for f in frames_of(made)[0] if f['depth'] == pa.MAIN_FREE[1])['char']
+        frames = frames_of(made, char)
+        total, start, sweep, close, pop = pa.MAIN_INTRO
+        self.assertEqual(len(frames) - 1, total)
+        n = len(pa.MAIN_SPREAD) + 1
+        first = {f['depth']: f for f in frames[0]}
+        self.assertEqual(first[n + 2]['cx'][0][3], 0)                                               # the streets: not yet
+        self.assertTrue(all(first[d]['cx'][0][3] == 0 for d in range(1, n + 1)))                    # nor the virus
+        self.assertNotIn(n + 1, first)                                                              # the scan's round: at the end
+        self.assertIn(n + 1, {f['depth'] for f in frames[total - 1]})
+        # the marks pop up one by one, from the top down as the scan reaches them
+        comes = {}
+        for i, frame in enumerate(frames):
+            for f in frame:
+                if 'char' in f and not f.get('move') and n + 2 < f['depth'] and f['depth'] not in comes:
+                    comes[f['depth']] = i
+        marks = sorted(comes)[:len(pa.MAIN_MARKS)]
+        ys = [y for (_, y), _ in pa.MAIN_MARKS]
+        order = [comes[d] for d in marks]
+        self.assertEqual(sorted(range(len(ys)), key=lambda i: (order[i], ys[i])), sorted(range(len(ys)), key=lambda i: ys[i]))
+        self.assertTrue(all(start <= c <= total - 1 - pop for c in order))
+        last = settled(frames)
+        for d in marks:
+            self.assertEqual(last[d]['matrix'][:2], (65536, 65536))                                 # popped back to its size
+        # the bright scan is gone, and the sprite stops on its last frame
+        tag = [(b, e) for c, _, b, e in pm.tags(made, pm.movie_start(made), len(made)) if c == 39
+               and struct.unpack_from('<H', made, b)[0] == char][0]
+        body = made[tag[0]:tag[1]]
+        self.assertIn(pm.tag(12, b'\x07\0'), body)
+        removed = [struct.unpack_from('<H', made, b)[0] for c, _, b, e in pm.tags(made, tag[0] + 4, tag[1]) if c == 28]
+        self.assertEqual(len(removed), 1)
+        self.assertGreater(last[removed[0]]['matrix'][5], 0)                                       # it went down
+        self.assertEqual(pa._pop(0), 0.2)
+        self.assertAlmostEqual(pa._pop(0.55), 1.3)
+        self.assertAlmostEqual(pa._pop(1.0), 1.0)
 
     def test_a_spread_grows_and_fades_from_where_it_starts(self):
         spread = ((0, 0), 10.0, 10, 5, 4, 0)

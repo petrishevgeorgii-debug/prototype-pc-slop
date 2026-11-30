@@ -1011,6 +1011,8 @@ MAIN_SPREAD = (((-55.0, -300.0), 150.0, 900, 300, 180, 0), ((45.0, 60.0), 120.0,
 MAIN_ARMY = ((-80.0, 80.0), 110.0, 1500, 600, 300, 600)
 MAIN_RIM = (1.22, 90)                   # the spread's fainter edge: its size, the core's, and its alpha
 MAIN_SPREAD_ALPHA = 200                 # the virus's and the army's alpha at their fullest
+MAIN_INTRO = (84, 4, 46, 16, 12)        # the island coming in: frames, the frame its scan starts, the scan's frames, the brackets', a mark's pop
+MAIN_INTRO_SCAN = 235                   # that scan's alpha at its foot
 MAIN_SCAN = (300, 150, 30.0, 90)        # the scan down the island: frames going, frames waiting, its height px, its alpha
 MAIN_MARKS = (((-60.0, -280.0), 'event'), ((120.0, 40.0), 'event'), ((-130.0, 330.0), 'event'),
               ((20.0, -120.0), 'objective'), ((40.0, 520.0), 'objective'))   # on the map, in its units
@@ -1175,6 +1177,13 @@ def city_tags(first_id, streets=None):
         tags.append(_sprite(i, frames))
         return i
     parts = []
+    # the island comes in when the menu does (MAIN_INTRO): the brackets close in, a bright scan
+    # goes down and the streets come up behind it (faint till it is well down), each mark pops up as the scan reaches it, the
+    # virus and the army fade in; then it stops, all in it going on
+    total, start, sweep, close, pop = MAIN_INTRO
+    swept = lambda f: _ease(max(0.0, min(1.0, (f - start) / sweep)))
+    spread_in = lambda f: max(0.0, min(1.0, (f - start - sweep * 0.7) / (total - 1 - start - sweep * 0.7)))
+    layers = []                         # (depth, character, the frame it comes in, its matrix and colour by frame or None)
     if streets:
         city = next(ids)
         tags.append(pm.tag(83, struct.pack('<H', city) + streets[2:]))
@@ -1205,13 +1214,14 @@ def city_tags(first_id, streets=None):
             spreads.append(sprite([[_place(1, blob if f == 0 else None, _scaled(scale_, x, y), cx=((256, 256, 256, a * MAIN_SPREAD_ALPHA // 256), None), move=f > 0)]
                                    for f, (scale_, a) in enumerate(steps)]))
         # under the streets, seen between them (no mask: the game's menus did not show what one held)
-        top = [_place(1 + i, s_) for i, s_ in enumerate(spreads)]
-        top += [_place(1 + len(spreads), scan)]
-        top += [_place(2 + len(spreads), city, _scaled(k, ox, oy), cx=(MAIN_CITY_TINT, None))]
+        for i, s_ in enumerate(spreads):
+            layers.append((1 + i, s_, 0, lambda f: (None, ((256, 256, 256, round(256 * spread_in(f))), None))))
+        layers.append((1 + len(spreads), scan, total - 1, None))
+        layers.append((2 + len(spreads), city, 0, lambda f: (_scaled(k, ox, oy), (MAIN_CITY_TINT[:3] + (round(MAIN_CITY_TINT[3] * swept(f) ** 2.2),), None))))
         depth = 3 + len(spreads)
     else:
         x0, x1, y0, y1 = -180.0, 180.0, -300.0, 380.0
-        top, depth, ox, oy = [], 1, 0.0, 0.0
+        depth, ox, oy = 1, 0.0, 0.0
     # the marks
     event = shape([PAUSE_DARK + (240,), WHEEL_WHITE + (255,)], [(1.2, LINE + (255,))],
                   [(_plate_points(MAIN_MARK[0]), 1, 0, 1), (_twips(_circle(2.6, 16)), 2, 0, 0)])
@@ -1223,8 +1233,14 @@ def city_tags(first_id, streets=None):
     pulse = sprite([[_place(1, halo, _scaled(0.6), cx=((256, 256, 256, 200), None)), _place(2, goal)]] +
                    [[_place(1, None, _scaled(0.6 + 0.9 * f / beats), cx=((256, 256, 256, round(200 * (1 - f / beats) ** 1.5)), None), move=True)]
                     for f in range(1, beats)])
+    height = MAIN_SCAN[2]
+    foot = lambda f: y0 - MAIN_EDGE + (y1 - y0 + 2 * MAIN_EDGE + height) * swept(f)
     for (x, y), kind in MAIN_MARKS:
-        top.append(_place(depth, pulse if kind == 'objective' else event, _scaled(1, x * k + ox, y * k + oy)))
+        mx, my = x * k + ox, y * k + oy
+        at = next((f for f in range(start, total) if foot(f) >= my), total - 1 - pop)
+        at = min(at, total - 1 - pop)
+        sizes = lambda f, at=at, mx=mx, my=my: (_scaled(_pop(min(1.0, (f - at) / pop)), mx, my), None)
+        layers.append((depth, pulse if kind == 'objective' else event, at, sizes))
         depth += 1
     # the brackets at the corners
     m, arm = MAIN_EDGE, MAIN_EDGE * 1.6
@@ -1233,9 +1249,41 @@ def city_tags(first_id, streets=None):
     for cx_, cy_, sx, sy in ((x0 - m, y0 - m, 1, 1), (x1 + m, y0 - m, -1, 1), (x0 - m, y1 + m, 1, -1), (x1 + m, y1 + m, -1, -1)):
         corners.append((_twips([(cx_, cy_), (cx_ + sx * arm, cy_), (cx_ + sx * arm, cy_ + sy * w), (cx_ + sx * w, cy_ + sy * w),
                                 (cx_ + sx * w, cy_ + sy * arm), (cx_, cy_ + sy * arm)]), 1, 0, 0))
-    top.append(_place(depth, shape([LINE + (200,)], [], corners)))
-    island = sprite([top])
+    brackets = shape([LINE + (200,)], [], corners)
+    layers.append((depth, brackets, 0, lambda f: (_scaled(1 + 0.22 * (1 - _ease(min(1.0, (f + 1) / close)))),
+                                                    ((256, 256, 256, round(256 * min(1.0, (f + 1) / close))), None))))
+    # the bright scan of the coming in, over the streets
+    slices = 10
+    lit = shape([WHEEL_WHITE + (max(1, round(MAIN_INTRO_SCAN * ((i + 1) / slices) ** 2)),) for i in range(slices)], [],
+                [(_twips([(x0 - MAIN_EDGE, -height + height * i / slices), (x1 + MAIN_EDGE, -height + height * i / slices),
+                          (x1 + MAIN_EDGE, -height + height * (i + 1) / slices), (x0 - MAIN_EDGE, -height + height * (i + 1) / slices)]), i + 1, 0, 0)
+                 for i in range(slices)])
+    frames = [[] for _ in range(total)]
+    for depth_, char, at, state in layers:
+        last = None
+        for f in range(at, total):
+            matrix, cx = state(f) if state else (None, None)
+            if f == at:
+                frames[f].append(_place(depth_, char, matrix if matrix is not None else (65536, 65536, 0, 0, 0, 0), cx=cx))
+            elif (matrix, cx) != last:
+                frames[f].append(_place(depth_, None, matrix, cx=cx, move=True))
+            last = (matrix, cx)
+            if state is None:
+                break
+    band = depth + 1
+    for f in range(start, start + sweep + 1):
+        frames[f].append(_place(band, lit if f == start else None, _scaled(1, 0, foot(f)), move=f > start))
+    frames[start + sweep + 1].append(pm.tag(28, struct.pack('<H', band)))
+    frames[-1].append(pm.tag(12, b'\x07\0'))                       # stop: it has come in
+    island = sprite(frames)
     return b''.join(tags), island
+
+
+def _pop(t):
+    """A mark's size as it pops up (t from 0 to 1): past its own and back."""
+    if t < 0.55:
+        return 0.2 + 1.1 * _ease(t / 0.55)
+    return 1.3 - 0.3 * _ease((t - 0.55) / 0.45)
 
 
 def picker_tags(first_id, buttons, rows=None):

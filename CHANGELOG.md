@@ -5,7 +5,15 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b108 that led to it, newest first:
+The test builds b1-b109 that led to it, newest first:
+
+### Added (b109)
+- **The Alpha HUD's main menu: the island comes in** (made while the user was away: "do something cool with the alpha in half an hour"). As the menu appears, the island is put together in 1.4 seconds, then stays as before (`city_tags` in `scripts/proto_alpha.py`, `MAIN_INTRO`):
+  - the four brackets close in from a fifth further out, fading up (a quarter of a second);
+  - a bright scan (alpha 235 at its foot) goes down across the brackets from the top (0.8 seconds), and the streets come up behind it, faint till it is well down;
+  - each mark pops up as the scan reaches it (from a fifth of its size past its own and back, a fifth of a second), so they come from the top down;
+  - the virus and the army fade in as the scan ends; the bright scan goes, the faint one of b106 starts its rounds; the island's sprite stops on its last frame (all in it going on).
+  - **Checked here**: the menu drawn as made at six moments of the coming in (picture with this build); `tests/test_proto_alpha.py` (its frames, the streets and the virus not there at first, the marks popping up in order from the top down and back to their size, the bright scan gone, the stop).
 
 ### Fixed (b108)
 - **The Alpha HUD's main menu: the virus not seen, the island cut by the menu's bars** (asked with a screenshot of b107: "does it look right?"). The plate, the lead and the sight worked in the game as drawn here; two things did not:
