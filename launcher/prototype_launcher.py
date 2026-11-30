@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 100
+BETA = 101
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's hour: the engine's hour its picture is played at (THEORDER_BETA: e and the
@@ -173,6 +173,7 @@ DEFAULTS = {
     'alpha_font': True,  # (the alpha's font, as the 2008 one: with the alpha HUD unless switched off)
     'alpha_camera': False,  # (the footage's camera: THEORDER_BETA a)
     'alpha_daynight': True,  # (with the alpha picture: the game's clock runs; off, the hour is kept at 16.0)
+    'alpha_hunters': True,   # (with the alpha models: the hunters from their mod too, when it is there)
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -330,6 +331,7 @@ def game_environment(values):
     env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_interface') else '0'
     env['THEORDER_ALPHA_MODELS'] = '1' if values.get('alpha_models') else '0'
     env['THEORDER_ALPHA_SWEATER'] = 'zipped' if values.get('alpha_zipped') else 'unzipped'
+    env['THEORDER_ALPHA_HUNTERS'] = 'alpha' if values.get('alpha_hunters', True) else 'game'
     env['THEORDER_BETA_FILMS'] = '1' if values.get('beta_hud') and values.get('beta_menu_films', True) else '0'
     env['THEORDER_BLOOM'] = '1' if values.get('beta_bloom') and not own_look else '0'
     env['THEORDER_BETA_FONT'] = '1' if values.get('beta_hud') and values.get('beta_font', True) else '0'

@@ -170,8 +170,10 @@ def check_result(target, data, base, mod):
         if cid == pm.TEXTURE and (cid, name, chunk) not in game:
             fmt, width, height, levels, header = own_levels(pm._image(chunk)[1])
             theirs_fmt, w, h, their_levels = pm.dds_levels(pm._image(pc[name.lower()])[1])
-            if (fmt, width, height) != (theirs_fmt, w, h) or len(levels) != pm._level_count(w, h) or \
-                    any(a != b for a, b in zip(levels, their_levels)):
+            # (a texture of a shared package comes without its levels larger than the package's own largest)
+            skipped = next((k for k in range(4) if (w >> k, h >> k) == (width, height)), None)
+            if fmt != theirs_fmt or skipped is None or (skipped and target not in pm.DRAWN) or \
+                    len(levels) != pm._level_count(width, height) or any(a != b for a, b in zip(levels, their_levels[skipped:])):
                 raise ValueError(f'{name} is not the mod\'s blocks')
             moved += 1
     kept = sum(1 for part in result if part in game)
@@ -204,9 +206,9 @@ def main():
             packed = game.read(target)
             if packed is None:
                 continue
-            base, mod = proto_files.unrz(packed), path.read_bytes()
+            base, mod = proto_files.unrz(packed), pm.unpacked(path.read_bytes())
             try:
-                data, _ = pm.graft(base, mod, only)
+                data, _ = pm.graft(base, mod, only, drawn=target in pm.DRAWN)
                 failed += not check_result(target, data, base, mod)
             except (ValueError, struct.error, IndexError, KeyError) as error:
                 failed += 1

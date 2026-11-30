@@ -50,9 +50,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proto_files  # noqa: E402  (the game's files, loose or in archives, and the overrides)
 from proto_prompts import chunks, pstring  # noqa: E402  (Pure3D chunks)
 
-VERSION = 1  # of this script's output (part of the cache key)
+VERSION = 2  # of this script's output (part of the cache key)
 
 TEXTURE, SHADER, MESH, ANIMATION = 0x19000, 0x11015, 0x10001, 0x121000
+SHADER_TEXTURE = 0x11016         # a material's texture parameter: its name, the texture's
 PS4_IMAGE, PC_IMAGE, IMAGE_DATA, IMAGE_SOURCE = 0x19001, 0x19006, 0x19002, 0x19003
 GROUP, VERTICES, INDICES, LAYOUT = 0x10020, 0x10012, 0x10013, 0x10014
 BC1, BC2, BC3 = 35, 36, 37      # a GNF's block formats (sce::Gnm::kSurfaceFormatBc1 ...)
@@ -86,9 +87,16 @@ PACKAGES = {
     'alex_shield.p3d': ('art/packages/powers/alex_shield/alex_shield.p3d.rz', None),
     'alex_parasite.p3d': ('art/packages/powers/alex_parasite/alex_parasite.p3d.rz', None),
     'startup_effects.p3d': ('art/startup_effects.p3d.rz', ('tendril_color.dds', 'whip_spike_c.dds')),
+    'permanentcharacterspackage.p3d': (HUNTERS := 'art/packages/missions/PermanentCharactersPackage/PermanentCharactersPackage.p3d.rz', None),
 }
-# What a player may choose between the variants a mod comes in (find_sources).
-OPTIONS = {'sweater': 'unzipped', 'pose': 'alpha', 'jeans': 'blue'}
+# The packages many things share (the hunter's is the helicopter pad's and the drone's too, and
+# the PC's copies of those are half the PS4's size): from a mod of one of them only what its
+# changed meshes draw is taken, the materials they name and the textures those name.
+DRAWN = (HUNTERS,)
+# What a player may choose between the variants a mod comes in (find_sources), and the packages
+# that are used only with a choice ({the game's file: (the option, its value)}).
+OPTIONS = {'sweater': 'unzipped', 'pose': 'alpha', 'jeans': 'blue', 'hunters': 'alpha'}
+CHOSEN = {HUNTERS: ('hunters', 'alpha')}
 LARGEST = 64 << 20              # a package larger than this is not a model mod's
 
 
@@ -297,10 +305,13 @@ def gnf_template(package):
     raise ValueError('the game\'s package has no mipmapped texture to take a header from')
 
 
-def texture_chunk(name_bytes, dds, source, template):
-    """A PS4 texture chunk named `name_bytes` (a Pure3D string's bytes) from a DDS file."""
+def texture_chunk(name_bytes, dds, source, template, largest=None):
+    """A PS4 texture chunk named `name_bytes` (a Pure3D string's bytes) from a DDS file; with
+    `largest`, without the levels wider or higher than it (its own smaller levels then)."""
     fmt, width, height, levels = dds_levels(dds)
     levels = full_levels(fmt, width, height, levels)
+    while largest and max(width, height) > largest and len(levels) > 1:
+        levels, width, height = levels[1:], max(1, width // 2), max(1, height // 2)
     gnf = make_gnf(template, fmt, width, height, levels)
     depth = 1 if fmt == BC1 else 8
     image = _chunk(PS4_IMAGE, name_bytes + struct.pack('<7I', 1, width, height, 8, depth, len(levels), 0x1e),
@@ -519,9 +530,28 @@ def renamed(animation, name_bytes):
 
 # ---- a package
 
-def graft(base, mod, only=None):
+def mesh_materials(mesh):
+    """The names (lower case) of the materials a mesh's primitive groups are drawn with."""
+    header, total = struct.unpack_from('<II', mesh, 4)
+    return {pstring(mesh, pos + 16)[0].lower() for cid, pos, h, t in chunks(mesh, header, total) if cid == GROUP}
+
+
+def material_textures(shader):
+    """The names (lower case) of the textures a material's parameters name."""
+    header, total = struct.unpack_from('<II', shader, 4)
+    names = set()
+    for cid, pos, h, t in chunks(shader, header, total):
+        if cid == SHADER_TEXTURE:
+            _, at = pstring(shader, pos + 12)
+            if at < pos + t and shader[at]:
+                names.add(pstring(shader, at)[0].lower())
+    return names
+
+
+def graft(base, mod, only=None, drawn=False):
     """The game's package `base` (bytes, unpacked) with what the PC mod's package `mod` changed;
-    `only`: the names of the only textures taken (nothing else of the mod then). Returns (the
+    `only`: the names of the only textures taken (nothing else of the mod then); `drawn`: of the
+    mod's materials and textures only those its changed meshes are drawn with. Returns (the
     new package's bytes, {'textures', 'materials', 'meshes', 'fixed', 'animations'})."""
     game, theirs = _top(base), _top(mod)
     template = gnf_template(game)
@@ -540,6 +570,28 @@ def graft(base, mod, only=None):
                     programs[name.lower()] = shader_program(chunk)
                 except (IndexError, struct.error):
                     pass
+    used = largest = None
+    if drawn and only is None:
+        # ... and no texture larger than the package's own largest: it is in memory all the game
+        # long (a mod's 2048 x 2048 picture for a pair of bones comes down to the hunter's 1024).
+        sizes = []
+        for cid, name, chunk in game:
+            if cid == TEXTURE:
+                try:
+                    kind, payload, _ = _image(chunk)
+                    sizes += gnf_info(payload)[1:3] if kind == PS4_IMAGE else []
+                except (ValueError, struct.error, IndexError):
+                    pass
+        largest = max(sizes, default=None)
+        materials, textures = set(), set()
+        for cid, name, chunk in theirs:
+            if cid == MESH and have.get((cid, name.lower())) != chunk:
+                materials |= mesh_materials(chunk)
+        for source in (game, theirs):   # (a material the mod left alone is the game's)
+            for cid, name, chunk in source:
+                if cid == SHADER and name.lower() in materials:
+                    textures |= material_textures(chunk)
+        used = {SHADER: materials, TEXTURE: textures}
     replaced, added = {}, []
     for cid, name, chunk in theirs:
         if cid not in grafted:
@@ -547,6 +599,8 @@ def graft(base, mod, only=None):
         key = (cid, name.lower())
         if key in replaced or any(key == (c, n.lower()) for c, n, _ in added):
             continue                    # a name twice in the mod: its first
+        if used is not None and cid in used and key[1] not in used[cid]:
+            continue                    # another thing's of a shared package: the game's own
         mine = have.get(key)
         if cid == TEXTURE:
             if wanted is not None and key[1] not in wanted:
@@ -556,7 +610,7 @@ def graft(base, mod, only=None):
                 continue                # not a PC texture: nothing this module can move
             if mine is not None and same_picture(mine, chunk):
                 continue                # the mod did not repaint it: the PS4's own, the sharper
-            new = texture_chunk(_raw_pstring(chunk, 12), payload, source, template)
+            new = texture_chunk(_raw_pstring(chunk, 12), payload, source, template, largest)
             report['textures'].append(name)
         elif cid == SHADER:
             if mine == chunk:
@@ -613,8 +667,9 @@ def _score(path, options):
     jeans = 'blue' if 'blue jeans' in text else 'black' if 'black jeans' in text else None
     # The mod with the claws and the ground spikes first: its alex.p3d is the other mod's Alex
     # with the spikes added, its alex_claws.p3d the alpha's claws.
+    # A mod's older version kept beside the newer one ("2.0 old version") last.
     return (8 * bool(re.search(r'alpha[ _-]*claws', text)) + 4 * (sweater == options['sweater'])
-            + 2 * (pose == options['pose']) + (jeans == options['jeans']))
+            + 2 * (pose == options['pose']) + (jeans == options['jeans']) - 16 * bool(re.search(r'\bold\b', text)))
 
 
 def find_sources(roots, options=None):
@@ -627,22 +682,35 @@ def find_sources(roots, options=None):
         root = Path(root)
         if not root.is_dir():
             continue
-        for path in sorted(root.rglob('*.p3d')):
+        for path in sorted([*root.rglob('*.p3d'), *root.rglob('*.p3d.rz')]):     # as it is, or packed as the game keeps it
             try:
                 if path.is_symlink() or not path.is_file() or path.stat().st_size > LARGEST:
                     continue
             except OSError:
                 continue
-            entry = PACKAGES.get(path.name.lower())
+            entry = PACKAGES.get(path.name.lower().removesuffix('.rz'))
             if entry is None:
                 unused.add(path.name)
                 continue
+            if entry[0] in CHOSEN and options.get(CHOSEN[entry[0]][0]) != CHOSEN[entry[0]][1]:
+                continue                # the player keeps the game's own
             found.setdefault(entry, []).append((path, Path(root.name) / path.relative_to(root)))
     chosen = {}
     for (target, only), paths in found.items():
         best = max(paths, key=lambda p: (_score(p[1], options), -len(str(p[1])), str(p[0])))
         chosen[target] = (best[0], only)
     return chosen, sorted(unused)
+
+
+def unpacked(data):
+    """A mod's package as it is read: unpacked when it is packed (RZ), and not past LARGEST."""
+    if not data.startswith(b'RZ\0\0'):
+        return data
+    stream = zlib.decompressobj()
+    out = stream.decompress(data[16:], LARGEST + 1)
+    if len(out) > LARGEST or stream.unconsumed_tail:
+        raise ValueError('too large for a model mod')
+    return out
 
 
 def _many(count, word):
@@ -700,7 +768,7 @@ def generate(game_dir, out, roots, base_roots=(), log=print, options=None):
             if packed is None:
                 lines.append(f'Alpha: {path.name} is not used (the game has no {target})')
                 continue
-            data, report = graft(proto_files.unrz(packed), path.read_bytes(), only)
+            data, report = graft(proto_files.unrz(packed), unpacked(path.read_bytes()), only, drawn=target in DRAWN)
         except (ValueError, OSError, struct.error, IndexError, KeyError, zlib.error, StopIteration, SyntaxError) as error:
             lines.append(f'Alpha: {path.name} is not used ({error}): the game\'s own {Path(target).name}')
             continue

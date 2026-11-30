@@ -11,6 +11,7 @@ The in-game "Apply and restart" runs this script again through THEORDER_RESTART_
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -343,14 +344,16 @@ def prototype_models(env, game, out, derived):
     computer (scripts/proto_models.py: the game's packages with what the mods changed, their
     textures and meshes put in the PS4 game's form; nothing of a mod is part of the port).
     THEORDER_ALPHA_MODELS_DIR names the folders (";" between them); without it they are
-    alpha-models in the data folder and alphaalex and alphaclaws beside it."""
+    alpha-models in the data folder and, beside it, alphaalex, alphaclaws and the hunters' mod
+    as its archive unpacks ("Alpha Brawler Mod ...")."""
     if get_env(env, 'ALPHA_MODELS') != '1':
         return
     import proto_models
     data = Path(get_env(env, 'DATA_DIR', PORT))
     named = get_env(env, 'ALPHA_MODELS_DIR')
     folders = [Path(f) for f in named.split(';') if f] if named else \
-        [data / 'alpha-models', data.parent / 'alphaalex', data.parent / 'alphaclaws']
+        [data / 'alpha-models', data.parent / 'alphaalex', data.parent / 'alphaclaws',
+         *sorted(p for p in data.parent.glob('*') if p.is_dir() and re.match(r'alpha[ _-]*brawler', p.name, re.I))]
     roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
     own = str((out / 'models').resolve())
     others = [r for r in roots if r != own]

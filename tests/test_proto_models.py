@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+import zlib
 import unittest
 
 from PIL import Image
@@ -343,6 +344,61 @@ class GraftTests(unittest.TestCase):
             if (cid, name) != (pm.TEXTURE, 'skin.dds'):
                 self.assertEqual(chunk, part(base, cid, name))
 
+    def test_of_a_shared_package_only_what_the_changed_meshes_draw(self):
+        # the hunter's package is the drone's too: the PC's copy of the drone's picture is another
+        # (half the size), its material another; the mod's author changed the hunter alone
+        base = package(
+            ps4_texture('hunter.dds', picture((128, 128), RED)), ps4_texture('drone.dds', picture((128, 128), BLUE)),
+            material('skin', 'char_infected', (('color', 'hunter.dds'),)), material('metal', 'env_vehicle', (('camo', 'drone.dds'),)),
+            mesh('hunter', 'skin', 'game'), mesh('drone', 'metal', 'game'))
+        large = picture((256, 256), (200, 190, 150, 255), picture((128, 128), (120, 20, 10, 255)))
+        mod = package(
+            pc_texture('hunter.dds', dds(picture((64, 64), (120, 30, 20, 255)), 'DXT3')),
+            pc_texture('drone.dds', dds(picture((64, 64), (10, 80, 10, 255)), 'DXT1')),
+            pc_texture('bones.dds', dds(large, 'DXT3')), pc_texture('spare.dds', dds(picture((64, 64), GREY), 'DXT1')),
+            material('skin', 'char_alex', (('color', 'hunter.dds'), ('normal', ''))), material('bone', 'char_alex', (('color', 'bones.dds'),)),
+            material('metal', 'env_vehicle_military', (('camo', 'drone.dds'),)), material('prop', 'fx_add_soft', (('add_color', 'spare.dds'),)),
+            mesh('hunter', 'bone', 'mod'), mesh('drone', 'metal', 'game'))
+        self.assertEqual(pm.mesh_materials(part(mod, pm.MESH, 'hunter')), {'bone'})
+        self.assertEqual(pm.material_textures(part(mod, pm.SHADER, 'skin')), {'hunter.dds'})
+        whole, all_of_it = pm.graft(base, mod)
+        self.assertEqual((all_of_it['textures'], all_of_it['materials']), (['hunter.dds', 'drone.dds', 'bones.dds', 'spare.dds'], 4))
+        data, report = pm.graft(base, mod, drawn=True)
+        # the hunter's mesh is drawn with the bones' material alone: that, and its picture
+        self.assertEqual(report, {'textures': ['bones.dds'], 'materials': 1, 'meshes': 1, 'fixed': 1, 'animations': []})
+        self.assertEqual(top(data), [(pm.TEXTURE, 'hunter.dds'), (pm.TEXTURE, 'drone.dds'), (pm.TEXTURE, 'bones.dds'),
+                                     (pm.SHADER, 'skin'), (pm.SHADER, 'metal'), (pm.SHADER, 'bone'),
+                                     (pm.MESH, 'hunter'), (pm.MESH, 'drone')])
+        for cid, name in ((pm.TEXTURE, 'hunter.dds'), (pm.TEXTURE, 'drone.dds'), (pm.SHADER, 'skin'), (pm.SHADER, 'metal'), (pm.MESH, 'drone')):
+            self.assertEqual(part(data, cid, name), part(base, cid, name))
+        self.assertEqual(part(data, pm.MESH, 'hunter'), mesh('hunter', 'bone', 'game'))
+        # no picture larger than the package's own largest: the mod's 256 comes as its own 128
+        kind, gnf, _ = pm._image(part(data, pm.TEXTURE, 'bones.dds'))
+        self.assertEqual(pm.gnf_info(gnf)[:4], (pm.BC2, 128, 128, 8))
+        self.assertEqual(pm.gnf_info(pm._image(part(whole, pm.TEXTURE, 'bones.dds'))[1])[:4], (pm.BC2, 256, 256, 9))
+        theirs = pm.dds_levels(dds(large, 'DXT3'))[3]
+        self.assertEqual(pm.untile_level(gnf[pm.gnf_info(gnf)[5]:][:len(pm.tile_level(theirs[1], 128, 128, 16))], 128, 128, 16), theirs[1])
+        # a mesh drawn with a material the mod left alone: the game's material names its pictures
+        both = package(*(chunk for _, _, chunk in pm._top(mod)[:-2]), mesh('hunter', 'skin', 'mod'), mesh('drone', 'metal', 'game'))
+        data, report = pm.graft(base, both, drawn=True)
+        self.assertEqual((report['textures'], report['materials']), (['hunter.dds'], 1))
+        self.assertEqual(pm.gnf_info(pm._image(part(data, pm.TEXTURE, 'hunter.dds'))[1])[:4], (pm.BC2, 64, 64, 7))
+        self.assertEqual(pm.DRAWN, (pm.PACKAGES['permanentcharacterspackage.p3d'][0],))
+
+    def test_a_packed_package_is_unpacked_and_not_past_its_size(self):
+        base = base_package()
+        self.assertEqual(pm.unpacked(pf.rz(base)), base)
+        self.assertEqual(pm.unpacked(base), base)
+        old = pm.LARGEST
+        try:
+            pm.LARGEST = len(base) - 1
+            with self.assertRaises(ValueError):
+                pm.unpacked(pf.rz(base))
+        finally:
+            pm.LARGEST = old
+        with self.assertRaises(zlib.error):
+            pm.unpacked(b'RZ\0\0' + bytes(12) + b'not packed')
+
     def test_the_games_own_package_grafted_on_itself_is_itself(self):
         base = base_package()
         data, report = pm.graft(base, base)
@@ -406,6 +462,26 @@ class SourceTests(unittest.TestCase):
         (self.root / 'alphaclaws').rename(self.root / 'alpha-models' / 'alphaclaws')
         again = chosen()
         self.assertEqual(again['art/alex/alex.p3d.rz'], 'alpha-models/' + first['art/alex/alex.p3d.rz'])
+
+    def test_the_hunters_mod_is_found_packed_its_old_version_passed_over(self):
+        hunters = pm.PACKAGES['permanentcharacterspackage.p3d'][0]
+        self.assertEqual(hunters, 'art/packages/missions/PermanentCharactersPackage/PermanentCharactersPackage.p3d.rz')
+        self.put('Alpha Brawler Mod 2.0.1/PermanentCharactersPackage.p3d.rz', 'Alpha Brawler Mod 2.0.1/Readme.lua',
+                 'Alpha Brawler Mod 2.0.1/2.0 old version/Early Brawler mod/PermanentCharactersPackage.p3d.rz',
+                 'Alpha Brawler Mod 2.0.1/other.p3d.rz', 'alphaalex/alex.p3d')
+        roots = [self.root / 'Alpha Brawler Mod 2.0.1', self.root / 'alphaalex']
+        found, unused = pm.find_sources(roots)
+        self.assertEqual(unused, ['other.p3d.rz'])
+        self.assertEqual(sorted(found), ['art/alex/alex.p3d.rz', hunters])
+        self.assertEqual(found[hunters], (self.root / 'Alpha Brawler Mod 2.0.1' / 'PermanentCharactersPackage.p3d.rz', None))
+        # the old version alone is still a version; whatever the folder is called
+        (self.root / 'Alpha Brawler Mod 2.0.1' / 'PermanentCharactersPackage.p3d.rz').unlink()
+        self.assertIn('old version', str(pm.find_sources(roots)[0][hunters][0]))
+        self.put('alpha-models/new/PermanentCharactersPackage.p3d')
+        self.assertEqual(pm.find_sources([*roots, self.root / 'alpha-models'])[0][hunters][0].name, 'PermanentCharactersPackage.p3d')
+        # the player's choice: the game's own hunters, Alex's models all the same
+        self.assertEqual(sorted(pm.find_sources(roots, {'hunters': 'game'})[0]), ['art/alex/alex.p3d.rz'])
+        self.assertEqual((pm.OPTIONS['hunters'], pm.CHOSEN), ('alpha', {hunters: ('hunters', 'alpha')}))
 
     def test_the_other_mod_alone_gives_its_alex(self):
         self.put('m/unzipped  white sweater + powers/ALPHA blue jeans/alex.p3d',

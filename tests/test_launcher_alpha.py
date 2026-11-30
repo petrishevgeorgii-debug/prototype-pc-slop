@@ -29,6 +29,11 @@ class AlphaTests(unittest.TestCase):
         self.assertEqual(asked(alpha_daynight=True)[3], '')                 # (the switch alone asks for nothing)
         self.assertIs(L.DEFAULTS['alpha_daynight'], True)
         self.assertEqual(asked(alpha_interface=True), ('0', 'unzipped', '1', '', None))    # (no health to the screen's edges since b93)
+        # the hunters come with the models unless switched off (their mod may not be there: then the game's)
+        env = lambda **values: L.game_environment({**L.DEFAULTS, 'per_game': {k: dict(v) for k, v in L.GAME_DEFAULTS.items()}, **values})  # noqa: E731
+        self.assertEqual(env(alpha_models=True)['THEORDER_ALPHA_HUNTERS'], 'alpha')
+        self.assertEqual(env(alpha_models=True, alpha_hunters=False)['THEORDER_ALPHA_HUNTERS'], 'game')
+        self.assertIs(L.DEFAULTS['alpha_hunters'], True)
         self.assertEqual(asked(alpha_models=True, alpha_picture=True, alpha_interface=True, beta_camera=True),
                          ('1', 'unzipped', '1', 'c' + L.ALPHA_CLOCK, 'alpha'))
 

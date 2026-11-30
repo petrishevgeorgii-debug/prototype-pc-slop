@@ -5,7 +5,15 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b100 that led to it, newest first:
+The test builds b1-b101 that led to it, newest first:
+
+### Added (b101)
+- **The Alpha mod: the hunters of the game's early versions** (asked for: "I put a mod for the alpha's hunters in C:\\dev, add it to the port"). The Alpha Brawler Mod (Hunter Face Rework 2.0.1), made for the PC version: the hunter as the early builds' Brawler, brown, in spikes of bone, with a mask of bone for a face and tusks beside it. As Alex's model mods, it is not part of the port and is read where the player keeps it: unpacked into `alpha-models` in the port's folder, or left as its archive unpacks beside the port's folder (`Alpha Brawler Mod ...`).
+  - **A new switch, Alpha hunters** (Extras › Mods › Alpha; on with the alpha models, off: the game's hunters).
+  - **The mod's package is the game's shared one** (`PermanentCharactersPackage`: the hunter, and the helicopter pad, the drone, the gun turret, the sniffer's trailer). The PC's copy of it differs from the PS4's in more than the mod: the drone's and the pad's pictures are half the size, their materials others. So **only what the mod's changed meshes are drawn with is taken** (`graft(..., drawn=True)` in `scripts/proto_models.py`: the materials the hunter's mesh names and the textures those name): 9 textures, 3 materials, 1 mesh of three parts written in the game's vertex layout; the other 135 of the package's 148 parts are the game's own bytes.
+  - **No picture larger than the package's own largest**: the package is in memory all the game long, and the mod has a 2048 x 2048 picture for the forearms' bones; it comes as its own 1024 level (the hunter's own pictures are 1024 in the game). The package is 7.1 MB for the game's 6.0 (11.3 without the limit).
+  - **Packed packages are read** (`.p3d.rz`, as this mod ships and as the game keeps its own; unpacked up to 64 MB and no further), and **a mod's older version kept beside the newer one** (its folder "2.0 old version") is passed over.
+  - **Checked here**: the made package against the game's and the mod's own (`tools/check_models.py`: every chunk whole, the meshes in the game's two layouts, the nine textures the mod's blocks, the limited one from its second level; "models: ok" with all three mods), the hunter drawn from the made package beside the game's, made from loose files (found, made, the second run the first's files; with the switch off no package), and on made-up packages (`tests/test_proto_models.py`: a shared package's other things left the game's, the limit, a packed package and one too large, the old version, the choice). **Not seen in the game**: the mod's material draws the hunter with Alex's shader program (`char_alex` for the game's `char_infected`), as the mod has it on the PC.
 
 ### Added (b100)
 - **The Alpha mod: the pause's other lists and its windows** (chosen from what was offered after b99: "the alpha's pause lists, the alpha's description window"). With the Alpha HUD, from loose files and from archives (`tools/check_archives.py`: 22 files changed by the mods for 20).
