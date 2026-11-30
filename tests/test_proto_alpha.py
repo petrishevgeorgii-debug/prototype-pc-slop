@@ -748,31 +748,48 @@ class MainMenuTests(unittest.TestCase):
         for word in (b'_currentframe', b'_parent', b'_visible', b'_y'):
             self.assertIn(word + b'\0', code[0])
 
-    def test_the_star_holds_the_city_going_round(self):
+    def test_the_island_with_the_virus_going_over_its_streets(self):
         import test_proto_alpha_screens as screens
         made = pa.patch_main_menu(self.game, screens.map_movie())
-        star = next(f for f in frames_of(made)[0] if f['depth'] == pa.MAIN_FREE[1])
-        self.assertEqual(star['matrix'][4:], tuple(round(v * 20) for v in pa.MAIN_EMBLEM[:2]))
-        self.assertLess(star['depth'], 17)                                                          # under the logo and the list
-        frames = frames_of(made, star['char'])
-        self.assertEqual(len(frames) - 1, pa.MAIN_BREATH[0])                                        # the skin breathes
-        first = {f['depth']: f for f in frames[0]}
-        self.assertEqual(first[2]['clip'], 6)                                                       # the window's mask over the city and the sweep
-        self.assertEqual(sorted(first), [1, 2, 3, 5, 7, 8, 9])
-        self.assertEqual(first[3]['cx'], (pa.MAIN_MAP_TINT, None))
-        swells = [f['matrix'][0] / 65536 for frame in frames[1:-1] for f in frame if f['depth'] == 8]
-        self.assertTrue(min(swells) >= 1 and abs(max(swells) - 1 - pa.MAIN_BREATH[1]) < 0.001)
-        drift = frames_of(made, first[3]['char'])
-        self.assertEqual(len(drift) - 1, pa.MAIN_MAP[3])
-        moves = {(f['matrix'][4], f['matrix'][5]) for frame in drift[:-1] for f in frame}
-        self.assertGreater(len(moves), pa.MAIN_MAP[3] // 2)                                         # it goes round
-        sweep = frames_of(made, first[5]['char'])
-        self.assertEqual(len(sweep) - 1, pa.MAIN_SWEEP[0])
-        # without the map: the window without the city
-        alone = {f['depth'] for f in frames_of(self.made, self.at(depth=pa.MAIN_FREE[1])['char'])[0]}
-        self.assertNotIn(3, alone)
+        island = next(f for f in frames_of(made)[0] if f['depth'] == pa.MAIN_FREE[1])
+        self.assertEqual(island['matrix'][4:], tuple(round(v * 20) for v in pa.MAIN_CITY[:2]))
+        self.assertLess(island['depth'], 17)                                                        # under the logo and the list
+        first = {f['depth']: f for f in frames_of(made, island['char'])[0]}
+        n = len(pa.MAIN_SPREAD) + 1
+        city, mask = first[1], first[2]
+        self.assertEqual(city['char'], mask['char'])                                                # the streets, and the same as the mask
+        self.assertEqual(city['cx'], (pa.MAIN_CITY_TINT, None))
+        self.assertEqual(mask['clip'], 3 + n)                                                       # over the spreads and the scan
+        self.assertEqual(city['matrix'][:2], (round(pa.MAIN_CITY[2] * 65536),) * 2)
+        x0, x1, y0, y1 = pa.shape_bounds(made, city['char'])
+        k = pa.MAIN_CITY[2]
+        self.assertAlmostEqual(city['matrix'][4] / 20 + (x0 + x1) / 2 * k, 0, delta=0.1)          # the island's middle on the place's
+        self.assertAlmostEqual(city['matrix'][5] / 20 + (y0 + y1) / 2 * k, 0, delta=0.1)
+        for i, spread in enumerate(pa.MAIN_SPREAD + (pa.MAIN_ARMY,)):
+            frames = frames_of(made, first[3 + i]['char'])
+            self.assertEqual(len(frames) - 1, sum(spread[2:5]))                                     # grows, stays, fades, over again
+            alphas = [f['cx'][0][3] for frame in frames[:-1] for f in frame]
+            self.assertEqual(max(alphas), pa.MAIN_SPREAD_ALPHA)
+            self.assertLess(min(alphas), 4)
+        scan = frames_of(made, first[3 + n - 1 + 1]['char'])
+        self.assertEqual(len(scan) - 1, sum(pa.MAIN_SCAN[:2]))
+        marks = [first[d] for d in sorted(first) if d > 3 + n][:len(pa.MAIN_MARKS)]
+        self.assertEqual(len(marks), len(pa.MAIN_MARKS))
+        # without the map: the marks and the brackets alone
+        alone = frames_of(self.made, self.at(depth=pa.MAIN_FREE[1])['char'])[0]
+        self.assertEqual(len(alone), len(pa.MAIN_MARKS) + 1)
         self.assertTrue(pa.has_main_menu(self.made))
         self.assertFalse(pa.has_main_menu(self.game))
+
+    def test_a_spread_grows_and_fades_from_where_it_starts(self):
+        spread = ((0, 0), 10.0, 10, 5, 4, 0)
+        steps = pa._cycle(spread)
+        self.assertEqual(len(steps), 19)
+        self.assertAlmostEqual(steps[0][0], 0.15)
+        self.assertTrue(all(a <= b for (a, _), (b, _) in zip(steps[:10], steps[1:11])))
+        self.assertEqual(steps[12], (1.0, 256))
+        self.assertLess(steps[-1][1], 256 // 4)
+        self.assertEqual(pa._cycle(spread[:5] + (7,)), steps[7:] + steps[:7])
 
     def test_a_styled_shape_has_its_fills_and_bounds(self):
         body = pa.styled_shape(7, [(1, 2, 3, 4), (5, 6, 7, 8)], [(1.5, (9, 9, 9, 9))],

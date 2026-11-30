@@ -5,7 +5,14 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b105 that led to it, newest first:
+The test builds b1-b106 that led to it, newest first:
+
+### Changed (b106)
+- **The Alpha HUD's main menu: the whole island instead of the minimap's star** (said of b105 from its pictures: "the idea with the minimap is cool but the doing not so much, do something else"). The list on the left and its gliding plate stay; on the right, in place of the star (`city_tags` in `scripts/proto_alpha.py`, in place of `emblem_tags`):
+  - **Manhattan whole**, the pause map's own streets (its shape copied from the game's protomap.gfx when the menus are made), about 620 px high, faint bone, between four pale brackets at its corners.
+  - **The virus spreading over the streets**: four ragged spots in the big map's gold (the infected zones' colour of b100) and one in its steel (the army), each with a fainter edge ahead of it. The streets' own shape is their mask, so only the streets take the colour. Each grows from a seed over 12 to 25 seconds, stays, fades, and starts again, each in a time of its own (20 to 40 seconds a round), so the island is never the same twice.
+  - **A pale scan** goes down the streets every 7.5 seconds; the HUD's marks of events and objectives (the objectives' halo pulsing) on the island.
+  - **Checked here**: the menu drawn from the movie as made, over frames of the game's film with the menu's shader, at several of the spots' frames; `tests/test_proto_alpha.py` (the island's place and middle, its mask over the spots and the scan only, each spot's round and alphas, the scan's, the marks, the island without the map; a spot's round from the frame it starts at).
 
 ### Changed (b105)
 - **The Alpha HUD: a main menu of its own** (asked for: "change the alpha's main menu completely, it still looks strange; do it all as you like, only make it really interesting"). The game's menu was only laid out anew till now (b98: the logo at the top in the middle, the list on a plate); now it is drawn for the alpha (`patch_main_menu` in `scripts/proto_alpha.py`), over the game's own film behind the menu, which stays.

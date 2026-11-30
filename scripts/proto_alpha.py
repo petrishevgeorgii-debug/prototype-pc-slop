@@ -41,6 +41,7 @@ become ALPHA_ZOOM); the red opening is the picture's (post_process.frag, the hea
 game/p1/console.cpp, THEORDER_BETA with h). The game folder is only read; scripts/proto_menu.py
 writes the overrides, for a loose dump and for one in archives alike."""
 import math
+import random
 import struct
 
 import proto_beta as pb
@@ -226,18 +227,23 @@ def shape_tag(data, shape_id):
     return None
 
 
-def shape_bounds(data, shape_id):
-    """(x0, x1, y0, y1) of a shape's bounds in the HUD's units, or None."""
-    found = shape_tag(data, shape_id)
-    if not found:
-        return None
-    bits = ''.join(f'{b:08b}' for b in data[found[1] + 2:found[1] + 20])
+def _rect(data, at):
+    """(x0, x1, y0, y1) px of the RECT at `at`."""
+    bits = ''.join(f'{b:08b}' for b in data[at:at + 18])
     n = int(bits[:5], 2)
     values = []
     for i in range(4):
         v = int(bits[5 + i * n:5 + (i + 1) * n], 2)
         values.append((v - (1 << n) if v >> (n - 1) else v) / 20)
     return tuple(values)
+
+
+def shape_bounds(data, shape_id):
+    """(x0, x1, y0, y1) of a shape's bounds in the HUD's units, or None."""
+    found = shape_tag(data, shape_id)
+    if not found:
+        return None
+    return _rect(data, found[1] + 2)
 
 
 def replace_shape(data, shape_id, body):
@@ -971,10 +977,12 @@ def _meter_icon(original):
 # b84-b104 had the logo in the middle and the list on one plate under it: "it looks strange all
 # the same, do it all as you like, only make it something really interesting") is the alpha's
 # HUD grown to a menu:
-#  - on the right, the minimap's star nine times its size: the skin with its four arms and pale
-#    edge, the dark ring, and in its window the city's streets white on dark, the pause map's own
-#    (its shape copied from protomap.gfx) going round midtown, turning a little as Alex would,
-#    with the HUD's marks on it and Alex's arrow in the middle; a faint sweep goes round;
+#  - on the right, the whole island: the pause map's streets (its shape copied from protomap.gfx)
+#    faint bone, the virus spreading over them in the big map's gold and the army in its steel
+#    (ragged spots, under the streets' own shape as a mask: only the streets take their colour),
+#    each growing, staying and fading in a time of its own; a pale scan goes down the streets;
+#    the HUD's marks on it; brackets at its corners (b105 had the minimap's star there, the city
+#    going round in its window: "the idea is cool, the doing not so much, do something else");
 #  - on the left, the logo, and under it the list; the chosen row lies on a dark plate between
 #    two pale lines with the HUD's mark at its head, which slides to the row chosen (a script of
 #    the movie's own reads which button is lit);
@@ -987,17 +995,22 @@ MAIN_ROWS = (('mcBtnNew',), ('mcBtnContinue',), ('mcBtnOptions',), ('mcBtnExtra'
 MAIN_PICK = (112.0, 470.0, -6.0, 32.0)  # the chosen row's plate: left, right, top and bottom from its text's top
 MAIN_PICK_EASE = 0.35                   # how much of the way to the row chosen the plate goes in a frame
 MAIN_LINE = 1.6
-MAIN_EMBLEM = (920.0, 390.0, 2.5)       # the star's middle, and its size: the HUD's this many times
-MAIN_MAP = (1.2, (-20.0, 40.0), (95.0, 230.0), 2880, 9.0)  # the map: its scale, the middle and radii of its way round, frames, its turn
-MAIN_BREATH = (180, 0.02)               # the skin's breath: frames, and how much it swells
-MAIN_VEIL = 72                          # the skin's alpha: fainter than the HUD's, the film behind shows
-MAIN_MAP_TINT = (196, 192, 184, 236)    # the city's colour multiplied: its streets not as bright as the HUD's
-MAIN_SWEEP = (360, 64.0, 44)            # the sweep: frames a turn, its width in degrees, its alpha at its edge
-MAIN_MARKS = (((-60.0, -60.0), 'event'), ((50.0, 150.0), 'event'), ((-110.0, 200.0), 'event'),
-              ((30.0, -150.0), 'objective'), ((-70.0, 120.0), 'objective'))   # on the map, in its units
+MAIN_CITY = (930.0, 360.0, 0.54)        # the island: its middle on the screen (its bounds'), its scale
+MAIN_CITY_TINT = (214, 208, 194, 120)   # the streets' colour multiplied: faint bone
+MAIN_EDGE = 16.0                        # the brackets at the island's corners: how far out, their arms
+# the virus going over the streets: (middle on the map, radius in its units, frames it grows,
+# frames it stays, frames it fades, the frame it starts at); the army's (steel) last
+MAIN_SPREAD = (((-40.0, -300.0), 150.0, 900, 300, 180, 0), ((90.0, 60.0), 120.0, 780, 360, 180, 420),
+               ((-150.0, 360.0), 130.0, 840, 240, 240, 800), ((60.0, 470.0), 110.0, 720, 300, 180, 200))
+MAIN_ARMY = ((-80.0, 80.0), 110.0, 1500, 600, 300, 600)
+MAIN_RIM = (1.22, 90)                   # the spread's fainter edge: its size, the core's, and its alpha
+MAIN_SPREAD_ALPHA = 200                 # the virus's and the army's alpha at their fullest
+MAIN_SCAN = (300, 150, 30.0, 190)       # the scan down the island: frames going, frames waiting, its height px, its alpha
+MAIN_MARKS = (((-60.0, -280.0), 'event'), ((120.0, 40.0), 'event'), ((-130.0, 330.0), 'event'),
+              ((20.0, -120.0), 'objective'), ((40.0, 520.0), 'objective'))   # on the map, in its units
 MAIN_MARK = (11.0, 13.0)                # a mark's plate: its tip on the screen, an event's and an objective's
 MAIN_LOGO_DEPTH, MAIN_GLOW_DEPTH, MAIN_COLUMN_DEPTHS = 17, 19, (21, 25)   # as scripts/proto_beta.py has them
-MAIN_FREE = (26, 10)                    # depths of the main timeline nothing is at: the chosen row's plate (under the buttons), the star
+MAIN_FREE = (26, 10)                    # depths of the main timeline nothing is at: the chosen row's plate (under the buttons), the island
 MAIN_TITLE = '$MAIN_MENU'               # the screen's title, not shown
 
 
@@ -1109,11 +1122,32 @@ def map_streets(map_movie):
 MAIN_PARK = (70, 68, 62)
 
 
-def emblem_tags(first_id, streets=None):
-    """(the tags that define the star and all in it, the star's sprite's id): the HUD's minimap
-    at MAIN_EMBLEM's size, its window holding the city going round (see above). `streets`:
-    map_streets' body, None for a window without the city."""
-    k = MAIN_EMBLEM[2]
+def _blob(radius, seed, n=40):
+    """A round shape with a ragged edge: the virus's spread."""
+    rnd = random.Random(seed)
+    waves = [(rnd.uniform(0.04, 0.12), rnd.randint(2, 7), rnd.uniform(0, 2 * math.pi)) for _ in range(4)]
+    out = []
+    for i in range(n):
+        t = 2 * math.pi * i / n
+        r = radius * (1 + sum(a * math.sin(k * t + p) for a, k, p in waves))
+        out.append((r * math.cos(t), r * math.sin(t)))
+    return out
+
+
+def _cycle(spread):
+    """[(scale, alpha of 256)] of a spread's frames, from the frame it starts at."""
+    _, _, grow, stay, fade, start = spread
+    every = ([((0.15 + 0.85 * (1 - (1 - f / grow) ** 2)), min(256, round(256 * f / 60))) for f in range(grow)] + [(1.0, 256)] * stay
+             + [(1.0, round(256 * (1 - (f + 1) / fade))) for f in range(fade)])
+    return every[start:] + every[:start]
+
+
+def city_tags(first_id, streets=None):
+    """(the tags that define the island and all on it, its sprite's id): the pause map's streets
+    at MAIN_CITY's scale, faint, the virus going over them (gold) and the army (steel), a scan
+    going down them, the HUD's marks, brackets at its corners. `streets`: map_streets' body,
+    None for the brackets and the marks alone."""
+    k = MAIN_CITY[2]
     ids = iter(range(first_id, first_id + 64))
     tags = []
 
@@ -1121,73 +1155,73 @@ def emblem_tags(first_id, streets=None):
         i = next(ids)
         tags.append(pm.tag(32, styled_shape(i, fills, lines, contours)))
         return i
-    window = outline(1.0)
-    plate = shape([MAP_BLOCK + (205,)], [], [(_twips(outline(PLATE_SIZE), k), 1, 0, 0)])
-    mask = shape([(255, 255, 255, 255)], [], [(_twips(outline(CLIP), k), 1, 0, 0)])
-    ring = shape([RING[0] + (RING[1],)], [], [(_twips(window, k), 1, 0, 0),
-                                               (_twips(outline(1 - RIM / PLATE_HALF), k), 0, 1, 0)])
-    veil = shape([VEIL[0] + (MAIN_VEIL,)], [(LINE_WIDTH * 0.8, LINE + (LINE_ALPHA,))],
-                 [(_twips(skin(), k), 1, 0, 1), (_twips(window, k), 0, 1, 0)])
-    arrow = shape([WHEEL_WHITE + (255,)], [(1.4, PAUSE_DARK + (255,))],
-                  [(_twips([(0, -12), (8.5, 9), (0, 4.5), (-8.5, 9)]), 1, 0, 1)])
-    # the sweep: slices from its edge back, fainter each
-    r = max(math.hypot(x, y) for x, y in window) * k
-    width, edge = MAIN_SWEEP[1], MAIN_SWEEP[2]
-    slices = 8
-    fills, contours = [], []
-    for i in range(slices):
-        a0, a1 = -90 - width * (i + 1) / slices, -90 - width * i / slices
-        arc = [(0.0, 0.0)] + [(r * math.cos(math.radians(a0 + (a1 - a0) * j / 6)), r * math.sin(math.radians(a0 + (a1 - a0) * j / 6))) for j in range(7)]
-        fills.append(LINE + (max(1, round(edge * (1 - i / slices) ** 1.6)),))
-        contours.append((_twips(arc), i + 1, 0, 0))
-    sweep_shape = shape(fills, [(1.2, LINE + (min(255, edge * 3),))], contours[:1] + [
-        (_twips([(0, 0), (r * math.cos(math.radians(-90)), r * math.sin(math.radians(-90)))] * 1), 0, 0, 1)] + contours[1:])
-    sweep = next(ids)
-    turn = MAIN_SWEEP[0]
-    tags.append(_sprite(sweep, [[_place(1, sweep_shape, _turning(1, 0))]] +
-                        [[_place(1, None, _turning(1, 360 * f / turn), move=True)] for f in range(1, turn)]))
-    # the city: the streets and the HUD's marks on them, going round
-    drift = None
+
+    def sprite(frames):
+        i = next(ids)
+        tags.append(_sprite(i, frames))
+        return i
+    parts = []
     if streets:
-        city_shape = next(ids)
-        tags.append(pm.tag(83, struct.pack('<H', city_shape) + streets[2:]))
-        scale, (cx, cy), (rx, ry), frames, turn = MAIN_MAP
-        event = shape([PAUSE_DARK + (240,), WHEEL_WHITE + (255,)], [(1.2 / scale, LINE + (255,))],
-                      [(_plate_points(MAIN_MARK[0] / scale), 1, 0, 1), (_twips(_circle(2.6 / scale, 16)), 2, 0, 0)])
-        goal = shape([WHEEL_WHITE + (255,), PAUSE_DARK + (255,)], [(1.2 / scale, PAUSE_DARK + (255,))],
-                     [(_plate_points(MAIN_MARK[1] / scale), 1, 0, 1), (_twips(_circle(3.0 / scale, 16)), 2, 0, 0)])
-        halo = shape([LINE + (255,)], [], [(_twips(_circle(MAIN_MARK[1] * 1.6 / scale, 40)), 1, 0, 0),
-                                            (_twips(_circle(MAIN_MARK[1] * 1.35 / scale, 40)), 0, 1, 0)])
-        pulse = next(ids)
-        beats = 96
-        tags.append(_sprite(pulse, [[_place(1, halo, _scaled(0.6), cx=((256, 256, 256, 200), None)), _place(2, goal)]] +
-                            [[_place(1, None, _scaled(0.6 + 0.9 * f / beats), cx=((256, 256, 256, round(200 * (1 - f / beats) ** 1.5)), None), move=True)]
-                             for f in range(1, beats)]))
-        layer = next(ids)
-        marks = [_place(2 + i, pulse if kind == 'objective' else event, _scaled(1, x, y)) for i, ((x, y), kind) in enumerate(MAIN_MARKS)]
-        tags.append(_sprite(layer, [[_place(1, city_shape), *marks]]))
-        drift = next(ids)
-        steps = []
-        for f in range(frames):
-            t = 2 * math.pi * f / frames
-            px, py = cx + rx * math.sin(t), cy - ry * math.cos(t) + 0.12 * ry * math.sin(2 * t)
-            degrees = turn * math.sin(t)
-            c, s = math.cos(math.radians(degrees)) * scale, math.sin(math.radians(degrees)) * scale
-            x, y = -(c * px - s * py), -(s * px + c * py)
-            steps.append([_place(1, layer if f == 0 else None, _turning(scale, degrees, x, y), move=f > 0)])
-        tags.append(_sprite(drift, steps))
-    star = next(ids)
-    parts = [_place(1, plate), _place(2, mask, clip=6)]
-    if drift:
-        parts.append(_place(3, drift, cx=(MAIN_MAP_TINT, None)))
-    parts += [_place(5, sweep), _place(7, ring), _place(8, veil), _place(9, arrow)]
-    # the skin breathes: it and the ring swell a little and back (never less than the window, so the
-    # ring's inside is always over the city's edge)
-    beats, swell = MAIN_BREATH
-    frames = [parts] + [[_place(d, None, _scaled(1 + swell * (1 - math.cos(2 * math.pi * f / beats)) / 2), move=True) for d in (7, 8)]
-                        for f in range(1, beats)]
-    tags.append(_sprite(star, frames))
-    return b''.join(tags), star
+        city = next(ids)
+        tags.append(pm.tag(83, struct.pack('<H', city) + streets[2:]))
+        x0, x1, y0, y1 = (v * k for v in _rect(streets, 2))
+        ox, oy = -(x0 + x1) / 2, -(y0 + y1) / 2             # the map's middle from the island's
+        x0, x1, y0, y1 = x0 + ox, x1 + ox, y0 + oy, y1 + oy
+        lengths = []
+        for n, (spread, colour) in enumerate([(s_, MAP_ZONES[b'mcInfectedLayer'][0]) for s_ in MAIN_SPREAD]
+                                             + [(MAIN_ARMY, MAP_ZONES[b'mcMilitaryLayer'][0])]):
+            (mx, my), radius = spread[:2]
+            core = shape([colour + (255,)], [], [(_twips(_blob(radius * k, n)), 1, 0, 0)])
+            rim = shape([colour + (MAIN_RIM[1],)], [], [(_twips(_blob(radius * k * MAIN_RIM[0], n + 50)), 1, 0, 0)])
+            blob = sprite([[_place(1, rim), _place(2, core)]])          # its edge: a fainter ring ahead of it
+            steps = _cycle(spread)
+            lengths.append(len(steps))
+            parts.append((blob, mx * k + ox, my * k + oy, steps))
+        # the scan: slices of a band, brightest at its foot, going down past the island
+        going, waiting, height, alpha = MAIN_SCAN
+        slices = 10
+        band = shape([WHEEL_WHITE + (max(1, round(alpha * ((i + 1) / slices) ** 2)),) for i in range(slices)], [],
+                     [(_twips([(x0 - 4, -height + height * i / slices), (x1 + 4, -height + height * i / slices),
+                               (x1 + 4, -height + height * (i + 1) / slices), (x0 - 4, -height + height * (i + 1) / slices)]), i + 1, 0, 0)
+                      for i in range(slices)])
+        scan = sprite([[_place(1, band if f == 0 else None, _scaled(1, 0, y0 + (y1 - y0 + height) * f / going), move=f > 0)]
+                       for f in range(going)] + [[_place(1, None, _scaled(1, 0, y0 - height * 2), move=True)]] + [[]] * (waiting - 1))
+        spreads = []
+        for blob, x, y, steps in parts:
+            spreads.append(sprite([[_place(1, blob if f == 0 else None, _scaled(scale_, x, y), cx=((256, 256, 256, a * MAIN_SPREAD_ALPHA // 256), None), move=f > 0)]
+                                   for f, (scale_, a) in enumerate(steps)]))
+        top = [_place(1, city, _scaled(k, ox, oy), cx=(MAIN_CITY_TINT, None)),
+               _place(2, city, _scaled(k, ox, oy), clip=3 + len(spreads))]   # up to the scan
+        top += [_place(3 + i, s_) for i, s_ in enumerate(spreads)]
+        top += [_place(3 + len(spreads), scan)]
+        depth = 4 + len(spreads)
+    else:
+        x0, x1, y0, y1 = -180.0, 180.0, -300.0, 380.0
+        top, depth, ox, oy = [], 1, 0.0, 0.0
+    # the marks
+    event = shape([PAUSE_DARK + (240,), WHEEL_WHITE + (255,)], [(1.2, LINE + (255,))],
+                  [(_plate_points(MAIN_MARK[0]), 1, 0, 1), (_twips(_circle(2.6, 16)), 2, 0, 0)])
+    goal = shape([WHEEL_WHITE + (255,), PAUSE_DARK + (255,)], [(1.2, PAUSE_DARK + (255,))],
+                 [(_plate_points(MAIN_MARK[1]), 1, 0, 1), (_twips(_circle(3.0, 16)), 2, 0, 0)])
+    halo = shape([LINE + (255,)], [], [(_twips(_circle(MAIN_MARK[1] * 1.6, 40)), 1, 0, 0),
+                                        (_twips(_circle(MAIN_MARK[1] * 1.35, 40)), 0, 1, 0)])
+    beats = 96
+    pulse = sprite([[_place(1, halo, _scaled(0.6), cx=((256, 256, 256, 200), None)), _place(2, goal)]] +
+                   [[_place(1, None, _scaled(0.6 + 0.9 * f / beats), cx=((256, 256, 256, round(200 * (1 - f / beats) ** 1.5)), None), move=True)]
+                    for f in range(1, beats)])
+    for (x, y), kind in MAIN_MARKS:
+        top.append(_place(depth, pulse if kind == 'objective' else event, _scaled(1, x * k + ox, y * k + oy)))
+        depth += 1
+    # the brackets at the corners
+    m, arm = MAIN_EDGE, MAIN_EDGE * 1.6
+    w = 1.6
+    corners = []
+    for cx_, cy_, sx, sy in ((x0 - m, y0 - m, 1, 1), (x1 + m, y0 - m, -1, 1), (x0 - m, y1 + m, 1, -1), (x1 + m, y1 + m, -1, -1)):
+        corners.append((_twips([(cx_, cy_), (cx_ + sx * arm, cy_), (cx_ + sx * arm, cy_ + sy * w), (cx_ + sx * w, cy_ + sy * w),
+                                (cx_ + sx * w, cy_ + sy * arm), (cx_, cy_ + sy * arm)]), 1, 0, 0))
+    top.append(_place(depth, shape([LINE + (200,)], [], corners)))
+    island = sprite([top])
+    return b''.join(tags), island
 
 
 def picker_tags(first_id, buttons):
@@ -1269,9 +1303,9 @@ def patch_main_menu(data, map_movie=None):
             break
     # the star and the chosen row's plate: defined, and placed before the first frame is shown
     first = max(pb._char_ids(data)) + 1
-    star_tags, star = emblem_tags(first, map_streets(map_movie))
+    star_tags, star = city_tags(first, map_streets(map_movie))
     pick_tags, pick = picker_tags(star + 1, [b for row in MAIN_ROWS for b in row])
-    cx, cy = MAIN_EMBLEM[:2]
+    cx, cy = MAIN_CITY[:2]
     places = _place(MAIN_FREE[1], star, _scaled(1, cx, cy)) + _place(MAIN_FREE[0], pick, _scaled(1, 0, 0), name=b'mcAlphaPick')
     start = pm.movie_start(data)
     for code, head, body, end in pm.tags(data, start, len(data)):
