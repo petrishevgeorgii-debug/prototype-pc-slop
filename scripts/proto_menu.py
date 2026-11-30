@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 71        # of this script's output (part of the cache key)
+VERSION = 72        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -644,7 +644,7 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta
     if alpha_hud and not beta_hud and BETA_MAIN in movies:      # the alpha mod's main menu: the logo, the list on a plate
         try:
             import proto_alpha
-            out[BETA_MAIN] = proto_alpha.patch_main_menu(out.get(BETA_MAIN) or movies[BETA_MAIN])
+            out[BETA_MAIN] = proto_alpha.patch_main_menu(out.get(BETA_MAIN) or movies[BETA_MAIN], movies.get(ALPHA_MAP))
         except (ValueError, StopIteration, IndexError, KeyError, struct.error):
             pass  # another build of the main menu: it keeps its layout
     if alpha_hud and not beta_hud:      # ... its pause list, in the HUD's hand

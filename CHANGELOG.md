@@ -5,7 +5,14 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b104 that led to it, newest first:
+The test builds b1-b105 that led to it, newest first:
+
+### Changed (b105)
+- **The Alpha HUD: a main menu of its own** (asked for: "change the alpha's main menu completely, it still looks strange; do it all as you like, only make it really interesting"). The game's menu was only laid out anew till now (b98: the logo at the top in the middle, the list on a plate); now it is drawn for the alpha (`patch_main_menu` in `scripts/proto_alpha.py`), over the game's own film behind the menu, which stays.
+  - **On the left**: the logo, under it the list, the texts' left edges in one line. The chosen row is a dark plate between two pale lines with the HUD's mark at its head; it glides to the row chosen (a script of its own each frame finds the button lit, frame 2 of the game's protoButton, and goes a third of the way to it), and is not shown while none is. The screen's title ("Main menu") is not shown.
+  - **On the right**: the minimap's star from the HUD, two and a half times its size. Through its window Manhattan drifts slowly round midtown and turns a little as it goes (the pause map's streets, white on dark as the HUD's, a little dimmed; a turn in 48 seconds), with three events' marks and two objectives' that pulse; a radar's sweep goes round over it every 6 seconds; the player's arrow in the middle; the star's skin, fainter than the HUD's so the film shows through, breathes (swells by 2% and back every 3 seconds).
+  - **Not changed**: the loading screen, the game's buttons themselves (their texts, sounds and what they do), the profile's name. Without the pause map's movie the window is shown without the city.
+  - **Checked here**: the menu drawn from the movie as made, over frames of the game's film with the menu's shader, the plate on each row; `tests/test_proto_alpha.py` (the list, the logo, the title gone, the plate's place, bounds and script, the star's parts, its mask, the breath, the drift and the sweep, the shapes' styles).
 
 ### Removed (b104)
 - **Cut content: Spines taken out again** (said of b103 before it was tried: "forget the spines, take them out"). The launcher's switch, the script's letter `s` and its part of the port's script in the game's Lua, their tests and the release notes' line are gone; nothing of the game's own spines was ever changed.

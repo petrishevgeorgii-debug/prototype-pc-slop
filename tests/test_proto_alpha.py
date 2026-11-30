@@ -663,6 +663,9 @@ class WheelTests(unittest.TestCase):
         self.assertTrue(a == 180 and r > g > b and g > 0.6 * r, (r, g, b, a))
 
 
+HEAD_MENU = b'GFX\x08' + b'\0\0\0\0' + b'\x08\0' + struct.pack('<HH', 0x1e00, 1)
+
+
 def main_menu(free=True):
     """The main menu's main timeline as the game's: the logo and its glow shown and gone, a
     column, the bracket (mcMenu), the column's second copy, the buttons down the left."""
@@ -677,6 +680,9 @@ def main_menu(free=True):
         body += placed(27 + i, 60, (S, S, 0, 0, 5517, 7795 - 582 * max(0, i - (1 if i > 1 else 0))), name=name)
     if not free:
         body += placed(26, 60, (S, S, 0, 0, 0, 0))
+    a = pm.Asm()
+    a.push('title', pa.MAIN_TITLE); a.op('SetVariable')
+    body += pm.tag(12, a.bytes() + b'\0')
     body += SHOW + placed(17, None, None, cx=clear, move=1) + placed(19, None, None, cx=clear, move=1) + SHOW
     return pm.with_length(head + body + END)
 
@@ -692,7 +698,7 @@ class MainMenuTests(unittest.TestCase):
     def at(self, name=None, depth=None, frame=0):
         return next(f for f in self.frames[frame] if (name and f.get('name') == name) or (depth is not None and f['depth'] == depth))
 
-    def test_the_list_is_in_the_middle_one_row_under_the_other(self):
+    def test_the_list_is_on_the_left_one_row_under_the_other(self):
         left, top, step = pa.MAIN_LIST
         dx, dy = pb.MAIN_TEXT
         for row, names in enumerate(pa.MAIN_ROWS):
@@ -701,42 +707,80 @@ class MainMenuTests(unittest.TestCase):
                 self.assertAlmostEqual(f['matrix'][4] / 20 + dx, left, delta=0.06, msg=name)        # its text's left edge
                 self.assertAlmostEqual(f['matrix'][5] / 20 + dy, top + row * step, delta=0.06, msg=name)
                 self.assertEqual(f['matrix'][:2], (65536, 65536))
-        self.assertTrue(400 < left < 640 and 300 < top < 400)
+        self.assertTrue(80 < left < 300 and 250 < top < 400)
 
-    def test_the_logo_stays_and_the_bracket_and_the_columns_are_not_shown(self):
+    def test_the_logo_stays_over_the_list_and_the_bracket_and_the_columns_are_not_shown(self):
         logo = self.at(depth=17)
         self.assertAlmostEqual(logo['matrix'][4] / 20, pa.MAIN_LOGO[0], delta=0.06)
         self.assertAlmostEqual(logo['matrix'][5] / 20, pa.MAIN_LOGO[1], delta=0.06)
         self.assertAlmostEqual(logo['matrix'][1] / 65536, pa.MAIN_LOGO[2], places=3)
         self.assertEqual(self.at(depth=17, frame=1)['cx'], ((256, 256, 256, 256), None))            # at rest: there (the game's: gone)
-        self.assertLess(pa.MAIN_LOGO[1] + 64 * pa.MAIN_LOGO[2], pa.main_plate()[1])                 # above the plate
+        self.assertLess(pa.MAIN_LOGO[1] + 40 * pa.MAIN_LOGO[2], pa.MAIN_LIST[1] + pa.MAIN_PICK[2])  # above the list
         glow = self.at(depth=19)                                                                    # the glow goes with it
         self.assertAlmostEqual(glow['matrix'][4] / 20 - logo['matrix'][4] / 20, (12692 - 12802) / 20 * pa.MAIN_LOGO[2] / 1.16, delta=0.1)
         for depth in (21, 23, 25):
             self.assertEqual(self.at(depth=depth)['cx'][0][3], 0, depth)
 
-    def test_a_dark_plate_between_two_pale_lines_holds_the_list(self):
-        x0, y0, x1, y1 = pa.main_plate()
-        plate, upper, lower = (self.at(depth=d) for d in pa.MAIN_FREE)
-        square = max(pb._char_ids(self.game)) + 1
-        self.assertEqual({plate['char'], upper['char'], lower['char']}, {square})
-        tag = pa.shape_tag(self.made, square)
-        self.assertEqual(pa.shape_polygon(self.made[tag[1]:tag[2]]), [(0, 0), (20, 0), (20, 20), (0, 20)])
-        self.assertEqual((plate['matrix'][0] / 65536, plate['matrix'][1] / 65536), (x1 - x0, y1 - y0))
-        self.assertEqual((plate['matrix'][4] / 20, plate['matrix'][5] / 20), (x0, y0))
-        self.assertEqual(tint_of(plate), (pa.PLATE_DARK[0], pa.MAIN_PLATE_ALPHA))
-        for line, y in ((upper, y0), (lower, y1)):
-            self.assertEqual(tint_of(line)[0], pa.LINE)
-            self.assertAlmostEqual(line['matrix'][5] / 20 + pa.MAIN_LINE / 2, y, delta=0.06)
-            self.assertAlmostEqual(line['matrix'][1] / 65536, pa.MAIN_LINE, places=3)
-        self.assertTrue(pa.MAIN_FREE[0] < 27 <= 33 < pa.MAIN_FREE[1] < pa.MAIN_FREE[2])                 # the plate under the buttons, the lines over
-        # the shown rows' texts are on the plate, in from its left edge
-        left, top, step = pa.MAIN_LIST
-        self.assertTrue(x0 + 20 < left < x1 - 200)
-        self.assertTrue(y0 < top + 8 and top + (pa.MAIN_SHOWN - 1) * step + 23 < y1)
-        self.assertAlmostEqual((x0 + x1) / 2, 640, delta=0.5)                                       # in the screen's middle
+    def test_the_title_is_not_shown(self):
+        self.assertIn(pa.MAIN_TITLE.encode(), self.game)
+        self.assertNotIn(pa.MAIN_TITLE.encode(), self.made)
+
+    def test_the_chosen_rows_plate_follows_the_lit_button_under_the_buttons(self):
+        pick = self.at(name=b'mcAlphaPick')
+        self.assertEqual(pick['depth'], pa.MAIN_FREE[0])
+        self.assertTrue(23 < pick['depth'] < 27)                                                    # over the bracket, under the buttons
+        self.assertEqual(pick['matrix'][4:], (0, 0))
+        frames = frames_of(self.made, pick['char'])
+        self.assertEqual(len(frames), 3)                                                            # two shown (and the end)
+        plate = frames[0][0]['char']
+        x0, x1, y0, y1 = pa.shape_bounds(self.made, plate)
+        dx, dy = pb.MAIN_TEXT
+        self.assertEqual((x0, x1), pa.MAIN_PICK[:2])                                                # on the screen
+        self.assertEqual((y0, y1), (pa.MAIN_PICK[2] + dy, pa.MAIN_PICK[3] + dy))                    # from the button's place
+        self.assertTrue(x0 < pa.MAIN_LIST[0] < x1)
+        # its script, every frame: the lit button found by its frame, the plate eased to it
+        tag = [(c, b, e) for c, _, b, e in pm.tags(self.made, pm.movie_start(self.made), len(self.made)) if c == 39
+               and struct.unpack_from('<H', self.made, b)[0] == pick['char']][0]
+        code = [self.made[b:e] for c, _, b, e in pm.tags(self.made, tag[1] + 4, tag[2]) if c == 12]
+        self.assertEqual(len(code), 2)
+        for name in (n for row in pa.MAIN_ROWS for n in row):
+            self.assertIn(name.encode() + b'\0', code[0])
+        for word in (b'_currentframe', b'_parent', b'_visible', b'_y'):
+            self.assertIn(word + b'\0', code[0])
+
+    def test_the_star_holds_the_city_going_round(self):
+        import test_proto_alpha_screens as screens
+        made = pa.patch_main_menu(self.game, screens.map_movie())
+        star = next(f for f in frames_of(made)[0] if f['depth'] == pa.MAIN_FREE[1])
+        self.assertEqual(star['matrix'][4:], tuple(round(v * 20) for v in pa.MAIN_EMBLEM[:2]))
+        self.assertLess(star['depth'], 17)                                                          # under the logo and the list
+        frames = frames_of(made, star['char'])
+        self.assertEqual(len(frames) - 1, pa.MAIN_BREATH[0])                                        # the skin breathes
+        first = {f['depth']: f for f in frames[0]}
+        self.assertEqual(first[2]['clip'], 6)                                                       # the window's mask over the city and the sweep
+        self.assertEqual(sorted(first), [1, 2, 3, 5, 7, 8, 9])
+        self.assertEqual(first[3]['cx'], (pa.MAIN_MAP_TINT, None))
+        swells = [f['matrix'][0] / 65536 for frame in frames[1:-1] for f in frame if f['depth'] == 8]
+        self.assertTrue(min(swells) >= 1 and abs(max(swells) - 1 - pa.MAIN_BREATH[1]) < 0.001)
+        drift = frames_of(made, first[3]['char'])
+        self.assertEqual(len(drift) - 1, pa.MAIN_MAP[3])
+        moves = {(f['matrix'][4], f['matrix'][5]) for frame in drift[:-1] for f in frame}
+        self.assertGreater(len(moves), pa.MAIN_MAP[3] // 2)                                         # it goes round
+        sweep = frames_of(made, first[5]['char'])
+        self.assertEqual(len(sweep) - 1, pa.MAIN_SWEEP[0])
+        # without the map: the window without the city
+        alone = {f['depth'] for f in frames_of(self.made, self.at(depth=pa.MAIN_FREE[1])['char'])[0]}
+        self.assertNotIn(3, alone)
         self.assertTrue(pa.has_main_menu(self.made))
         self.assertFalse(pa.has_main_menu(self.game))
+
+    def test_a_styled_shape_has_its_fills_and_bounds(self):
+        body = pa.styled_shape(7, [(1, 2, 3, 4), (5, 6, 7, 8)], [(1.5, (9, 9, 9, 9))],
+                               [([(0, 0), (200, 0), (200, 100), (0, 100)], 1, 0, 1), ([(20, 20), (40, 20), (40, 40)], 0, 1, 0)])
+        data = pm.with_length(HEAD_MENU + pm.tag(32, body) + END)
+        self.assertEqual(pa.shape_bounds(data, 7), (0, 10, 0, 5))
+        self.assertIn(b'\0\x01\x02\x03\x04\0\x05\x06\x07\x08', body)
+        self.assertIn(struct.pack('<H', 30) + bytes((9, 9, 9, 9)), body)
 
     def test_a_menu_laid_out_otherwise_is_left(self):
         with self.assertRaises(ValueError):

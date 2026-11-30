@@ -964,35 +964,280 @@ def _meter_icon(original):
     return f
 
 
-# ---- the main menu's layout
+# ---- the main menu
 #
 # The game's main menu is a list down the left edge in a bracket of fine red lines, the logo shown
-# once as the menu comes in and gone at rest. The alpha's is in the HUD's hand, as its health
-# bar: the logo stays, in the middle of the upper half, and under it the list lies on a dark
-# plate between two pale lines, in the middle of the screen (the buttons are the game's own,
-# shared with its other menus, so their texts stay set from the left; the bracket and the
-# column behind the game's list are not shown). The plate and the lines are drawn in the movie
-# itself. Positions in the screen's 1280 x 720.
-MAIN_LOGO = (640.0, 204.0, 0.80)        # the logo's middle and scale
-MAIN_LIST = (506.0, 330.0, 31.0)        # the list: its texts' left edge, the first row's top, a row
+# once as the menu comes in and gone at rest, over the game's film of the city. The alpha's (b105;
+# b84-b104 had the logo in the middle and the list on one plate under it: "it looks strange all
+# the same, do it all as you like, only make it something really interesting") is the alpha's
+# HUD grown to a menu:
+#  - on the right, the minimap's star nine times its size: the skin with its four arms and pale
+#    edge, the dark ring, and in its window the city's streets white on dark, the pause map's own
+#    (its shape copied from protomap.gfx) going round midtown, turning a little as Alex would,
+#    with the HUD's marks on it and Alex's arrow in the middle; a faint sweep goes round;
+#  - on the left, the logo, and under it the list; the chosen row lies on a dark plate between
+#    two pale lines with the HUD's mark at its head, which slides to the row chosen (a script of
+#    the movie's own reads which button is lit);
+#  - the screen's title ("main menu") is not shown: the logo says it.
+# All of it is drawn in the movie itself (no picture of the game's is needed), in the HUD's bone,
+# white and dark, which the menus' picture leaves as they are. Positions in the screen's 1280 x 720.
+MAIN_LOGO = (300.0, 184.0, 0.92)        # the logo's middle and scale
+MAIN_LIST = (150.0, 292.0, 40.0)        # the list: its texts' left edge, the first row's top, a row
 MAIN_ROWS = (('mcBtnNew',), ('mcBtnContinue',), ('mcBtnOptions',), ('mcBtnExtra',), ('mcBtnQuit', 'mcBtnSwitchProfile'), ('mcBtnDev',))
-MAIN_SHOWN = 5                          # the rows the plate is made for (the last is the developers')
-MAIN_PLATE = (468.0, 812.0)             # the plate's left and right edge
-MAIN_PLATE_ALPHA = 150
+MAIN_PICK = (112.0, 470.0, -6.0, 32.0)  # the chosen row's plate: left, right, top and bottom from its text's top
+MAIN_PICK_EASE = 0.35                   # how much of the way to the row chosen the plate goes in a frame
 MAIN_LINE = 1.6
+MAIN_EMBLEM = (920.0, 390.0, 2.5)       # the star's middle, and its size: the HUD's this many times
+MAIN_MAP = (1.2, (-20.0, 40.0), (95.0, 230.0), 2880, 9.0)  # the map: its scale, the middle and radii of its way round, frames, its turn
+MAIN_BREATH = (180, 0.02)               # the skin's breath: frames, and how much it swells
+MAIN_VEIL = 72                          # the skin's alpha: fainter than the HUD's, the film behind shows
+MAIN_MAP_TINT = (196, 192, 184, 236)    # the city's colour multiplied: its streets not as bright as the HUD's
+MAIN_SWEEP = (360, 64.0, 44)            # the sweep: frames a turn, its width in degrees, its alpha at its edge
+MAIN_MARKS = (((-60.0, -60.0), 'event'), ((50.0, 150.0), 'event'), ((-110.0, 200.0), 'event'),
+              ((30.0, -150.0), 'objective'), ((-70.0, 120.0), 'objective'))   # on the map, in its units
+MAIN_MARK = (11.0, 13.0)                # a mark's plate: its tip on the screen, an event's and an objective's
 MAIN_LOGO_DEPTH, MAIN_GLOW_DEPTH, MAIN_COLUMN_DEPTHS = 17, 19, (21, 25)   # as scripts/proto_beta.py has them
-MAIN_FREE = (26, 36, 37)                # depths of the main timeline nothing is at: the plate (under the buttons), the two lines
+MAIN_FREE = (26, 10)                    # depths of the main timeline nothing is at: the chosen row's plate (under the buttons), the star
+MAIN_TITLE = '$MAIN_MENU'               # the screen's title, not shown
 
 
-def main_plate():
-    """(left, top, right, bottom) of the list's plate."""
-    left, top, step = MAIN_LIST
-    return (MAIN_PLATE[0], top - 4.0, MAIN_PLATE[1], top + (MAIN_SHOWN - 1) * step + 36.0)
+def styled_shape(shape_id, fills, lines, contours):
+    """A DefineShape3 tag's body: `contours` [(points in twips, fill inside, fill outside, line)]
+    of straight edges, the fills and lines numbered from 1 in `fills` [(r, g, b, a)] and `lines`
+    [(width px, (r, g, b, a))], 0 for none. Which side is inside goes by each outline's own turn."""
+    every = [p for c in contours for p in c[0]]
+    xs, ys = [int(round(p[0])) for p in every], [int(round(p[1])) for p in every]
+    w = pb._BitWriter()
+    n = pb._nbits(min(xs), max(xs), min(ys), max(ys))
+    w.u(n, 5)
+    for v in (min(xs), max(xs), min(ys), max(ys)):
+        w.s(v, n)
+    out = bytearray(struct.pack('<H', shape_id) + w.bytes())
+    out += bytes((len(fills),)) + b''.join(b'\0' + bytes(c) for c in fills)
+    out += bytes((len(lines),)) + b''.join(struct.pack('<H', round(width * 20)) + bytes(c) for width, c in lines)
+    fill_bits, line_bits = max(1, len(fills)).bit_length(), max(1, len(lines)).bit_length() if lines else 0
+    w = pb._BitWriter()
+    w.u(fill_bits, 4)
+    w.u(line_bits, 4)
+    for points, inside, outside, line in contours:
+        points = [(int(round(x)), int(round(y))) for x, y in points]
+        area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]))
+        left, right = (inside, outside) if area > 0 else (outside, inside)   # (the left of a clockwise outline is inside)
+        x, y = points[0]
+        w.u(0, 1)
+        w.u(0b01111 if line_bits else 0b00111, 5)       # a move, fill 0, fill 1 (and a line)
+        n = pb._nbits(x, y)
+        w.u(n, 5)
+        w.s(x, n)
+        w.s(y, n)
+        w.u(left, fill_bits)
+        w.u(right, fill_bits)
+        if line_bits:
+            w.u(line, line_bits)
+        for nx, ny in points[1:] + points[:1]:
+            dx, dy = nx - x, ny - y
+            x, y = nx, ny
+            if (dx, dy) == (0, 0):
+                continue
+            n = max(pb._nbits(dx, dy), 2)
+            w.u(0b11, 2)
+            w.u(n - 2, 4)
+            w.u(1, 1)
+            w.s(dx, n)
+            w.s(dy, n)
+    w.u(0, 6)
+    return bytes(out + w.bytes())
 
 
-def patch_main_menu(data):
-    """protomainmenu.gfx in the alpha's layout (see above); raises ValueError when the movie is
-    not laid out as the game's."""
+def _twips(points, k=1.0, x=0.0, y=0.0):
+    return [((px * k + x) * 20, (py * k + y) * 20) for px, py in points]
+
+
+def _circle(radius, n=48, x=0.0, y=0.0):
+    return [(x + radius * math.cos(2 * math.pi * i / n), y + radius * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
+def _place(depth, char, matrix=(65536, 65536, 0, 0, 0, 0), cx=None, name=None, clip=None, move=False):
+    f = {'move': int(move), 'depth': depth}
+    if char is not None:
+        f['char'] = char
+    if matrix is not None:
+        f['matrix'] = matrix
+    if cx is not None:
+        f['cx'] = cx
+    if name is not None:
+        f['name'] = name
+    if clip is not None:
+        f['clip'] = clip
+    return pm.tag(26, pb._build_place(f))
+
+
+def _sprite(sprite_id, frames):
+    """A DefineSprite of `frames`: each a list of whole tags, shown in turn."""
+    body = b''.join(b''.join(tags) + pm.tag(1, b'') for tags in frames) + pm.tag(0, b'')
+    return pm.tag(39, struct.pack('<HH', sprite_id, len(frames)) + body)
+
+
+def _turning(k, degrees, x=0.0, y=0.0):
+    """A place's matrix: scaled `k`, turned `degrees` clockwise on the screen, at (x, y) px."""
+    t = math.radians(degrees)
+    c, s = math.cos(t) * k, math.sin(t) * k
+    return (round(c * 65536), round(c * 65536), round(s * 65536), round(-s * 65536), round(x * 20), round(y * 20))
+
+
+def map_streets(map_movie):
+    """(the body of the pause map's streets shape (a DefineShape4 of colours) with its id at
+    0, its streets white, the park dark), or None when the map is not laid out as the game's."""
+    found = _map_parts(map_movie) if map_movie else None
+    if not found:
+        return None
+    for shape, (fills, lines) in found[1].items():
+        if any(c[:3] in MAP_FILLS for _, c in fills):
+            code, body, end = shape_tag(map_movie, shape)
+            out = bytearray(map_movie[body:end])
+            for offset, colour in fills:
+                new = MAP_STREET if colour[:3] == (46, 41, 31) else MAIN_PARK if colour[:3] == (34, 30, 24) else None
+                if new:
+                    out[offset - body:offset - body + 4] = bytes(new) + b'\xff'
+            for offset, colour in lines:
+                out[offset - body:offset - body + 4] = bytes(MAP_STREET) + b'\xff'
+            struct.pack_into('<H', out, 0, 0)
+            return bytes(out)
+    return None
+
+
+MAIN_PARK = (70, 68, 62)
+
+
+def emblem_tags(first_id, streets=None):
+    """(the tags that define the star and all in it, the star's sprite's id): the HUD's minimap
+    at MAIN_EMBLEM's size, its window holding the city going round (see above). `streets`:
+    map_streets' body, None for a window without the city."""
+    k = MAIN_EMBLEM[2]
+    ids = iter(range(first_id, first_id + 64))
+    tags = []
+
+    def shape(fills, lines, contours):
+        i = next(ids)
+        tags.append(pm.tag(32, styled_shape(i, fills, lines, contours)))
+        return i
+    window = outline(1.0)
+    plate = shape([MAP_BLOCK + (205,)], [], [(_twips(outline(PLATE_SIZE), k), 1, 0, 0)])
+    mask = shape([(255, 255, 255, 255)], [], [(_twips(outline(CLIP), k), 1, 0, 0)])
+    ring = shape([RING[0] + (RING[1],)], [], [(_twips(window, k), 1, 0, 0),
+                                               (_twips(outline(1 - RIM / PLATE_HALF), k), 0, 1, 0)])
+    veil = shape([VEIL[0] + (MAIN_VEIL,)], [(LINE_WIDTH * 0.8, LINE + (LINE_ALPHA,))],
+                 [(_twips(skin(), k), 1, 0, 1), (_twips(window, k), 0, 1, 0)])
+    arrow = shape([WHEEL_WHITE + (255,)], [(1.4, PAUSE_DARK + (255,))],
+                  [(_twips([(0, -12), (8.5, 9), (0, 4.5), (-8.5, 9)]), 1, 0, 1)])
+    # the sweep: slices from its edge back, fainter each
+    r = max(math.hypot(x, y) for x, y in window) * k
+    width, edge = MAIN_SWEEP[1], MAIN_SWEEP[2]
+    slices = 8
+    fills, contours = [], []
+    for i in range(slices):
+        a0, a1 = -90 - width * (i + 1) / slices, -90 - width * i / slices
+        arc = [(0.0, 0.0)] + [(r * math.cos(math.radians(a0 + (a1 - a0) * j / 6)), r * math.sin(math.radians(a0 + (a1 - a0) * j / 6))) for j in range(7)]
+        fills.append(LINE + (max(1, round(edge * (1 - i / slices) ** 1.6)),))
+        contours.append((_twips(arc), i + 1, 0, 0))
+    sweep_shape = shape(fills, [(1.2, LINE + (min(255, edge * 3),))], contours[:1] + [
+        (_twips([(0, 0), (r * math.cos(math.radians(-90)), r * math.sin(math.radians(-90)))] * 1), 0, 0, 1)] + contours[1:])
+    sweep = next(ids)
+    turn = MAIN_SWEEP[0]
+    tags.append(_sprite(sweep, [[_place(1, sweep_shape, _turning(1, 0))]] +
+                        [[_place(1, None, _turning(1, 360 * f / turn), move=True)] for f in range(1, turn)]))
+    # the city: the streets and the HUD's marks on them, going round
+    drift = None
+    if streets:
+        city_shape = next(ids)
+        tags.append(pm.tag(83, struct.pack('<H', city_shape) + streets[2:]))
+        scale, (cx, cy), (rx, ry), frames, turn = MAIN_MAP
+        event = shape([PAUSE_DARK + (240,), WHEEL_WHITE + (255,)], [(1.2 / scale, LINE + (255,))],
+                      [(_plate_points(MAIN_MARK[0] / scale), 1, 0, 1), (_twips(_circle(2.6 / scale, 16)), 2, 0, 0)])
+        goal = shape([WHEEL_WHITE + (255,), PAUSE_DARK + (255,)], [(1.2 / scale, PAUSE_DARK + (255,))],
+                     [(_plate_points(MAIN_MARK[1] / scale), 1, 0, 1), (_twips(_circle(3.0 / scale, 16)), 2, 0, 0)])
+        halo = shape([LINE + (255,)], [], [(_twips(_circle(MAIN_MARK[1] * 1.6 / scale, 40)), 1, 0, 0),
+                                            (_twips(_circle(MAIN_MARK[1] * 1.35 / scale, 40)), 0, 1, 0)])
+        pulse = next(ids)
+        beats = 96
+        tags.append(_sprite(pulse, [[_place(1, halo, _scaled(0.6), cx=((256, 256, 256, 200), None)), _place(2, goal)]] +
+                            [[_place(1, None, _scaled(0.6 + 0.9 * f / beats), cx=((256, 256, 256, round(200 * (1 - f / beats) ** 1.5)), None), move=True)]
+                             for f in range(1, beats)]))
+        layer = next(ids)
+        marks = [_place(2 + i, pulse if kind == 'objective' else event, _scaled(1, x, y)) for i, ((x, y), kind) in enumerate(MAIN_MARKS)]
+        tags.append(_sprite(layer, [[_place(1, city_shape), *marks]]))
+        drift = next(ids)
+        steps = []
+        for f in range(frames):
+            t = 2 * math.pi * f / frames
+            px, py = cx + rx * math.sin(t), cy - ry * math.cos(t) + 0.12 * ry * math.sin(2 * t)
+            degrees = turn * math.sin(t)
+            c, s = math.cos(math.radians(degrees)) * scale, math.sin(math.radians(degrees)) * scale
+            x, y = -(c * px - s * py), -(s * px + c * py)
+            steps.append([_place(1, layer if f == 0 else None, _turning(scale, degrees, x, y), move=f > 0)])
+        tags.append(_sprite(drift, steps))
+    star = next(ids)
+    parts = [_place(1, plate), _place(2, mask, clip=6)]
+    if drift:
+        parts.append(_place(3, drift, cx=(MAIN_MAP_TINT, None)))
+    parts += [_place(5, sweep), _place(7, ring), _place(8, veil), _place(9, arrow)]
+    # the skin breathes: it and the ring swell a little and back (never less than the window, so the
+    # ring's inside is always over the city's edge)
+    beats, swell = MAIN_BREATH
+    frames = [parts] + [[_place(d, None, _scaled(1 + swell * (1 - math.cos(2 * math.pi * f / beats)) / 2), move=True) for d in (7, 8)]
+                        for f in range(1, beats)]
+    tags.append(_sprite(star, frames))
+    return b''.join(tags), star
+
+
+def picker_tags(first_id, buttons):
+    """(the tags that define the chosen row's plate, its sprite's id): a dark plate between two
+    pale lines with the HUD's mark at its head, which goes each frame to the row whose button is
+    lit (frame 2 of the game's protoButton: Highlight), and is not shown while none is."""
+    left, right, top, bottom = MAIN_PICK
+    dx, dy = pb.MAIN_TEXT
+    y0, y1 = top + dy, bottom + dy                         # from the button's own place
+    x0, x1 = left, right                                   # on the screen: the sprite stands at x 0
+    plate = first_id
+    tags = [pm.tag(32, styled_shape(plate, [PAUSE_DARK + (225,), LINE + (240,), WHEEL_WHITE + (255,)], [], [
+        (_twips([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 1, 0, 0),
+        (_twips([(x0, y0), (x1, y0), (x1, y0 + MAIN_LINE), (x0, y0 + MAIN_LINE)]), 2, 0, 0),
+        (_twips([(x0, y1 - MAIN_LINE), (x1, y1 - MAIN_LINE), (x1, y1), (x0, y1)]), 2, 0, 0),
+        (_plate_points(7.5, 0.8)[::-1] and [(px + (x0 + 17) * 20, py + (y0 + y1) / 2 * 20) for px, py in _plate_points(7.5, 0.8)], 3, 0, 0)]))]
+    a = pm.Asm()
+    a.push('t', pm.UNDEF); a.op('SetVariable')
+    for i, name in enumerate(buttons):
+        a.push('_parent'); a.op('GetVariable'); a.push(name); a.op('GetMember')
+        a.push('_currentframe'); a.op('GetMember'); a.push(2); a.op('Equals2', 'Not'); a.branch('If', f'skip{i}')
+        a.push('t'); a.push('_parent'); a.op('GetVariable'); a.push(name); a.op('GetMember'); a.push('_y'); a.op('GetMember')
+        a.op('SetVariable')
+        a.label(f'skip{i}')
+    a.get('t'); a.push(pm.UNDEF); a.op('Equals2', 'Not'); a.branch('If', 'lit')
+    a.push('this'); a.op('GetVariable'); a.push('_visible', False); a.op('SetMember')
+    a.push('seen', False); a.op('SetVariable')
+    a.branch('Jump', 'end')
+    a.label('lit')
+    a.get('seen'); a.branch('If', 'ease')
+    a.push('this'); a.op('GetVariable'); a.push('_y'); a.get('t'); a.op('SetMember')
+    a.push('seen', True); a.op('SetVariable')
+    a.label('ease')
+    # this._y = this._y + (t - this._y) * ease
+    a.push('this'); a.op('GetVariable'); a.push('_y')
+    a.push('this'); a.op('GetVariable'); a.push('_y'); a.op('GetMember')
+    a.get('t'); a.push('this'); a.op('GetVariable'); a.push('_y'); a.op('GetMember'); a.op('Subtract')
+    a.push(MAIN_PICK_EASE); a.parts.append(b'\x0c')       # Multiply
+    a.op('Add2', 'SetMember')
+    a.push('this'); a.op('GetVariable'); a.push('_visible', True); a.op('SetMember')
+    a.label('end')
+    code = pm.tag(12, a.bytes() + b'\0')
+    sprite = first_id + 1
+    tags.append(pm.tag(39, struct.pack('<HH', sprite, 2) + _place(1, plate) + code + pm.tag(1, b'') + code + pm.tag(1, b'') + pm.tag(0, b'')))
+    return b''.join(tags), sprite
+
+
+def patch_main_menu(data, map_movie=None):
+    """protomainmenu.gfx as the alpha's (see above); raises ValueError when the movie is not laid
+    out as the game's. `map_movie`: protomap.gfx, for the city's streets in the star's window."""
     rest, names, used = {}, {}, set()
     start = pm.movie_start(data)
     for code, _, body, end in pm.tags(data, start, len(data)):
@@ -1016,20 +1261,22 @@ def patch_main_menu(data):
         targets[MAIN_GLOW_DEPTH] = pb._compose(pb._compose(logo, pb._inverse(rest[MAIN_LOGO_DEPTH])), rest[MAIN_GLOW_DEPTH])
     gone = tuple(d for d in (*MAIN_COLUMN_DEPTHS, names['mcMenu']) if d in rest)
     data = pb.relayout_root(data, targets, opaque_last=(MAIN_LOGO_DEPTH,), clear=gone)
-    # the plate and its two lines: one white square a unit across, placed three times
-    square = max(pb._char_ids(data)) + 1
-    x0, y0, x1, y1 = main_plate()
-    places = b''
-    for depth, y, tall, tint in ((MAIN_FREE[0], y0, y1 - y0, _tint(PLATE_DARK[0], MAIN_PLATE_ALPHA)),
-                                 (MAIN_FREE[1], y0 - MAIN_LINE / 2, MAIN_LINE, _tint(LINE, 235)),
-                                 (MAIN_FREE[2], y1 - MAIN_LINE / 2, MAIN_LINE, _tint(LINE, 235))):
-        places += pm.tag(26, pb._build_place({'move': 0, 'depth': depth, 'char': square, 'cx': tint,
-                                              'matrix': (round((x1 - x0) * 65536), round(tall * 65536), 0, 0, round(x0 * 20), round(y * 20))}))
-    shape = pm.tag(2, polygon_shape(square, [(0, 0), (20, 0), (20, 20), (0, 20)]))
+    # the screen's title: not shown
+    for _ in range(4):
+        try:
+            data = pm.replace_push(data, lambda a: pm.is_push(a, MAIN_TITLE), lambda v: ['' if x == MAIN_TITLE else x for x in v], 'the title')
+        except ValueError:
+            break
+    # the star and the chosen row's plate: defined, and placed before the first frame is shown
+    first = max(pb._char_ids(data)) + 1
+    star_tags, star = emblem_tags(first, map_streets(map_movie))
+    pick_tags, pick = picker_tags(star + 1, [b for row in MAIN_ROWS for b in row])
+    cx, cy = MAIN_EMBLEM[:2]
+    places = _place(MAIN_FREE[1], star, _scaled(1, cx, cy)) + _place(MAIN_FREE[0], pick, _scaled(1, 0, 0), name=b'mcAlphaPick')
     start = pm.movie_start(data)
     for code, head, body, end in pm.tags(data, start, len(data)):
-        if code == 1:                       # before the main timeline's first frame is shown
-            return pm.with_length(bytes(data[:head]) + shape + places + bytes(data[head:]))
+        if code == 1:
+            return pm.with_length(bytes(data[:head]) + star_tags + pick_tags + places + bytes(data[head:]))
     raise ValueError('a main menu without a frame')
 
 
