@@ -5,7 +5,12 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b101 that led to it, newest first:
+The test builds b1-b102 that led to it, newest first:
+
+### Fixed (b102)
+- **The Alpha HUD: two see-through ovals over and under the minimap** (asked with a screenshot: "what are the see-through ovals over and under the minimap"). They were the dark plate under the map. Since b70 it was the game's picture behind its map drawn anew as the plate; but the game's shape draws that picture twice, as the top half of its ring and the same mirrored under it, each into a rectangle half the shape's height (read from the shape's two bitmap fills: 512 x 256 pixels on 256 x 128 units, the lower one flipped). The round plate came out as two flattened ovals, one over the middle of the map and one under it, their ends out of the window above and below, darker where they overlap.
+  - **The plate is a shape of its own now** (`patch_hud` in `scripts/proto_alpha.py`): the plate's outline at 0.975 of its size (inside the rim, just past the map's mask), in the minimap's own units about the map's middle, dark and half seen through, under the map. The game's picture is not drawn anew any more and not shown (32 HUD pictures for 33).
+  - **Checked here**: the minimap drawn from the movie as made, with the game's shape's two fills, before and after (the ovals as in the screenshot; after, the plate is the window); `tests/test_proto_alpha.py` (the plate's outline, its colour and alpha, its place under the mask, round); loose files and archives.
 
 ### Added (b101)
 - **The Alpha mod: the hunters of the game's early versions** (asked for: "I put a mod for the alpha's hunters in C:\\dev, add it to the port"). The Alpha Brawler Mod (Hunter Face Rework 2.0.1), made for the PC version: the hunter as the early builds' Brawler, brown, in spikes of bone, with a mask of bone for a face and tusks beside it. As Alex's model mods, it is not part of the port and is read where the player keeps it: unpacked into `alpha-models` in the port's folder, or left as its archive unpacks beside the port's folder (`Alpha Brawler Mod ...`).

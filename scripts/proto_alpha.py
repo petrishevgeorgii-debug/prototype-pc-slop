@@ -33,8 +33,7 @@ outline (the game's round mask redrawn as that outline); a dark plate under the 
 island ends the game's map is clear); the overlay's picture larger for the thorns; the
 disguise's and the awareness's discs off the screen; the overlay tinted by the alert as the
 2008 mod's ring is; the health bar (patch_health). Its pictures in fe_ingame (ALPHA_PICTURES,
-ALPHA_FILTERS): the overlay is the skin, its line and the plate's rim; the picture behind the
-map is the plate; the N is clear; the map is white streets on dark; the health bar's emblem is
+ALPHA_FILTERS): the overlay is the skin, its line and the plate's rim; the N is clear; the map is white streets on dark; the health bar's emblem is
 the small star. In fe_permanent (PERMANENT_PICTURES) the zones' colours over the map are clear.
 
 The map's zoom is the engine's (game/p1/minimap.cpp: 220, 160 and 75 hundredths by Alex's speed
@@ -92,8 +91,9 @@ VEIL = ((196, 190, 170), 150)      # the skin: its colour and alpha
 RING = ((30, 24, 21), 235)         # the plate's ring: thin and dark, as the picture's
 MAP_STREET, MAP_BLOCK = (246, 246, 241), (50, 48, 46)
 MAP_ALPHA = (168, 120)             # the blocks' alpha and the water's (the plate under them is see-through too)
-PLATE_DARK = ((18, 17, 16), 128)   # the plate under the map: its colour and alpha
-BEHIND = 'protohud__I1C3.dds'      # the picture behind the game's map (its red lines): the plate
+PLATE_DARK = ((18, 17, 16), 129)   # the plate under the map: its colour and alpha (of 256)
+PLATE_SIZE = 0.975                 # ... its outline: inside the rim's, under the map's mask's edge
+BEHIND = 'protohud__I1C3.dds'      # the picture behind the game's map (its red lines): not shown
 OVERLAY = 'protohud__I1D0.dds'     # the game's ring
 EMBLEM = 'protohud__IF0.dds'       # the health bar's emblem (the hooded head)
 # The map's zoom in hundredths, standing, running and at speed (the game's: 220, 160, 75): the
@@ -351,14 +351,20 @@ def patch_hud(data):
             return True
         return False
     data = pb.edit_places(data, minimap, within)
-    # The plate under the map: the picture behind the map once more, plainly (the game's own
-    # place of it adds its light in red), its middle on the map's.
-    bounds = shape_bounds(data, next(iter(behind))) if len(behind) == 1 else None
+    # The plate under the map: a shape of its own, the plate's outline (in the minimap's own
+    # units) about the map's middle, dark and half seen through. (b70-b101 put the game's
+    # picture behind its map there, drawn anew as the plate: but the game's shape draws that
+    # picture twice, the top half of a ring and the same mirrored under it, each into a
+    # rectangle half the shape's height; the plate came out as two flattened ovals, one over
+    # the map and one under it, their ends out of the window above and below: "what are the
+    # see-through ovals over and under the minimap".)
     depth = max((f['depth'] for f in inside if f['depth'] < masks[0]['depth']), default=0) + 1
-    if bounds and bounds[1] > bounds[0] and bounds[3] > bounds[2] and depth < masks[0]['depth']:
-        x0, x1, y0, y1 = bounds
-        data = pb.add_place(data, minimap, {'move': 0, 'depth': depth, 'char': next(iter(behind)), 'matrix': (
-            65536, 65536, 0, 0, round((ox - (x0 + x1) / 2) * 20), round((oy - (y0 + y1) / 2) * 20))})
+    if depth < masks[0]['depth']:
+        plate = max(pb._char_ids(data)) + 1
+        made = pb._define_at(data, minimap, pm.tag(2, polygon_shape(plate, [(x / k * 20, y / k * 20) for x, y in outline(PLATE_SIZE)])))
+        if made is not data:
+            data = pb.add_place(made, minimap, {'move': 0, 'depth': depth, 'char': plate, 'cx': _tint(*PLATE_DARK),
+                                                'matrix': (65536, 65536, 0, 0, round(ox * 20), round(oy * 20))})
     # The overlay's picture larger, its middle on the map's: the thorns reach past where the
     # game's ring ends.
     at = overlay.get('matrix') or (65536, 65536, 0, 0, 0, 0)
@@ -1769,7 +1775,6 @@ def patch_screen(name, data):
     return data
 
 
-BEHIND_BOUNDS = (-141.0, 115.0, -112.0, 116.0)   # the picture behind the map: its shape in the game's HUD
 
 
 def _mask(size, k, points):
@@ -1841,19 +1846,6 @@ def _frame(size, box):
     return _skin_picture(size, size[0] / (2 * OVERLAY_HALF) / (MINIMAP_SCALE * OVERLAY_SCALE))
 
 
-def _plate(size, box):
-    """The picture behind the map: the dark plate itself, a little inside its rim's edge."""
-    from PIL import Image, ImageFilter
-    x0, x1, y0, y1 = BEHIND_BOUNDS
-    up = 4
-    k = (size[0] / (x1 - x0) / MINIMAP_SCALE * up, size[1] / (y1 - y0) / MINIMAP_SCALE * up)
-    mask = _mask((size[0] * up, size[1] * up), k, outline(0.975))
-    mask = mask.filter(ImageFilter.GaussianBlur(up * 0.6)).resize(size, Image.LANCZOS)
-    out = Image.new('RGBA', size, PLATE_DARK[0] + (0,))
-    out.putalpha(mask.point(lambda v: v * PLATE_DARK[1] // 255))
-    return out
-
-
 def _map(original):
     """The city map as the footage's: white streets as wide as the game draws them (a third of
     their pitch) on dark blocks that are a little see-through, the water more so (the plate is
@@ -1904,7 +1896,6 @@ def _emblem(original):
 ALPHA_PICTURES = {
     OVERLAY: _frame,                    # the minimap's overlay (the game's ring)
     'protohud__I1D3.dds': pb._clear,    # the N
-    BEHIND: _plate,                     # behind the minimap (the game's red lines)
     'protohud__IF3.dds': pb._clear,     # the emblem's red glow
     'protohud__IF8.dds': pb._clear,     # the red scan lines of the emblem and the bar
 }

@@ -98,7 +98,7 @@ def movie(masks=1, bar=True, lines_free=True):
     health = health_bar(lines_free) if bar else sprite(HEALTH, place(1, FLAT))
     body = (image(RING_PICTURE, pa.OVERLAY) + image(BEHIND_PICTURE, pa.BEHIND)
             + shape(RING, RING_PICTURE) + shape(FLAT) + shape(MASK)
-            + sized_shape(BEHIND, BEHIND_PICTURE, pa.BEHIND_BOUNDS)
+            + sized_shape(BEHIND, BEHIND_PICTURE, (-141.0, 115.0, -112.0, 116.0))     # (the game's: two half rings, see patch_hud)
             + sprite(LINES, place(2, BEHIND))
             + sprite(OVERLAY, place(1, FLAT, (-1280, -1280), name=b'mcStrikeTeam'), place(5, RING))
             + sprite(MINIMAP, place(1, LINES, (96, -53), cx=RED_LIGHT),
@@ -174,15 +174,27 @@ class HudTests(unittest.TestCase):
     def test_the_plate_is_under_the_map_and_the_games_red_lines_are_gone(self):
         lines = next(f for f in self.inside if f.get('char') == LINES)
         self.assertEqual(lines['cx'][0][3], 0)                      # the game's own place of it: nothing shown
-        plate = next(f for f in self.inside if f.get('char') == BEHIND)
-        self.assertNotIn('cx', plate)
+        self.assertFalse(any(f.get('char') == BEHIND for f in self.inside))     # (its picture is two half rings: not the plate)
         mask = next(f for f in self.inside if 'clip' in f)
-        self.assertTrue(lines['depth'] < plate['depth'] < mask['depth'])   # under the mask: not cut by it
-        x0, x1, y0, y1 = pa.BEHIND_BOUNDS
-        # the picture's middle on the map's
-        self.assertAlmostEqual(plate['matrix'][4] / 20 + (x0 + x1) / 2, pa.MINIMAP_ORIGIN[0], delta=0.06)
-        self.assertAlmostEqual(plate['matrix'][5] / 20 + (y0 + y1) / 2, pa.MINIMAP_ORIGIN[1], delta=0.06)
-        self.assertEqual(pa.shape_bounds(self.out, BEHIND), pa.BEHIND_BOUNDS)
+        plate = next(f for f in self.inside if lines['depth'] < f['depth'] < mask['depth'])   # under the mask: not cut by it
+        self.assertNotIn(plate['char'], pb._char_ids(movie()))
+        # dark and half seen through, its middle on the map's
+        self.assertEqual(plate['cx'], pa._tint(*pa.PLATE_DARK))
+        self.assertTrue(max(pa.PLATE_DARK[0]) < 30 and 100 < pa.PLATE_DARK[1] < 160)
+        self.assertEqual(plate['matrix'], (65536, 65536, 0, 0, round(pa.MINIMAP_ORIGIN[0] * 20), round(pa.MINIMAP_ORIGIN[1] * 20)))
+        # its outline: the plate's, a little inside the rim and just past the map's mask, in the minimap's units
+        tag = pa.shape_tag(self.out, plate['char'])
+        points = pa.shape_polygon(self.out[tag[1]:tag[2]])
+        want = [(x / pa.MINIMAP_SCALE * 20, y / pa.MINIMAP_SCALE * 20) for x, y in pa.outline(pa.PLATE_SIZE)]
+        self.assertEqual(len(points), len(want))
+        for (x, y), (wx, wy) in zip(points, want):
+            self.assertAlmostEqual(x, wx, delta=0.51)
+            self.assertAlmostEqual(y, wy, delta=0.51)
+        self.assertTrue(pa.CLIP < pa.PLATE_SIZE < 1 - 0.5 * pa.RIM / pa.PLATE_HALF)
+        # as round as the window: as high as it is wide, nothing of it out of the skin's ring
+        xs, ys = [x for x, _ in points], [y for _, y in points]
+        self.assertLess(abs((max(xs) - min(xs)) - (max(ys) - min(ys))), 0.08 * (max(xs) - min(xs)))
+        self.assertLessEqual(max(math.hypot(x, y) for x, y in points) / 20 * pa.MINIMAP_SCALE, max(pa.WINDOW) * pa.PLATE_SIZE + 0.1)
 
     def test_the_overlays_picture_is_larger_with_its_middle_on_the_maps(self):
         rows = {f['depth']: f for f in pb._places(self.out, OVERLAY)}
@@ -424,22 +436,6 @@ class PictureTests(unittest.TestCase):
                 if got[3] > 60:
                     self.assertLess(max(got[:3]) - min(got[:3]), 40, (x, y, got))
 
-    def test_the_plate_is_dark_under_the_map_and_clear_about_it(self):
-        size = (512, 256)
-        plate = pa._plate(size, (0, 0, 512, 256))
-        x0, x1, y0, y1 = pa.BEHIND_BOUNDS
-        kx, ky = size[0] / (x1 - x0) / pa.MINIMAP_SCALE, size[1] / (y1 - y0) / pa.MINIMAP_SCALE
-
-        def at(x, y):
-            return plate.getpixel((round(256 + x * kx), round(128 + y * ky)))
-        for x, y in [(0, 0)] + pa.outline(0.9):                          # dark, and a little see-through
-            r, g, b, a = at(x, y)
-            self.assertTrue(abs(a - pa.PLATE_DARK[1]) < 6 and max(r, g, b) < 30, (x, y, r, g, b, a))
-        for x, y in pa.outline(1.06):                                    # nothing past the rim's outer edge
-            self.assertLess(at(x, y)[3], 12)
-        for corner in ((0, 0), (511, 0), (0, 255), (511, 255)):
-            self.assertEqual(plate.getpixel(corner)[3], 0)
-
     def test_the_map_is_white_streets_on_dark_see_through_blocks(self):
         from PIL import Image
         game = Image.new('RGBA', (96, 96), (0, 0, 0, 0))                 # water
@@ -481,7 +477,7 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(made.getpixel((1, 1))[3], 0)
 
     def test_the_alphas_pictures(self):
-        self.assertEqual(set(pa.ALPHA_PICTURES), {'protohud__I1D0.dds', 'protohud__I1D3.dds', 'protohud__I1C3.dds',
+        self.assertEqual(set(pa.ALPHA_PICTURES), {'protohud__I1D0.dds', 'protohud__I1D3.dds',
                                                   'protohud__IF3.dds', 'protohud__IF8.dds'})
         self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds', 'protohud__IF0.dds', 'protohud__I54.dds',
                                                  *(f'protohud__{n}.dds' for n in ('I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21')),
