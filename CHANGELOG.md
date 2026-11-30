@@ -5,7 +5,13 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b106 that led to it, newest first:
+The test builds b1-b107 that led to it, newest first:
+
+### Added (b107)
+- **The Alpha HUD's main menu: a lead from the chosen row to the island** (made while the user was away: "vibe-code something cool, I'm away for an hour"). When a row is chosen, a pale line draws itself out of the right end of its plate, runs to the island and turns to a place on it, the row's own: one of the island's five marks each (New game: the event by the park; Continue: the objective in midtown; Options: the event on the east side; Extras: the event in the Village; Quit: the objective at the southern tip), where a white sight closes on it (four corners turning in from 45 degrees and 2.4 times the size) and holds, a ring going out from it every 1.2 seconds. Half a second from the row chosen to the sight closed; choosing another row draws the lead again from the start; with no row chosen there is none.
+  - **How**: a sprite of its own on the menu's main timeline (`lead_tags` in `scripts/proto_alpha.py`, at depth 24 over the island, under the buttons), one frame for each row, each holding its own drawing sprite (so going to a frame starts it over), which stops when drawn. The chosen row's plate's script (b105) sends it to the row's frame (`gotoAndStop`) when the row lit changes.
+  - **Checked here**: the menu drawn from the movie as made with the lead on three rows, mid-way and drawn; `tests/test_proto_alpha.py`: the lead's frames, where each part starts and ends (from the plate's edge to the elbow, then to the sight's edge), the sight's place and its closed matrix, the stop; and the plate's script itself run here, frame by frame, by a small ActionScript runner over a stand-in menu (hidden while no button is lit, at the lit button at once, eased to the next one, the lead sent once per row).
+  - **Not checked in the game**: the script's call of the lead (as the plate's own script: neither has been run in the game yet).
 
 ### Changed (b106)
 - **The Alpha HUD's main menu: the whole island instead of the minimap's star** (said of b105 from its pictures: "the idea with the minimap is cool but the doing not so much, do something else"). The list on the left and its gliding plate stay; on the right, in place of the star (`city_tags` in `scripts/proto_alpha.py`, in place of `emblem_tags`):

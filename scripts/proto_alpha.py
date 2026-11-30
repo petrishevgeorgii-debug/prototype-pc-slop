@@ -986,6 +986,9 @@ def _meter_icon(original):
 #  - on the left, the logo, and under it the list; the chosen row lies on a dark plate between
 #    two pale lines with the HUD's mark at its head, which slides to the row chosen (a script of
 #    the movie's own reads which button is lit);
+#  - from the plate a pale lead draws itself out to a place on the island for each row, where a
+#    sight closes on it and holds, its ring going out (the same script sends the lead's sprite to
+#    the row's frame; b107);
 #  - the screen's title ("main menu") is not shown: the logo says it.
 # All of it is drawn in the movie itself (no picture of the game's is needed), in the HUD's bone,
 # white and dark, which the menus' picture leaves as they are. Positions in the screen's 1280 x 720.
@@ -1010,7 +1013,15 @@ MAIN_MARKS = (((-60.0, -280.0), 'event'), ((120.0, 40.0), 'event'), ((-130.0, 33
               ((20.0, -120.0), 'objective'), ((40.0, 520.0), 'objective'))   # on the map, in its units
 MAIN_MARK = (11.0, 13.0)                # a mark's plate: its tip on the screen, an event's and an objective's
 MAIN_LOGO_DEPTH, MAIN_GLOW_DEPTH, MAIN_COLUMN_DEPTHS = 17, 19, (21, 25)   # as scripts/proto_beta.py has them
-MAIN_FREE = (26, 10)                    # depths of the main timeline nothing is at: the chosen row's plate (under the buttons), the island
+MAIN_FREE = (26, 10, 24)                # depths of the main timeline nothing is at: the chosen row's plate (under the buttons), the island, the lead
+# the lead: from the chosen row's plate a line goes out to a place on the island, where a sight
+# closes on it; a place for each row on the screen: one of MAIN_MARKS each, where city_tags puts
+# them with the game's map (its streets' bounds -299.1, 314.7, -500.7, 646.15)
+MAIN_SITES = ((893.4, 169.5), (936.6, 255.9), (990.6, 342.3), (855.6, 498.9), (947.4, 601.5))
+MAIN_ELBOW = 716.0                      # where the lead turns towards the place, on the screen
+MAIN_LEAD = (8, 10, 12, 1.8, 16.0)      # frames the first part draws, the second, the sight closing; the line's width; the sight's size
+MAIN_SIGHT_PULSE = 72                   # frames of the sight's ring going out
+MAIN_LEAD_NAME = 'mcAlphaLead'
 MAIN_TITLE = '$MAIN_MENU'               # the screen's title, not shown
 
 
@@ -1224,7 +1235,7 @@ def city_tags(first_id, streets=None):
     return b''.join(tags), island
 
 
-def picker_tags(first_id, buttons):
+def picker_tags(first_id, buttons, rows=None):
     """(the tags that define the chosen row's plate, its sprite's id): a dark plate between two
     pale lines with the HUD's mark at its head, which goes each frame to the row whose button is
     lit (frame 2 of the game's protoButton: Highlight), and is not shown while none is."""
@@ -1239,13 +1250,22 @@ def picker_tags(first_id, buttons):
         (_twips([(x0, y1 - MAIN_LINE), (x1, y1 - MAIN_LINE), (x1, y1), (x0, y1)]), 2, 0, 0),
         (_plate_points(7.5, 0.8)[::-1] and [(px + (x0 + 17) * 20, py + (y0 + y1) / 2 * 20) for px, py in _plate_points(7.5, 0.8)], 3, 0, 0)]))]
     a = pm.Asm()
+    rows = rows or [0] * len(buttons)
     a.push('t', pm.UNDEF); a.op('SetVariable')
+    a.push('n', 1); a.op('SetVariable')
     for i, name in enumerate(buttons):
         a.push('_parent'); a.op('GetVariable'); a.push(name); a.op('GetMember')
         a.push('_currentframe'); a.op('GetMember'); a.push(2); a.op('Equals2', 'Not'); a.branch('If', f'skip{i}')
+        a.push('n', rows[i] + 2); a.op('SetVariable')                 # the lead's frame: the row's
         a.push('t'); a.push('_parent'); a.op('GetVariable'); a.push(name); a.op('GetMember'); a.push('_y'); a.op('GetMember')
         a.op('SetVariable')
         a.label(f'skip{i}')
+    # the lead: to the frame of the row lit (1: none), when it is another
+    a.get('n'); a.get('last'); a.op('Equals2'); a.branch('If', 'same')
+    a.get('n'); a.push(1); a.push('_parent'); a.op('GetVariable'); a.push(MAIN_LEAD_NAME); a.op('GetMember')
+    a.push('gotoAndStop'); a.op('CallMethod', 'Pop')
+    a.push('last'); a.get('n'); a.op('SetVariable')
+    a.label('same')
     a.get('t'); a.push(pm.UNDEF); a.op('Equals2', 'Not'); a.branch('If', 'lit')
     a.push('this'); a.op('GetVariable'); a.push('_visible', False); a.op('SetMember')
     a.push('seen', False); a.op('SetVariable')
@@ -1267,6 +1287,87 @@ def picker_tags(first_id, buttons):
     sprite = first_id + 1
     tags.append(pm.tag(39, struct.pack('<HH', sprite, 2) + _place(1, plate) + code + pm.tag(1, b'') + code + pm.tag(1, b'') + pm.tag(0, b'')))
     return b''.join(tags), sprite
+
+
+def _ease(t):
+    return 1 - (1 - t) ** 3
+
+
+def _stretched(length, degrees, x, y):
+    """A place's matrix: a line MAIN_LEAD's unit long along x made `length` px, turned `degrees` clockwise, from (x, y)."""
+    t = math.radians(degrees)
+    c, s = math.cos(t), math.sin(t)
+    return (round(c * length * 65536), round(c * 65536), round(s * length * 65536), round(-s * 65536), round(x * 20), round(y * 20))
+
+
+def lead_tags(first_id, rows):
+    """(the tags of the lead, its sprite's id): frame 1 empty, then a frame for each of `rows`
+    rows; each holds a sprite that draws a pale line from the row's plate out to MAIN_ELBOW and on
+    to the row's place on the island (MAIN_SITES), where a sight closes on it and then holds, its
+    ring going out. The plate's script goes to the row's frame (gotoAndStop): each frame's sprite
+    is another, so it draws itself again each time."""
+    ids = iter(range(first_id, first_id + 64))
+    tags = []
+
+    def shape(fills, lines, contours):
+        i = next(ids)
+        tags.append(pm.tag(32, styled_shape(i, fills, lines, contours)))
+        return i
+
+    def sprite(frames):
+        i = next(ids)
+        tags.append(_sprite(i, frames))
+        return i
+    stop = pm.tag(12, b'\x07\0')
+    first, second, close, width, size = MAIN_LEAD
+    line = shape([LINE + (230,)], [], [(_twips([(0, -width / 2), (1, -width / 2), (1, width / 2), (0, width / 2)]), 1, 0, 0)])
+    dot = shape([WHEEL_WHITE + (255,)], [], [(_twips(_circle(2.6, 16)), 1, 0, 0)])
+    arm, w = size * 0.55, 1.8
+    corners = []
+    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+        cx_, cy_ = -sx * size, -sy * size
+        corners.append((_twips([(cx_, cy_), (cx_ + sx * arm, cy_), (cx_ + sx * arm, cy_ + sy * w), (cx_ + sx * w, cy_ + sy * w),
+                                (cx_ + sx * w, cy_ + sy * arm), (cx_, cy_ + sy * arm)]), 1, 0, 0))
+    brackets = shape([WHEEL_WHITE + (255,)], [], corners)
+    ring = shape([WHEEL_WHITE + (255,)], [], [(_twips(_circle(size * 0.9, 40)), 1, 0, 0), (_twips(_circle(size * 0.9 - 1.4, 40)), 0, 1, 0)])
+    beat = MAIN_SIGHT_PULSE
+    sight = sprite([[_place(1, ring, _scaled(0.6), cx=((256, 256, 256, 220), None)), _place(2, brackets), _place(3, dot)]] +
+                   [[_place(1, None, _scaled(0.6 + 1.2 * f / beat), cx=((256, 256, 256, round(220 * (1 - f / beat) ** 2)), None), move=True)]
+                    for f in range(1, beat)])
+    leads = []
+    left, top, step = MAIN_LIST
+    for row in range(rows):
+        tx, ty = MAIN_SITES[min(row, len(MAIN_SITES) - 1)]
+        x0, y0 = MAIN_PICK[1], top + row * step + (MAIN_PICK[2] + MAIN_PICK[3]) / 2      # the plate's right edge, its middle
+        ex = MAIN_ELBOW
+        dx, dy = tx - ex, ty - y0
+        dist = math.hypot(dx, dy)
+        degrees = math.degrees(math.atan2(dy, dx))
+        reach = max(0.0, dist - size * 1.05)               # the line stops at the sight's edge
+        frames = []
+        for f in range(first + second + close + 1):
+            tags_ = []
+            a1 = _ease(min(1.0, (f + 1) / first))
+            tags_.append(_place(1, line if f == 0 else None, _stretched(max(0.01, (ex - x0) * a1), 0, x0, y0), move=f > 0))
+            if f == 0:
+                tags_.append(_place(3, dot, _scaled(1, x0, y0)))
+            if f >= first:
+                a2 = _ease(min(1.0, (f - first + 1) / second))
+                tags_.append(_place(2, line if f == first else None, _stretched(max(0.01, reach * a2), degrees, ex, y0), move=f > first))
+            if f >= first + second - 2:
+                g = min(1.0, (f - first - second + 3) / close)
+                e = _ease(g)
+                tags_.append(_place(4, sight if f == first + second - 2 else None, _turning(2.4 - 1.4 * e, 45 * (1 - e), tx, ty),
+                                    cx=((256, 256, 256, round(256 * min(1.0, g * 1.6))), None), move=f > first + second - 2))
+            frames.append(tags_)
+        frames[-1].append(stop)
+        leads.append(sprite(frames))
+    lead = next(ids)
+    body = [[stop]]
+    for row, s_ in enumerate(leads):
+        body.append(([pm.tag(28, struct.pack('<H', 1))] if row else []) + [_place(1, s_)])
+    tags.append(_sprite(lead, body))
+    return b''.join(tags), lead
 
 
 def patch_main_menu(data, map_movie=None):
@@ -1304,9 +1405,13 @@ def patch_main_menu(data, map_movie=None):
     # the star and the chosen row's plate: defined, and placed before the first frame is shown
     first = max(pb._char_ids(data)) + 1
     star_tags, star = city_tags(first, map_streets(map_movie))
-    pick_tags, pick = picker_tags(star + 1, [b for row in MAIN_ROWS for b in row])
+    buttons = [(b, row) for row, names in enumerate(MAIN_ROWS) for b in names]
+    pick_tags, pick = picker_tags(star + 1, [b for b, _ in buttons], [row for _, row in buttons])
+    lead_tags_, lead = lead_tags(pick + 1, len(MAIN_ROWS))
+    pick_tags += lead_tags_
     cx, cy = MAIN_CITY[:2]
-    places = _place(MAIN_FREE[1], star, _scaled(1, cx, cy)) + _place(MAIN_FREE[0], pick, _scaled(1, 0, 0), name=b'mcAlphaPick')
+    places = (_place(MAIN_FREE[1], star, _scaled(1, cx, cy)) + _place(MAIN_FREE[0], pick, _scaled(1, 0, 0), name=b'mcAlphaPick')
+              + _place(MAIN_FREE[2], lead, name=MAIN_LEAD_NAME.encode()))
     start = pm.movie_start(data)
     for code, head, body, end in pm.tags(data, start, len(data)):
         if code == 1:

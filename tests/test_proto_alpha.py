@@ -687,6 +687,60 @@ def main_menu(free=True):
     return pm.with_length(head + body + END)
 
 
+class Clip(dict):
+    """A movie clip for run_as: its members, and the frames it was sent to."""
+    def __init__(self, **members):
+        super().__init__(members)
+        self.sent = []
+
+
+def run_as(code, this):
+    """Runs a DoAction's ActionScript 2 (the ops the main menu's scripts use) with `this` as the
+    clip it is in (its '_parent' a Clip of the others, its variables its own)."""
+    steps = pm.actions(code, 0, len(code), [])
+    at = {offset: i for i, (offset, *_) in enumerate(steps)}
+    stack, i = [], 0
+    while i < len(steps):
+        offset, op, body, length, values = steps[i]
+        i += 1
+        if op == 0:
+            break
+        elif op == 0x96:
+            stack += values
+        elif op == 0x17:
+            stack.pop()
+        elif op == 0x1C:
+            name = stack.pop()
+            stack.append(this if name == 'this' else this.get(name, pm.UNDEF))
+        elif op == 0x1D:
+            v = stack.pop(); this[stack.pop()] = v
+        elif op == 0x4E:
+            name = stack.pop(); stack.append(stack.pop().get(name, pm.UNDEF))
+        elif op == 0x4F:
+            v = stack.pop(); name = stack.pop(); stack.pop()[name] = v
+        elif op == 0x49:
+            b, a = stack.pop(), stack.pop(); stack.append(a == b and type(a) is type(b) or (a is b))
+        elif op == 0x12:
+            stack.append(not stack.pop())
+        elif op == 0x0B:
+            b, a = stack.pop(), stack.pop(); stack.append(a - b)
+        elif op == 0x0C:
+            b, a = stack.pop(), stack.pop(); stack.append(a * b)
+        elif op == 0x47:
+            b, a = stack.pop(), stack.pop(); stack.append(a + b)
+        elif op == 0x52:
+            name, obj, n = stack.pop(), stack.pop(), stack.pop()
+            args = [stack.pop() for _ in range(int(n))]
+            obj.sent.append((name, *args)); stack.append(pm.UNDEF)
+        elif op in (0x99, 0x9D):
+            jump = struct.unpack('<h', code[body:body + 2])[0]
+            if op == 0x99 or stack.pop():
+                i = at[body + 2 + jump]
+        else:
+            raise AssertionError(f'op {op:#x} not run here')
+    return this
+
+
 class MainMenuTests(unittest.TestCase):
     """The main menu in the alpha's layout (patch_main_menu)."""
 
@@ -780,6 +834,81 @@ class MainMenuTests(unittest.TestCase):
         self.assertEqual(len(alone), len(pa.MAIN_MARKS) + 1)
         self.assertTrue(pa.has_main_menu(self.made))
         self.assertFalse(pa.has_main_menu(self.game))
+
+    def test_a_lead_goes_from_the_chosen_row_to_its_place_on_the_island(self):
+        lead = self.at(name=pa.MAIN_LEAD_NAME.encode())
+        self.assertEqual(lead['depth'], pa.MAIN_FREE[2])
+        self.assertTrue(pa.MAIN_FREE[1] < lead['depth'] < 27)                                      # over the island, under the buttons
+        frames = frames_of(self.made, lead['char'])
+        self.assertEqual(len(frames) - 1, 1 + len(pa.MAIN_ROWS))                                     # none, then a row each
+        self.assertEqual(frames[0], [])
+        leads = [frame[-1]['char'] for frame in frames[1:-1]]
+        self.assertEqual(len(set(leads)), len(pa.MAIN_ROWS))                                        # each another: drawn again
+        first, second, close, width, size = pa.MAIN_LEAD
+        left, top, step = pa.MAIN_LIST
+        for row, char in enumerate(leads):
+            steps = frames_of(self.made, char)
+            self.assertEqual(len(steps) - 1, first + second + close + 1)
+            whole = {}
+            for frame in steps[:-1]:
+                for f in frame:
+                    whole[f['depth']] = {**whole.get(f['depth'], {}), **f}
+            y = top + row * step + (pa.MAIN_PICK[2] + pa.MAIN_PICK[3]) / 2
+            out = whole[1]['matrix']
+            self.assertEqual(out[4:], (round(pa.MAIN_PICK[1] * 20), round(y * 20)))                 # from the plate's edge
+            self.assertAlmostEqual(out[0] / 65536, pa.MAIN_ELBOW - pa.MAIN_PICK[1], delta=0.01)      # to the elbow
+            sight = whole[4]['matrix']
+            site = pa.MAIN_SITES[min(row, len(pa.MAIN_SITES) - 1)]
+            self.assertEqual(sight[4:], (round(site[0] * 20), round(site[1] * 20)))
+            self.assertEqual(sight[:4], (65536, 65536, 0, 0))                                          # closed: as drawn, straight
+            on = whole[2]['matrix']                                                                  # the second part: towards the place
+            dx, dy = site[0] - pa.MAIN_ELBOW, site[1] - y
+            end = (on[4] / 20 + on[0] / 65536, on[5] / 20 + on[2] / 65536)
+            self.assertAlmostEqual(math.hypot(site[0] - end[0], site[1] - end[1]), size * 1.05, delta=0.05)
+            tags = [(c, b, e) for c, _, b, e in pm.tags(self.made, pm.movie_start(self.made), len(self.made)) if c == 39
+                    and struct.unpack_from('<H', self.made, b)[0] == char][0]
+            self.assertIn(pm.tag(12, b'\x07\0'), self.made[tags[1]:tags[2]])                     # it stops when drawn
+        # each place is one of the island's marks, as city_tags puts them with the game's map
+        cx, cy, k = pa.MAIN_CITY
+        ox, oy = -(-299.1 + 314.7) / 2 * k, -(-500.7 + 646.15) / 2 * k
+        marks = {(round(cx + x * k + ox, 1), round(cy + y * k + oy, 1)) for (x, y), _ in pa.MAIN_MARKS}
+        self.assertEqual(set(pa.MAIN_SITES), marks)
+        # the plate's script goes to the row's frame
+        pick = self.at(name=b'mcAlphaPick')
+        self.assertIn(b'gotoAndStop\0', self.made)
+        self.assertIn(pa.MAIN_LEAD_NAME.encode() + b'\0', self.made)
+
+    def test_the_plates_script_follows_the_lit_button_and_sends_the_lead_to_its_row(self):
+        pick = self.at(name=b'mcAlphaPick')
+        tag = [(b, e) for c, _, b, e in pm.tags(self.made, pm.movie_start(self.made), len(self.made)) if c == 39
+               and struct.unpack_from('<H', self.made, b)[0] == pick['char']][0]
+        code = [self.made[b:e] for c, _, b, e in pm.tags(self.made, tag[0] + 4, tag[1]) if c == 12][0]
+        names = [n for row in pa.MAIN_ROWS for n in row]
+        buttons = {n: Clip(_currentframe=1, _y=100.0 + 40 * i) for i, n in enumerate(names)}
+        lead = Clip()
+        parent = Clip(**buttons, **{pa.MAIN_LEAD_NAME: lead})
+        this = Clip(_parent=parent, _y=0.0, _visible=True)
+        this['this'] = this
+        run_as(code, this)                                                  # none lit: hidden, the lead empty
+        self.assertFalse(this['_visible'])
+        self.assertEqual(lead.sent, [('gotoAndStop', 1)])
+        buttons['mcBtnOptions']['_currentframe'] = 2
+        run_as(code, this)                                                  # lit: there at once, the lead to its row
+        self.assertTrue(this['_visible'])
+        self.assertEqual(this['_y'], buttons['mcBtnOptions']['_y'])
+        self.assertEqual(lead.sent[-1], ('gotoAndStop', 2 + 2))
+        run_as(code, this)
+        self.assertEqual(len(lead.sent), 2)                                 # not sent again while it stays
+        buttons['mcBtnOptions']['_currentframe'] = 1
+        buttons['mcBtnSwitchProfile']['_currentframe'] = 2                  # the quit's row
+        y0 = this['_y']
+        run_as(code, this)                                                  # eased a part of the way
+        target = buttons['mcBtnSwitchProfile']['_y']
+        self.assertAlmostEqual(this['_y'], y0 + (target - y0) * pa.MAIN_PICK_EASE)
+        self.assertEqual(lead.sent[-1], ('gotoAndStop', 4 + 2))
+        for _ in range(60):
+            run_as(code, this)
+        self.assertAlmostEqual(this['_y'], target, places=3)
 
     def test_a_spread_grows_and_fades_from_where_it_starts(self):
         spread = ((0, 0), 10.0, 10, 5, 4, 0)
