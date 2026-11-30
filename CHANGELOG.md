@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b111 that led to it, newest first:
+The test builds b1-b112 that led to it, newest first:
+
+### Changed (b112)
+- **The Alpha picture: the infected zones in golden light** (asked for: "do something cool"). The earliest footage fights its battles (Times Square with tanks, smoke and the infected) in the same golden light as the rest of the city; the game turns its infected zones red: a red sky, a red fog, the picture graded red. With the Alpha picture on, the game's Infected time-of-day layer is no longer registered (the patch the 2008 picture has had since b25, "Beta 2008 - No Zone Colour", one byte, now on with THEORDER_LOOK=alpha too, `run.py`): in the zones the alpha's grade lies over the city's own light, as everywhere. The goo, the hives and the infected keep their own red. With the remaster picture on, as before (it comes first, and keeps the red zones).
 
 ### Removed (b111)
 - **Alpha streets taken out** (said of b110: the infected already come into the ordinary streets in the game itself, so the switch added nothing). The launcher's switch, the script's letter `i` and its part of the port's script in the game's Lua, their tests and the release notes' lines are gone.

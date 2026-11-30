@@ -120,7 +120,7 @@
     </Metadata>
     <Metadata Title="Prototype"
               Name="Beta 2008 - No Zone Colour"
-              Note="The 2008 beta mod: the infected zones keep the city's own light and colours (the game's Infected time-of-day layer, which tints sky, fog and picture red there, is not registered). Turned on with the mod's 2008 picture."
+              Note="The 2008 beta mod: the infected zones keep the city's own light and colours (the game's Infected time-of-day layer, which tints sky, fog and picture red there, is not registered). Turned on with the 2008 picture, and with the alpha mod's picture."
               Author="prototype-port"
               PatchVer="1.0"
               AppVer="01.00"
