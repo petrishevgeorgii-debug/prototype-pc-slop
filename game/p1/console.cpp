@@ -178,6 +178,8 @@ void Run(const TheOrderGameMenu* menu, const char* command) {
 // is its picture over the game's own running clock: the hour is read for the presenter alone. (Until
 // b93 'h' sent Alex's health too, for a red opening that closed in on the picture as he was
 // hurt: it came up over the game's scenes, and was asked to be taken out.)
+// 'i' is the alpha mod's streets: infected walkers about the city's ordinary streets, as the
+// earliest footage has them (below).
 const char kBeta[] = R"LUA(
 __port_beta = function(flags)
   local B = __port_beta_state
@@ -381,6 +383,76 @@ __port_beta = function(flags)
           now, read(tod_GetSpeed), read(tod_GetDayLength))
       end
     end
+  end
+  -- The alpha mod's streets (i): in the earliest footage the infected run about the city's
+  -- ordinary streets among its people and its traffic, and Alex fights them there; in the game
+  -- they keep to their zones. Now and then (every 6 to 11 seconds, from 20 seconds in), while
+  -- the game is in free roam (fre_IsFreeRoamActive: not in a mission) and fewer than six of
+  -- them are about, an infected walker comes (ai_SpawnInfectedPedestrian, the game's own) by a
+  -- passer-by near the camera (ai_GetClosestCharacterToCamera: on the pavement) or, without
+  -- one, ahead of Alex as the camera looks (20 to 35 metres, where the walkers' map has a
+  -- place: ai_CheckNavmeshArea). Each is left to the game once out of sight
+  -- (ai_DeleteWhenOffCamera). What it did goes to the log once.
+  if string.find(flags, 'i', 1, true) and PLAYER_1 and ai_SpawnInfectedPedestrian and go_GetPosition and Vector then
+    try(function()
+      local C = B.streets
+      if not C then C = { about = {}, next = t + 20, tries = 0 }; B.streets = C end
+      if t < C.next - 60 then C.next = t + 20 end           -- (the clock went back: a new game)
+      local about = {}
+      for _, h in ipairs(C.about) do
+        local ok, valid = pcall(go_IsValid, h)
+        local ok2, dead = true, false
+        if go_IsDead then ok2, dead = pcall(go_IsDead, h) end
+        if ok and valid and ok2 and not dead then about[#about + 1] = h end
+      end
+      C.about = about
+      if t < C.next then return end
+      C.next = t + 1                                          -- nothing came: again in a second
+      if not fre_IsFreeRoamActive or not fre_IsFreeRoamActive() then return end
+      if go_IsDead and go_IsDead(PLAYER_1) then return end
+      if #about >= 6 then return end
+      local p = go_GetPosition(PLAYER_1)
+      local r = util_GetRandomFloat and util_GetRandomFloat() or math.random()
+      local at, by = nil, nil
+      if ai_GetClosestCharacterToCamera then
+        local ok, near = pcall(ai_GetClosestCharacterToCamera)
+        if ok and near then
+          local q = go_GetPosition(near)
+          local dx, dy, dz = q.x - p.x, q.y - p.y, q.z - p.z
+          local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+          local infected = go_IsFactionInfected and go_IsFactionInfected(near)
+          if d > 8 and d < 70 and not infected then at, by = Vector(q.x + 1.2, q.y, q.z + 1.2), 'by a passer-by' end
+        end
+      end
+      if not at and cm_GetCurrentInGameCameraPosition then
+        local c = cm_GetCurrentInGameCameraPosition()
+        local dx, dz = p.x - c.x, p.z - c.z
+        local n = math.sqrt(dx * dx + dz * dz)
+        if n > 0.5 then
+          local turn = math.rad(-40 + 80 * r)
+          local fx, fz = dx / n, dz / n
+          fx, fz = fx * math.cos(turn) - fz * math.sin(turn), fx * math.sin(turn) + fz * math.cos(turn)
+          local d = 20 + 15 * r
+          local v = Vector(p.x + fx * d, p.y, p.z + fz * d)
+          if not ai_CheckNavmeshArea or ai_CheckNavmeshArea(v) then at, by = v, 'ahead of Alex' end
+        end
+      end
+      if not at then
+        C.tries = C.tries + 1
+        if C.tries == 10 then B.say = 'Alpha: the streets: no place for an infected found ten times running' end
+        return
+      end
+      local h = ai_SpawnInfectedPedestrian(at, false)
+      if not h then return end
+      C.tries = 0
+      about[#about + 1] = h
+      if ai_DeleteWhenOffCamera then pcall(ai_DeleteWhenOffCamera, h) end
+      C.next = t + 6 + 5 * r
+      C.made = (C.made or 0) + 1
+      if C.made == 1 then
+        B.say = string.format('Alpha: the streets: an infected %s at %.1f %.1f %.1f', by, at.x, at.y, at.z)
+      end
+    end)
   end
   local say = nil
   if #errors > 0 then say = table.concat(errors, '; ')
