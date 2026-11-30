@@ -219,5 +219,74 @@ print('lines ' .. #said)
         self.assertEqual(int(out['lines']), 600)
 
 
+
+# The game's side for the spines: Alex's transformation, which go_SetDesiredTransformation changes
+# when the game takes the one asked for (`take`), and what was asked.
+SPINES = r"""
+local alexWears, take, asked = 'Alex', false, {}
+function go_MatchTransformationDescriptionName(who, name, flag) return who == PLAYER_1 and flag == true and name == alexWears end
+function go_SetDesiredTransformation(who, slot, name, now)
+  asked[#asked + 1] = slot .. ' ' .. name .. ' ' .. tostring(now)
+  if take then alexWears = name end
+end
+local function tell(name)
+  print(name .. ' ' .. alexWears .. ' ' .. #asked .. ' ' .. (asked[#asked] or 'none'))
+  for i, line in ipairs(said) do print(name .. '-said-' .. i .. ' ' .. line) end
+  said = {}
+end
+"""
+
+
+@unittest.skipUnless(LUA, 'no Lua on this machine')
+class SpinesTests(unittest.TestCase):
+    def test_the_armour_chosen_alex_is_asked_to_wear_the_spines(self):
+        out = run(SPINES + """
+frames('s', 30)
+tell('alex')
+alexWears = 'AlexArmour'; take = true
+frames('s', 30)
+tell('taken')
+alexWears = 'AlexShield'
+frames('s', 30)
+tell('shield')
+alexWears = 'AlexArmour'
+frames('s', 30)
+tell('again')
+""")
+        self.assertEqual(out['alex'], 'Alex 0 none')                         # nothing asked while he is not in the armour
+        self.assertEqual(out['alex-said-1'], "Spines: on, in the armour's place")
+        self.assertEqual(out['taken'], 'AlexSpines 1 Defense AlexSpines true')   # the defense's slot, at once, as the game's missions do
+        self.assertTrue(out['taken-said-1'].startswith('Spines: the armour was chosen: Alex is asked to wear the spines (1)'))
+        self.assertTrue(out['taken-said-2'].startswith('Spines: Alex wears the spines'))
+        self.assertEqual(out['shield'], 'AlexShield 1 Defense AlexSpines true')  # the shield is left alone
+        self.assertEqual(out['shield-said-1'], 'Spines: Alex is out of the spines')
+        self.assertEqual(out['again'], 'AlexSpines 2 Defense AlexSpines true')   # the armour again: the spines again
+
+    def test_not_taken_three_times_the_armour_stays(self):
+        out = run(SPINES + """
+alexWears = 'AlexArmour'
+frames('s', 60 * 15)
+tell('refused')
+frames('s', 60 * 15)
+tell('later')
+""")
+        self.assertEqual(out['refused'], 'AlexArmour 3 Defense AlexSpines true')     # asked three times, three seconds apart
+        self.assertEqual(out['refused-said-5'], 'Spines: the game did not take them three times: the armour stays')
+        self.assertEqual(out['later'], 'AlexArmour 3 Defense AlexSpines true')       # and not again
+
+    def test_without_the_switch_or_the_games_calls_nothing_is_asked(self):
+        out = run(SPINES + """
+alexWears = 'AlexArmour'; take = true
+frames('a', 60)
+tell('off')
+go_SetDesiredTransformation = nil
+frames('s', 60)
+tell('nocall')
+""")
+        self.assertTrue(out['off'].startswith('AlexArmour 0 none'))
+        self.assertTrue(out['nocall'].startswith('AlexArmour 0 none'))
+        self.assertNotIn('Spines', ' '.join(v for k, v in out.items() if k.startswith('nocall-said')))
+
+
 if __name__ == '__main__':
     unittest.main()
