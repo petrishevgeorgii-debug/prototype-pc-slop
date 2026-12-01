@@ -180,6 +180,14 @@ the result is capped at the top plus critical mass (`+0x1dc`). The trainer sends
 `go_SetHealth(PLAYER_1, 98765)`, a marker its replacement of that vtable slot turns into the
 health setter (`0x1258c0`) with the cap itself.
 
+Slow motion: the game's own `go_SlowMotion(scale)` (its death scenes call it with 0.15 and 0.02,
+and 1.0 after): 0.5 or 0.25, asked for again every ten frames in play (the game puts 1.0 back
+after its own slow scenes), 1.0 when switched off. The hour: `tod_SetTimeOfDay` with the clock
+stopped (`tod_SetSpeed(0)`; the speed it had is given back when the row goes back to the game's),
+set again whenever something moves it; `__port_tod_hold` tells the mods' script (`console.cpp`) to
+read the hour and not keep its own (the alpha's evening). The signatures (one float each, nothing
+back) are those the game gives its Lua.
+
 ## The frame's last submit (`game/p1/frame_submit.cpp`)
 
 `ProtoMidgroundZPass` kicks the frame so far (the shadow maps and the depth pre-pass) to the GPU

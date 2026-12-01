@@ -43,7 +43,8 @@ void Set(int row, int index) {
         switches[row] = index ? 1 : 0;
         return;
     }
-    switches[row] = index ? 1 : 0;
+    // The switches: off or on; the pace and the hour: which of their choices.
+    switches[row] = row == THEORDER_TRAINER_SLOW || row == THEORDER_TRAINER_HOUR ? index : (index ? 1 : 0);
 }
 
 int TakeRequests() {

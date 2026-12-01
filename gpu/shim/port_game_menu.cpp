@@ -366,6 +366,8 @@ const char* TrainerLabel(int row) {
     case THEORDER_TRAINER_CRITICAL_MASS: return T("INFINITE CRITICAL MASS", "БЕСКОНЕЧНАЯ КРИТ. МАССА");
     case THEORDER_TRAINER_EP: return T("EVOLUTION POINTS", "ОЧКИ ЭВОЛЮЦИИ");
     case THEORDER_TRAINER_UNLOCK: return T("ALL POWERS AND UPGRADES", "ВСЕ СПОСОБНОСТИ");
+    case THEORDER_TRAINER_SLOW: return T("SLOW MOTION", "ЗАМЕДЛЕНИЕ ВРЕМЕНИ");
+    case THEORDER_TRAINER_HOUR: return T("TIME OF DAY", "ВРЕМЯ СУТОК");
     default: return "";
     }
 }
@@ -374,7 +376,25 @@ const char* TrainerChoice(int row, int index) {
     switch (row) {
     case THEORDER_TRAINER_EP: return index ? T("+100,000 ADDED", "+100 000 ДОБАВЛЕНО") : T("ADD 100,000", "ДОБАВИТЬ 100 000");
     case THEORDER_TRAINER_UNLOCK: return index ? T("UNLOCKED", "ОТКРЫТО") : T("UNLOCK", "ОТКРЫТЬ");
+    case THEORDER_TRAINER_SLOW: {
+        static const char* const en[] = {"OFF", "HALF SPEED", "QUARTER SPEED"};
+        static const char* const ru[] = {"ВЫКЛ", "В 2 РАЗА", "В 4 РАЗА"};
+        return index >= 0 && index < 3 ? T(en[index], ru[index]) : "";
+    }
+    case THEORDER_TRAINER_HOUR: {
+        static const char* const en[] = {"AS THE GAME", "MORNING", "NOON", "EVENING", "NIGHT"};
+        static const char* const ru[] = {"КАК В ИГРЕ", "УТРО", "ПОЛДЕНЬ", "ВЕЧЕР", "НОЧЬ"};
+        return index >= 0 && index < 5 ? T(en[index], ru[index]) : "";
+    }
     default: return OnOff(index);
+    }
+}
+
+int TrainerChoices(int row) {
+    switch (row) {
+    case THEORDER_TRAINER_SLOW: return 3;
+    case THEORDER_TRAINER_HOUR: return 5;
+    default: return 2;
     }
 }
 
@@ -421,7 +441,7 @@ int Choices(int page, int row) {
     case THEORDER_MENU_VIDEO: return VideoExtra(row) >= 0 ? DisplayChoices(VideoExtra(row)) : VideoChoices(row);
     case THEORDER_MENU_CONTROLLER: return PadChoices(row);
     case THEORDER_MENU_DISPLAY: return DisplayChoices(row);
-    case THEORDER_MENU_TRAINER: return 2;
+    case THEORDER_MENU_TRAINER: return TrainerChoices(row);
     default: return 0;
     }
 }

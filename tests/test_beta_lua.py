@@ -219,5 +219,65 @@ print('lines ' .. #said)
         self.assertEqual(int(out['lines']), 600)
 
 
+    def test_while_the_trainer_keeps_an_hour_the_alphas_evening_only_reads_it(self):
+        out = run("""
+local hour, sets = 22.0, 0
+function tod_GetTimeOfDay() return hour end
+function tod_SetTimeOfDay(h) hour = h; sets = sets + 1 end
+function tod_GetSpeed() return 0 end
+__port_tod_hold = 22.0
+frames('e160', 120)
+print('sets ' .. sets)
+print('last ' .. said[#said])
+__port_tod_hold = nil
+frames('e160', 120)
+print('after ' .. string.format('%.1f', hour))
+""")
+        self.assertEqual(out['sets'], '0')                                  # the trainer's hour stands
+        self.assertTrue(out['last'].startswith('tod 22.00'))                 # and goes to the picture's grade
+        self.assertEqual(out['after'], '16.0')                               # let go: the mod's evening again
+
+
+def trainer_lua(name):
+    """A Lua chunk of game/p1/trainer.cpp (its C string, the pieces joined)."""
+    source = (ROOT / 'game' / 'p1' / 'trainer.cpp').read_text(encoding='utf-8')
+    body = re.search(r'const char ' + name + r'\[\] = (.*?);\n', source, re.S).group(1)
+    return ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', body)).replace('\\"', '"')
+
+
+@unittest.skipUnless(LUA, 'no Lua on this machine')
+class TrainerHourTests(unittest.TestCase):
+    def test_the_hour_is_kept_and_the_clock_given_back(self):
+        hold, free = trainer_lua('kHourHold'), trainer_lua('kHourFree')
+        script = ('local HOLD, FREE = [==[' + hold + ']==], [==[' + free + ']==]\n' + """
+local hour, speed, sets = 12.5, 1.0, 0
+function tod_GetTimeOfDay() return hour end
+function tod_SetTimeOfDay(h) hour = h; sets = sets + 1 end
+function tod_GetSpeed() return speed end
+function tod_SetSpeed(v) speed = v end
+local function hold(h) return (loadstring or load)(string.format(HOLD, h))() end
+print('first ' .. string.format('%.2f', hold(23.0)) .. ' ' .. speed .. ' ' .. tostring(__port_tod_hold))
+hour = 23.4                                   -- a script of the game's moved it
+hold(23.0)
+print('again ' .. string.format('%.2f', hour) .. ' ' .. sets)
+hold(23.0)
+print('still ' .. sets)
+hold(8.0)
+print('other ' .. string.format('%.2f', hour) .. ' ' .. tostring(__port_tod_speed))
+;(loadstring or load)(FREE)()
+print('free ' .. speed .. ' ' .. tostring(__port_tod_hold) .. ' ' .. tostring(__port_tod_speed))
+""")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'hour.lua'
+            path.write_text(script, encoding='utf-8')
+            done = subprocess.run([LUA, str(path)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = dict(line.split(' ', 1) for line in done.stdout.splitlines())
+        self.assertEqual(out['first'], '23.00 0 23.0')                       # the hour set, the clock stopped
+        self.assertEqual(out['again'], '23.00 2')                            # set again when moved
+        self.assertEqual(out['still'], '2')                                  # not while it stands
+        self.assertEqual(out['other'], '8.00 1.0')                           # (the game's speed kept from the first)
+        self.assertEqual(out['free'], '1.0 nil nil')                         # the game's clock given back
+
 if __name__ == '__main__':
     unittest.main()

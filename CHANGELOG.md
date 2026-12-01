@@ -5,7 +5,16 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b112 that led to it, newest first:
+The test builds b1-b113 that led to it, newest first:
+
+### Added (b113)
+- **Trainer: Slow motion and Time of day** (asked for: "add something cool to the port"). Two new rows on the trainer's screen (F1 in game, or the touchpad held), after All powers:
+  - **Slow motion**: Off, Half speed, Quarter speed. The whole game slows, Alex too, as in the game's own slow moments (its death scenes slow the time with the same call, the game's `go_SlowMotion`). Asked for again every ten frames in play, since the game puts its normal pace back after its own slow scenes. Off: the game's pace.
+  - **Time of day**: As the game, Morning (8:00), Noon (13:00), Evening (18:30), Night (23:00). The engine's clock is set to the hour and stopped there (its speed given back when the row returns to As the game), and set again whenever something moves it (a mission's script, a film). With the Alpha picture the grade follows the chosen hour (the alpha's evening, if on, waits while the trainer holds an hour, and comes back after).
+  - Like the other rows, they are not saved: every start begins with them off. What each did goes to the log ("Trainer: the time's pace 0.50", "Trainer: the hour kept at 23.00 (the engine's clock says 23.00)").
+  - **Read from the game here**: each call's argument and what it gives back, from where the game's code gives them to its Lua (`go_SlowMotion`, `tod_SetTimeOfDay`, `tod_SetSpeed`: one number each, nothing back), and the scale the game's own scripts pass.
+  - **Checked here**: the hour's Lua run in a Lua of this machine with the clock stood in for (`tests/test_beta_lua.py`: the hour set and the clock stopped, set again when moved and only then, another hour keeping the game's first speed, the clock given back; the alpha's evening not keeping its hour while the trainer holds one, the held hour going to the grade, its own evening after); the port's code built with the game's checks (the native test).
+  - **Not checked in the game**: the slow motion's feel (the sound, the camera) and the hours' light.
 
 ### Changed (b112)
 - **The Alpha picture: the infected zones in golden light** (asked for: "do something cool"). The earliest footage fights its battles (Times Square with tanks, smoke and the infected) in the same golden light as the rest of the city; the game turns its infected zones red: a red sky, a red fog, the picture graded red. With the Alpha picture on, the game's Infected time-of-day layer is no longer registered (the patch the 2008 picture has had since b25, "Beta 2008 - No Zone Colour", one byte, now on with THEORDER_LOOK=alpha too, `run.py`): in the zones the alpha's grade lies over the city's own light, as everywhere. The goo, the hives and the infected keep their own red. With the remaster picture on, as before (it comes first, and keeps the red zones).

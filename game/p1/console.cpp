@@ -318,7 +318,8 @@ __port_beta = function(flags)
   -- The hour goes to the port each frame ("tod <hour>"): the picture's grade follows it.
   local tod = nil
   local evening = string.match(flags, 'e(%d+)')
-  if evening and tod_SetTimeOfDay and tod_GetTimeOfDay then
+  -- (While the trainer keeps an hour of its own, __port_tod_hold, the hour is only read: below.)
+  if evening and tod_SetTimeOfDay and tod_GetTimeOfDay and not __port_tod_hold then
     local want = tonumber(evening) / 10
     local ok, now = pcall(tod_GetTimeOfDay)
     if ok and type(now) == 'number' then
@@ -364,7 +365,7 @@ __port_beta = function(flags)
       B.hour = now
     end
     tod = B.hour
-  elseif string.find(flags, 't', 1, true) and tod_GetTimeOfDay then
+  elseif (string.find(flags, 't', 1, true) or (evening and __port_tod_hold)) and tod_GetTimeOfDay then
     -- The alpha mod's picture over the game's own running clock (t): the hour is only read, for
     -- the picture's grade; what the clock is goes to the log once.
     local ok, now = pcall(tod_GetTimeOfDay)

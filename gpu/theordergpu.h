@@ -81,9 +81,10 @@ int theordergpu_camera_forward(float *out, uint64_t *serial, uint64_t *ns);
 enum { THEORDER_MENU_VIDEO = 0, THEORDER_MENU_CONTROLLER = 1, THEORDER_MENU_DISPLAY = 2, THEORDER_MENU_TRAINER = 3,
        THEORDER_MENU_PAGES = 4 };
 /* PROTOTYPE's trainer (page 3, its own screen in the pause menu, F1 or holding the touchpad;
- * game/p1/trainer.cpp does what the rows say): two switches and two one-shot actions. */
+ * game/p1/trainer.cpp does what the rows say): two switches, two one-shot actions, the time's
+ * pace (slow motion) and the hour (kept). */
 enum { THEORDER_TRAINER_GOD = 0, THEORDER_TRAINER_CRITICAL_MASS = 1, THEORDER_TRAINER_EP = 2,
-       THEORDER_TRAINER_UNLOCK = 3, THEORDER_TRAINER_ROWS = 4 };
+       THEORDER_TRAINER_UNLOCK = 3, THEORDER_TRAINER_SLOW = 4, THEORDER_TRAINER_HOUR = 5, THEORDER_TRAINER_ROWS = 6 };
 /* A request to open (or close) the trainer: F1 in the window, or the touchpad held (runtime_pad.c). */
 void theordergpu_trainer_request(void);
 /* The mouse as a pointer in the game's menus (gpu/shim/port_pointer.cpp, game/p1/menu_mouse.cpp):

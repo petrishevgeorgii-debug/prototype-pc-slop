@@ -152,6 +152,23 @@ const char kUnlock[] =
     "'e08m02','e08m03','e08m04','e09m00','e09m01','e09m03','e10m00','e10m04','e11m00','e11m01'}) do "
     "if pcall(f,m,true,true,true) then n=n+1 end end end return n";
 
+// Slow motion: the game's own time scale (go_SlowMotion: 1 the game's pace; its death scenes use
+// 0.15 and 0.02). Asked for again every few frames while it is on: the game puts 1 back itself
+// after its own slow scenes.
+constexpr float kPaces[] = {1.0f, 0.5f, 0.25f};
+// The hour: the engine's clock (tod_SetTimeOfDay), its run stopped (tod_SetSpeed 0; its speed as
+// it was given back after) and the hour set again when anything moves it; __port_tod_hold tells
+// the mods' script (console.cpp) not to keep its own hour meanwhile, only to read it.
+constexpr float kHours[] = {-1.0f, 8.0f, 13.0f, 18.5f, 23.0f};
+const char kHourHold[] = "local h=%.2f "
+                         "if __port_tod_speed==nil and tod_GetSpeed then local ok,v=pcall(tod_GetSpeed) "
+                         "__port_tod_speed=ok and v or 1 end "
+                         "__port_tod_hold=h if tod_SetSpeed then pcall(tod_SetSpeed,0) end "
+                         "if tod_GetTimeOfDay and math.abs(tod_GetTimeOfDay()-h)>0.01 then tod_SetTimeOfDay(h) end "
+                         "return tod_GetTimeOfDay and tod_GetTimeOfDay() or -1";
+const char kHourFree[] = "__port_tod_hold=nil if tod_SetSpeed and __port_tod_speed then pcall(tod_SetSpeed,__port_tod_speed) end "
+                         "__port_tod_speed=nil";
+
 void Actions(const TheOrderGameMenu* menu) {
     const unsigned actions = menu->trainer_actions ? menu->trainer_actions() : 0;
     char text[128];
@@ -172,18 +189,53 @@ void Actions(const TheOrderGameMenu* menu) {
 }
 
 void Switches(const TheOrderGameMenu* menu, bool playing) {
-    static int god_was = 0, frames = 0, failures = 0;
+    static int god_was = 0, frames = 0, failures = 0, slow_was = 0, hour_was = 0;
     const int god = menu->get(THEORDER_MENU_TRAINER, THEORDER_TRAINER_GOD);
     const int mass = menu->get(THEORDER_MENU_TRAINER, THEORDER_TRAINER_CRITICAL_MASS);
+    const int slow = menu->get(THEORDER_MENU_TRAINER, THEORDER_TRAINER_SLOW);
+    const int hour = menu->get(THEORDER_MENU_TRAINER, THEORDER_TRAINER_HOUR);
+    char code[640];
     if (god != god_was) {
         god_was = god;
         if (!god) RunLua(kMortal);
         Log(god ? "god mode on" : "god mode off");
     }
-    if (!playing || (!god && !mass) || ++frames < 10) return;
+    if (slow != slow_was && slow >= 0 && slow < 3) {
+        slow_was = slow;
+        std::snprintf(code, sizeof(code), "if go_SlowMotion then go_SlowMotion(%.2f) return 1 end return -1", kPaces[slow]);
+        float said = -1.0f;
+        RunLua(code, &said);
+        char text[96];
+        std::snprintf(text, sizeof(text), said > 0 ? "the time's pace %.2f" : "the time's pace %.2f: the game has no go_SlowMotion",
+                      kPaces[slow]);
+        Log(text);
+    }
+    if (hour != hour_was && hour >= 0 && hour < 5) {
+        hour_was = hour;
+        float now = -1.0f;
+        if (hour) {
+            std::snprintf(code, sizeof(code), kHourHold, kHours[hour]);
+            RunLua(code, &now);
+        } else {
+            RunLua(kHourFree);
+        }
+        char text[96];
+        std::snprintf(text, sizeof(text), hour ? "the hour kept at %.2f (the engine's clock says %.2f)" : "the hour is the game's again",
+                      kHours[hour], now);
+        Log(text);
+    }
+    if (!playing || (!god && !mass && !slow && !hour) || ++frames < 10) return;
     frames = 0;
     bool ok = true;
     if (god) ok = RunLua(kGod) && ok;
+    if (slow > 0 && slow < 3) {
+        std::snprintf(code, sizeof(code), "if go_SlowMotion then go_SlowMotion(%.2f) end", kPaces[slow]);
+        ok = RunLua(code) && ok;
+    }
+    if (hour > 0 && hour < 5) {
+        std::snprintf(code, sizeof(code), kHourHold, kHours[hour]);
+        ok = RunLua(code) && ok;
+    }
     if (mass) {
         // What the game made of it, for the log: a few times, and whenever it is not at the top.
         static int logged = 0;
