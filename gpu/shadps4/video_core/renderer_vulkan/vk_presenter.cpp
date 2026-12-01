@@ -16,6 +16,7 @@
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "port_overlay.h"
 #include "port_pointer.h"
+#include "port_photo.h"
 #include "port_settings.h"
 #include "port_graphics.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
@@ -692,6 +693,39 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             seed = seed > 997.0f ? 0.0f : seed + 1.0f;
             pp_settings.menu = menu;
             pp_settings.seed = seed;
+        }
+        // port: photo mode's looks (port_photo.cpp): one of them in place of the mods' own while
+        // it is on (0: the mods' own, as without it). Each starts from a plain picture.
+        if (const int photo = PortPhoto::Filter(); photo > 0) {
+            auto& ps = pp_settings;
+            ps.saturation = 1.0f, ps.contrast = 1.0f, ps.lift = 0.0f, ps.warmth = 0.0f, ps.sky = 0.0f;
+            ps.exposure = 1.0f, ps.haze = 0.0f, ps.bloom = 0.0f, ps.tone = 1.0f, ps.peak = 0.0f, ps.tint = 0.0f;
+            ps.curve = 0.0f, ps.split = 0.0f, ps.sharp = 0.0f, ps.vignette = 0.0f, ps.alpha = 0.0f;
+            switch (photo) {
+            case 1: // the alpha mod's golden evening, by day
+                ps.alpha = 1.0f, ps.bloom = 0.5f;
+                break;
+            case 2: // the remaster mod's
+                ps.curve = 0.38f, ps.split = 1.0f, ps.saturation = 1.3f, ps.bloom = 0.32f, ps.sharp = 0.5f, ps.vignette = 0.44f;
+                break;
+            case 3: // the 2008 demo's overcast day
+                ps.contrast = 1.08f, ps.lift = 0.06f, ps.warmth = 0.04f, ps.sky = 1.0f, ps.exposure = 1.08f, ps.haze = 0.35f;
+                ps.bloom = 0.45f;
+                break;
+            case 4: // black and white
+                ps.saturation = 0.0f, ps.curve = 0.45f, ps.sharp = 0.4f, ps.vignette = 0.35f;
+                break;
+            case 5: // noir: black and white, hard, the corners deep
+                ps.saturation = 0.0f, ps.curve = 0.6f, ps.contrast = 1.1f, ps.exposure = 1.08f, ps.tone = 0.88f;
+                ps.sharp = 0.5f, ps.vignette = 0.6f;
+                break;
+            case 6: // film: faded, warm, a soft glow
+                ps.saturation = 0.8f, ps.lift = 0.12f, ps.warmth = 0.06f, ps.curve = 0.2f, ps.tint = 0.04f;
+                ps.vignette = 0.5f, ps.bloom = 0.25f;
+                break;
+            default:
+                break;
+            }
         }
         pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
     }

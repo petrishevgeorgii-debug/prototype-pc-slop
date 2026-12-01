@@ -59,6 +59,34 @@ typedef struct {
     int press_pause;   /* the port clicks the touchpad's right side (the trainer opens the pause menu) */
 } TheOrderMouse;
 void theordergpu_mouse_take(TheOrderMouse *out);
+/* PROTOTYPE's photo mode (gpu/shim/port_photo.cpp; game/p1/trainer.cpp moves the game's scripted
+ * camera). F2 turns it on and off in play. runtime_pad.c asks whether it is on (then the game gets
+ * a neutral pad) and gives it the pad and the keys: the sticks (-1..1: left x, left y, right x,
+ * right y, x right and y down as the pad's), the triggers (0..1) and the buttons below. */
+enum { THEORDER_PHOTO_FAST = 1, THEORDER_PHOTO_SLOW = 2, THEORDER_PHOTO_UP = 4, THEORDER_PHOTO_DOWN = 8,
+       THEORDER_PHOTO_ZOOM_IN = 16, THEORDER_PHOTO_ZOOM_OUT = 32, THEORDER_PHOTO_FILTER_NEXT = 64,
+       THEORDER_PHOTO_FILTER_BACK = 128, THEORDER_PHOTO_HUD = 256, THEORDER_PHOTO_FREEZE = 512,
+       THEORDER_PHOTO_EXIT = 1024, THEORDER_PHOTO_ROLL_LEFT = 2048, THEORDER_PHOTO_ROLL_RIGHT = 4096,
+       THEORDER_PHOTO_RESET = 8192 };
+typedef struct {
+    float sticks[4];
+    float triggers[2];
+    unsigned held; /* THEORDER_PHOTO_* held now (the pad's buttons and the keys) */
+} TheOrderPhotoPad;
+int theordergpu_photo_active(void);
+void theordergpu_photo_pad(const TheOrderPhotoPad *pad);
+/* What the game layer is given each frame while photo mode is on, and the frame it ends. */
+typedef struct {
+    int active;     /* 1 while on */
+    float move[3];  /* metres this frame along the camera: right, up, forward */
+    float turn[3];  /* radians this frame: yaw (to the right +), pitch (up +), roll (clockwise +) */
+    float fov;      /* degrees to add to the field of view */
+    int freeze;     /* 1: the world all but stopped (the game's slow motion, 0.02) */
+    int hud;        /* 1: the game's HUD shown */
+    int reset;      /* 1: back to where photo mode began */
+    float right[3]; /* the game camera's right axis (from the last frame's view) when it began */
+    int has_right;  /* 1 when right[] is known */
+} TheOrderPhoto;
 /* Gamepad options (theorder.ini, the port menu, the game's Controller screen, the launcher), read
  * live by runtime_pad.c: vibration strength in percent (0 off), light_bar 1: the game's colours,
  * menu_vibration: a tap in the game's menus, 0 off, 1 on pressing, 2 also on moving;
@@ -73,6 +101,8 @@ void theordergpu_pad_options(TheOrderPadOptions *out);
  * grows with every new camera and its time (steady clock, ns); 0 before the first camera (it is
  * found while the camera is tracked, THEORDER_UPSCALER not "none"). For mouse look (runtime_pad.c). */
 int theordergpu_camera_forward(float *out, uint64_t *serial, uint64_t *ns);
+/* The same view's right axis (the picture's x) in the world (photo mode: which way is right). */
+int theordergpu_camera_right(float *out);
 /* PROTOTYPE: the port's settings as rows of the game's own options screens, page 0 Options > Video,
  * page 1 Options > Controller and page 2 the Display screen the port adds (scripts/proto_menu.py adds the rows,
  * game/p1/options_menu.cpp answers the screens' calls). Every row is a choice: `choices` texts,
@@ -167,6 +197,10 @@ typedef struct TheOrderGameMenu {
     void (*save_menu_done)(int choice);
     /* A value of the game's for the presenter (theordergpu_game_value). */
     void (*game_value)(int which, float value);
+    /* Photo mode: what this frame asks for (photo_take); the game layer says how it went
+     * (photo_done: 1 on, 0 off, a negative value it could not, which turns it off). */
+    void (*photo_take)(TheOrderPhoto *out);
+    void (*photo_done)(int state);
 } TheOrderGameMenu;
 const TheOrderGameMenu *theordergpu_game_menu(void);
 /* Number of symbols registered by the vendored libraries (diagnostics). */

@@ -542,6 +542,66 @@ static void apply_feedback(SDL_Gamepad *g, const TheOrderPadOptions *o) {
 static void key_axis(uint8_t *axis, bool negative, bool positive) {
     if (negative || positive) *axis=(uint8_t)(128-(negative ? 128 : 0)+(positive ? 127 : 0));
 }
+/* PROTOTYPE's photo mode (gpu/shim/port_photo.cpp): the gamepad's sticks, triggers and buttons and
+ * the keys, as it reads them; the game meanwhile gets a neutral pad. The keys by place (scancodes):
+ * WASD and the arrows move and turn, Q/E down and up (C and Space too), Shift fast, Ctrl slow,
+ * G and B the next and the previous look, F the freeze, H the HUD, Z/X the roll, R back to the
+ * start, Esc off; the pad: the sticks, L2/R2 down and up, L1/R1 zoom out and in, Cross fast, the
+ * d-pad's right and left the looks, Square the freeze, Triangle the HUD, L3 back, Circle or
+ * Options off. The mouse is the window's (it turns the camera); what it moved meanwhile for the
+ * game is dropped. */
+static float photo_axis(int v) { return v<-32767 ? -1.0f : (float)v/32767.0f; }
+static void photo_input(SDL_Gamepad *g) {
+    TheOrderPhotoPad p;
+    memset(&p,0,sizeof(p));
+    if (g) {
+        p.sticks[0]=photo_axis(SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFTX));
+        p.sticks[1]=photo_axis(SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFTY));
+        p.sticks[2]=photo_axis(SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHTX));
+        p.sticks[3]=photo_axis(SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHTY));
+        p.triggers[0]=(float)SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)/32767.0f;
+        p.triggers[1]=(float)SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)/32767.0f;
+        static const struct { SDL_GamepadButton b; unsigned bit; } buttons[]={
+            {SDL_GAMEPAD_BUTTON_SOUTH,THEORDER_PHOTO_FAST},{SDL_GAMEPAD_BUTTON_WEST,THEORDER_PHOTO_FREEZE},
+            {SDL_GAMEPAD_BUTTON_NORTH,THEORDER_PHOTO_HUD},{SDL_GAMEPAD_BUTTON_EAST,THEORDER_PHOTO_EXIT},
+            {SDL_GAMEPAD_BUTTON_START,THEORDER_PHOTO_EXIT},{SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,THEORDER_PHOTO_ZOOM_OUT},
+            {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,THEORDER_PHOTO_ZOOM_IN},{SDL_GAMEPAD_BUTTON_DPAD_RIGHT,THEORDER_PHOTO_FILTER_NEXT},
+            {SDL_GAMEPAD_BUTTON_DPAD_LEFT,THEORDER_PHOTO_FILTER_BACK},{SDL_GAMEPAD_BUTTON_LEFT_STICK,THEORDER_PHOTO_RESET}};
+        for (size_t i=0;i<sizeof(buttons)/sizeof(*buttons);++i) if (SDL_GetGamepadButton(g,buttons[i].b)) p.held|=buttons[i].bit;
+    }
+    const bool *k=SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetKeyboardState(NULL) : NULL;
+    if (k) {
+        float x=0.0f, y=0.0f, rx=0.0f, ry=0.0f;
+        if (k[SDL_SCANCODE_A]) x-=1.0f;
+        if (k[SDL_SCANCODE_D]) x+=1.0f;
+        if (k[SDL_SCANCODE_W]) y-=1.0f;
+        if (k[SDL_SCANCODE_S]) y+=1.0f;
+        if (k[SDL_SCANCODE_LEFT]) rx-=1.0f;
+        if (k[SDL_SCANCODE_RIGHT]) rx+=1.0f;
+        if (k[SDL_SCANCODE_UP]) ry-=1.0f;
+        if (k[SDL_SCANCODE_DOWN]) ry+=1.0f;
+        if (x!=0.0f) p.sticks[0]=x;
+        if (y!=0.0f) p.sticks[1]=y;
+        if (rx!=0.0f) p.sticks[2]=rx;
+        if (ry!=0.0f) p.sticks[3]=ry;
+        static const struct { SDL_Scancode key; unsigned bit; } keys[]={
+            {SDL_SCANCODE_LSHIFT,THEORDER_PHOTO_FAST},{SDL_SCANCODE_RSHIFT,THEORDER_PHOTO_FAST},
+            {SDL_SCANCODE_LCTRL,THEORDER_PHOTO_SLOW},{SDL_SCANCODE_RCTRL,THEORDER_PHOTO_SLOW},
+            {SDL_SCANCODE_E,THEORDER_PHOTO_UP},{SDL_SCANCODE_SPACE,THEORDER_PHOTO_UP},
+            {SDL_SCANCODE_Q,THEORDER_PHOTO_DOWN},{SDL_SCANCODE_C,THEORDER_PHOTO_DOWN},
+            {SDL_SCANCODE_G,THEORDER_PHOTO_FILTER_NEXT},{SDL_SCANCODE_B,THEORDER_PHOTO_FILTER_BACK},
+            {SDL_SCANCODE_F,THEORDER_PHOTO_FREEZE},{SDL_SCANCODE_H,THEORDER_PHOTO_HUD},
+            {SDL_SCANCODE_Z,THEORDER_PHOTO_ROLL_LEFT},{SDL_SCANCODE_X,THEORDER_PHOTO_ROLL_RIGHT},
+            {SDL_SCANCODE_R,THEORDER_PHOTO_RESET},{SDL_SCANCODE_ESCAPE,THEORDER_PHOTO_EXIT},
+            {SDL_SCANCODE_PAGEUP,THEORDER_PHOTO_ZOOM_IN},{SDL_SCANCODE_PAGEDOWN,THEORDER_PHOTO_ZOOM_OUT}};
+        for (size_t i=0;i<sizeof(keys)/sizeof(*keys);++i) if (k[keys[i].key]) p.held|=keys[i].bit;
+    }
+    theordergpu_photo_pad(&p);
+    TheOrderMouse m; /* the game's mouse look: dropped, not owed when photo mode ends */
+    theordergpu_mouse_take(&m);
+    mouse_sample_us=0; mouse_stick_x=mouse_stick_y=0.0; mouse_held=0;
+    look_clear();
+}
 static void sample_host(PadData *d) {
     memset(d,0,sizeof(*d));
     d->left_x=d->left_y=d->right_x=d->right_y=128;
@@ -550,6 +610,12 @@ static void sample_host(PadData *d) {
     d->timestamp=now_us();
     SDL_Gamepad *g=current_gamepad();
     if (theordergpu_overlay_captures_input()) return; /* settings menu open: neutral input */
+    /* photo mode: the pad flies its camera; after it, a moment of a neutral pad, so the button or
+     * key that ended it (Esc, Circle, Options) is not the game's too */
+    static uint64_t photo_quiet_until; static int photo_was;
+    if (theordergpu_photo_active()) { photo_was=1; photo_input(g); return; }
+    if (photo_was) { photo_was=0; photo_quiet_until=now_us()+400000; }
+    if (photo_quiet_until && now_us()<photo_quiet_until) return;
     const bool *k=SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetKeyboardState(NULL) : NULL;
     load_button_maps();
     TheOrderPadOptions options;

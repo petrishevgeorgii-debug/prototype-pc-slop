@@ -13,6 +13,7 @@
 #include "port_settings.h"
 #include "port_pointer.h"
 #include "port_trainer.h"
+#include "port_photo.h"
 #include "../theordergpu.h"
 
 namespace {
@@ -252,6 +253,14 @@ bool WindowSDL::PollEvents() {
                                            event.type == SDL_EVENT_MOUSE_WHEEL)) {
             PortPointer::Event(event, window);
         }
+        // Photo mode takes the mouse while it is on: its move turns the camera, its wheel zooms.
+        if (PortPhoto::Active()) {
+            if (event.type == SDL_EVENT_MOUSE_MOTION) PortPhoto::Mouse(event.motion.xrel, event.motion.yrel, 0);
+            if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+                const float y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
+                PortPhoto::Mouse(0.0f, 0.0f, y > 0.0f ? 1 : y < 0.0f ? -1 : 0);
+            }
+        }
         if (mouse.captured) {
             std::scoped_lock lock{mouse_mutex};
             if (event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -279,6 +288,8 @@ bool WindowSDL::PollEvents() {
             if (event.key.key == SDLK_F1 && !event.key.repeat && !text_active) PortTrainer::Request();
             // F3: the game's own Hide HUD (game/p1/hud.cpp).
             if (event.key.key == SDLK_F3 && !event.key.repeat && !text_active) PortTrainer::HudRequest();
+            // F2: PROTOTYPE's photo mode (port_photo.cpp, game/p1/trainer.cpp).
+            if (event.key.key == SDLK_F2 && !event.key.repeat && !text_active) PortPhoto::Toggle();
             if (event.key.key == SDLK_F7 && !event.key.repeat) {
                 auto& s = PortSettings::Get();
                 s.mouse_look = !s.mouse_look;
@@ -307,7 +318,7 @@ bool WindowSDL::PollEvents() {
     }
     // Captured (relative mode, cursor hidden) only while the game itself takes the input: a
     // click that focuses the window or picks a menu entry never reaches the pad.
-    const bool capture = PortSettings::Get().mouse_look && window_focused && !text_active &&
+    const bool capture = (PortSettings::Get().mouse_look || PortPhoto::Active()) && window_focused && !text_active &&
                          !PortOverlay::CapturesInput() && !PortPointer::Wanted();
     if (!pointer) PortPointer::Release();
     if (capture != bool(mouse.captured)) {
