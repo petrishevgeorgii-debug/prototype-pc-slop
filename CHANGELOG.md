@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b114 that led to it, newest first:
+The test builds b1-b115 that led to it, newest first:
+
+### Removed (b115)
+- **Photo mode taken out** (said of b114 before it was tried: "forget the photo mode"). F2, the port's side (`gpu/shim/port_photo.cpp`), the pad's and the window's parts, the presenter's looks, the camera's Lua and their tests are gone; the port's code is as it was at b113.
 
 ### Added (b114)
 - **Photo mode** (asked for: "do something GLOBAL that blows me away"). **F2** in play: the world all but stops, the HUD goes, and a free camera flies wherever you take it; F2 again (or Esc, or the pad's Circle or Options) and the game goes on from where it was.

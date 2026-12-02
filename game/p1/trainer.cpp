@@ -306,165 +306,12 @@ void Opened(bool ok) {
     Log(ok ? "opened" : "could not open (the pause menu's screens did not answer)");
 }
 
-// ---- photo mode (gpu/shim/port_photo.cpp gives each frame's move)
-//
-// The game's own scripted camera (the one its scripts fly in films: cm_GetFreeScriptedCamera,
-// sc_SetCameraPosition, sc_SetTargetPosition, sc_SetUpVector, sc_SetHFOV in degrees, sc_Start,
-// cm_StartScriptedCamera; cm_EndScriptedCamera(0) gives the chase camera back), set every frame
-// from the camera's place and its yaw, pitch and roll kept here. It begins where the game's camera
-// was (cm_GetCurrentRenderCameraPosition), looking at Alex; the world goes on at 0.02 of its pace
-// (go_SlowMotion, as the game's death scenes) unless unfrozen, the HUD is hidden (fe_ShowHUD), and
-// the city streams about the camera (cm_SetScriptedCameraUseForSpawning) while it flies, at most
-// 150 metres from where Alex was. Which way is right: the game's view's own right axis when it
-// began (the port reads it from the frame), one of the two crosses of forward and up.
-const char kPhoto[] = R"LUA(
-__port_photo = function(on, mx, my, mz, yaw, pitch, roll, dfov, freeze, hud, reset, rx, ry, rz, hasr)
-  local P = __port_photo_state
-  local atan2 = math.atan2 or math.atan
-  if on == 0 then
-    if P then
-      pcall(cm_EndScriptedCamera, 0)
-      if cm_SetScriptedCameraUseForSpawning then pcall(cm_SetScriptedCameraUseForSpawning, P.cam, false) end
-      if P.slow and go_SlowMotion then pcall(go_SlowMotion, 1.0) end
-      if P.hidden and fe_ShowHUD then pcall(fe_ShowHUD, true) end
-      __port_photo_state = nil
-    end
-    return 0
-  end
-  if not P then
-    if not (cm_StartScriptedCamera and sc_SetCameraPosition and sc_SetTargetPosition and sc_Start and Vector and
-            go_GetPosition and PLAYER_1) then return -1 end
-    local cam = 0
-    if cm_GetFreeScriptedCamera then
-      local ok, c = pcall(cm_GetFreeScriptedCamera)
-      if ok and type(c) == 'number' and c >= 0 and c <= 2 then cam = c end
-    end
-    local where = cm_GetCurrentRenderCameraPosition or cm_GetCurrentCameraPosition
-    if not where then return -2 end
-    local c, a = where(), go_GetPosition(PLAYER_1)
-    if not c or not a then return -3 end
-    local dx, dy, dz = a.x - c.x, a.y + 1.4 - c.y, a.z - c.z
-    local h = math.sqrt(dx * dx + dz * dz)
-    P = { cam = cam, x = c.x, y = c.y, z = c.z, yaw = atan2(dx, dz), pitch = atan2(dy, math.max(h, 0.01)),
-          roll = 0, fov = 70, hand = 1, ox = a.x, oy = a.y, oz = a.z, first = true }
-    if cm_GetChaseCamFOV then
-      local ok, f = pcall(cm_GetChaseCamFOV)
-      if ok and type(f) == 'number' and f > 10 and f < 150 then P.fov = f end
-    end
-    if hasr == 1 then
-      -- the game's own right: which of the two it is
-      if rx * -math.cos(P.yaw) + rz * math.sin(P.yaw) < 0 then P.hand = -1 end
-    end
-    P.home = { x = P.x, y = P.y, z = P.z, yaw = P.yaw, pitch = P.pitch, fov = P.fov }
-    __port_photo_state = P
-    if sc_Clear then sc_Clear(cam) end
-  end
-  if reset == 1 then
-    local H = P.home
-    P.x, P.y, P.z, P.yaw, P.pitch, P.fov, P.roll = H.x, H.y, H.z, H.yaw, H.pitch, H.fov, 0
-  end
-  P.yaw = P.yaw - P.hand * yaw
-  P.pitch = math.max(-1.5, math.min(1.5, P.pitch + pitch))
-  P.roll = math.max(-1.0, math.min(1.0, P.roll + roll))
-  P.fov = math.max(10, math.min(120, P.fov + dfov))
-  local cp = math.cos(P.pitch)
-  local fx, fy, fz = math.sin(P.yaw) * cp, math.sin(P.pitch), math.cos(P.yaw) * cp
-  local rtx, rtz = -P.hand * math.cos(P.yaw), P.hand * math.sin(P.yaw)
-  P.x = P.x + rtx * mx + fx * mz
-  P.y = P.y + my + fy * mz
-  P.z = P.z + rtz * mx + fz * mz
-  local ex, ey, ez = P.x - P.ox, P.y - P.oy, P.z - P.oz
-  local e = math.sqrt(ex * ex + ey * ey + ez * ez)
-  if e > 150 then
-    P.x, P.y, P.z = P.ox + ex * 150 / e, P.oy + ey * 150 / e, P.oz + ez * 150 / e
-  end
-  local cam = P.cam
-  sc_SetCameraPosition(cam, Vector(P.x, P.y, P.z))
-  sc_SetTargetPosition(cam, Vector(P.x + fx * 10, P.y + fy * 10, P.z + fz * 10))
-  if sc_SetUpVector then sc_SetUpVector(cam, Vector(rtx * math.sin(P.roll), math.cos(P.roll), rtz * math.sin(P.roll))) end
-  if sc_SetHFOV then sc_SetHFOV(cam, P.fov) end
-  if P.first then
-    P.first = false
-    sc_Start(cam)
-    cm_StartScriptedCamera(cam, 0)
-    if cm_SetScriptedCameraUseForSpawning then pcall(cm_SetScriptedCameraUseForSpawning, cam, true) end
-  end
-  local slow = freeze == 1
-  if slow ~= (P.slow == true) and go_SlowMotion then go_SlowMotion(slow and 0.02 or 1.0); P.slow = slow end
-  local hidden = hud == 0
-  if hidden ~= (P.hidden == true) and fe_ShowHUD then fe_ShowHUD(not hidden); P.hidden = hidden end
-  return 1 + cam
-end
-)LUA";
-
-bool g_photo = false;
-
-void PhotoFrame(const TheOrderGameMenu* menu, const char* screen) {
-    if (!menu->photo_take || !menu->photo_done) return;
-    TheOrderPhoto p;
-    menu->photo_take(&p);
-    const bool playing = Is(screen, "IGHUD");
-    if (p.active && !playing && !Passing(screen)) {
-        // Only in play; and a screen over the game (a film, a menu) ends it.
-        if (g_photo) RunLua("if __port_photo then __port_photo(0) end");
-        char text[96];
-        std::snprintf(text, sizeof(text), "Photo mode: %s (screen %s)", g_photo ? "ended" : "only in play", screen);
-        std::printf("%s\n", text);
-        std::fflush(stdout);
-        g_photo = false;
-        menu->photo_done(-5);
-        return;
-    }
-    if (!p.active) {
-        if (g_photo) {
-            RunLua("if __port_photo then __port_photo(0) end");
-            g_photo = false;
-        }
-        return;
-    }
-    if (!playing) return; // between two screens
-    float defined = 0.0f;
-    if (!RunLua("return __port_photo and 1 or 0", &defined) || defined < 0.5f) RunLua(kPhoto);
-    char code[400];
-    std::snprintf(code, sizeof(code),
-                  "return __port_photo(1,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.3f,%d,%d,%d,%.4f,%.4f,%.4f,%d)", p.move[0],
-                  p.move[1], p.move[2], p.turn[0], p.turn[1], p.turn[2], p.fov, p.freeze, p.hud, p.reset, p.right[0],
-                  p.right[1], p.right[2], p.has_right);
-    float result = -9.0f;
-    const bool ok = RunLua(code, &result);
-    if (!ok || result < 0.5f) {
-        if (g_photo) RunLua("if __port_photo then __port_photo(0) end");
-        g_photo = false;
-        char text[96];
-        std::snprintf(text, sizeof(text), "Photo mode: the game's camera did not start (%s %.0f)", ok ? "answer" : "a Lua error",
-                      result);
-        std::printf("%s\n", text);
-        std::fflush(stdout);
-        menu->photo_done(ok ? int(result) - 10 : -9);
-        return;
-    }
-    if (!g_photo) {
-        g_photo = true;
-        char text[96];
-        std::snprintf(text, sizeof(text), "Photo mode: the game's scripted camera %.0f flies%s", result - 1.0f,
-                      p.has_right ? "" : " (the view's right not known yet: taken as the game's usual)");
-        std::printf("%s\n", text);
-        std::fflush(stdout);
-        menu->photo_done(1);
-    }
-}
-
 } // namespace
 
 namespace Native {
 
 void TrainerFrame(void* movie, const char* screen) {
     const TheOrderGameMenu* menu = Native::Menu();
-    if (menu && menu->photo_take && menu->photo_done && !Ready()) {
-        TheOrderPhoto p; // photo mode needs the game's Lua as the trainer does: without it, off at once
-        menu->photo_take(&p);
-        if (p.active) menu->photo_done(-6);
-    }
     if (!menu || !menu->trainer_open || !menu->press_options || !menu->press_pause || !Ready()) return;
     const bool trainer = Is(screen, kTrainer);
     if (menu->trainer_open()) {
@@ -557,7 +404,6 @@ void TrainerFrame(void* movie, const char* screen) {
     }
     Actions(menu);
     Switches(menu, Is(screen, "IGHUD"));
-    PhotoFrame(menu, screen);
 }
 
 } // namespace Native

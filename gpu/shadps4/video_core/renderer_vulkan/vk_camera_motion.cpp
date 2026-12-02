@@ -27,20 +27,8 @@ namespace {
 // port: the latest camera view axis for mouse look (theordergpu_camera_forward, runtime_pad.c).
 std::mutex forward_mutex;
 float forward_axis[3]{};
-float right_axis[3]{};
 uint64_t forward_serial = 0, forward_ns = 0;
 } // namespace
-
-extern "C" int theordergpu_camera_right(float* out) {
-    std::scoped_lock lk{forward_mutex};
-    if (!forward_serial) {
-        return 0;
-    }
-    out[0] = right_axis[0];
-    out[1] = right_axis[1];
-    out[2] = right_axis[2];
-    return 1;
-}
 
 extern "C" int theordergpu_camera_forward(float* out, uint64_t* serial, uint64_t* ns) {
     std::scoped_lock lk{forward_mutex};
@@ -476,9 +464,6 @@ void CameraMotion::FinalizeFrame() {
         forward_axis[0] = vz[0];
         forward_axis[1] = vz[1];
         forward_axis[2] = vz[2];
-        right_axis[0] = rows[0][0];
-        right_axis[1] = rows[0][1];
-        right_axis[2] = rows[0][2];
         ++forward_serial;
         forward_ns = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                   std::chrono::steady_clock::now().time_since_epoch())

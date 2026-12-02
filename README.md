@@ -54,7 +54,6 @@ fix is applied in memory, and the port checks the executables against the untouc
   landings, explosions) and in the menus, also in the game's own Options > Controller screen.
 - **Discord status** — "Playing PROTOTYPE" with the story mission and the time played.
 - **Trainer** — F1 (or hold the touchpad) opens a trainer screen in the game's pause menu: god mode, infinite critical mass, evolution points, all powers, slow motion, the time of day.
-- **Photo mode** — F2 in play: the world stops, the HUD goes, and a free camera flies anywhere within 150 m of Alex (WASD and the mouse, Q/E down and up, Shift fast, Ctrl slow, the wheel zooms, Z/X tilt, R back to the start; or the gamepad's sticks, L2/R2, L1/R1). G/B (the d-pad) switch between seven looks: the mods' own, Alpha, Remaster, 2008, black and white, noir, film; F (Square) lets the world move again, H (Triangle) brings the HUD back. F2, Esc or Circle: back to the game.
 - **Mouse in the menus** — point and click in the game's own menus with the PC version's cursor; right click goes back, left click skips movies.
 - **Keyboard and mouse** — a PC layout for PROTOTYPE's actions, remappable in the launcher, and
   the game's hints and tutorials show your keys instead of the PS4 buttons.

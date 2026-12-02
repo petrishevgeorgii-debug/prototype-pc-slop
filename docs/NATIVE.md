@@ -188,24 +188,6 @@ set again whenever something moves it; `__port_tod_hold` tells the mods' script 
 read the hour and not keep its own (the alpha's evening). The signatures (one float each, nothing
 back) are those the game gives its Lua.
 
-## Photo mode (`game/p1/trainer.cpp`, `gpu/shim/port_photo.cpp`)
-
-F2 in play. The port's side (`port_photo.cpp`) turns the pad and the keys (`runtime_pad.c`, which
-gives the game a neutral pad meanwhile and a moment of one after) and the mouse (`window.cpp`,
-captured while it is on) into each frame's move along the camera, turn, zoom and switches; the
-presenter lays one of seven looks over the picture (`vk_presenter.cpp`: the post-process fields
-from a plain picture). The game layer (`PhotoFrame`, from protomain's `Advance` like the trainer)
-runs `__port_photo` (`kPhoto`) in the game's Lua each frame: the game's own scripted camera
-(`cm_GetFreeScriptedCamera`, 0 to 2; `sc_SetCameraPosition`, `sc_SetTargetPosition`,
-`sc_SetUpVector`, `sc_SetHFOV` in degrees, `sc_Start`, `cm_StartScriptedCamera(cam, 0)`;
-`cm_EndScriptedCamera(0)` gives the chase camera back), begun at
-`cm_GetCurrentRenderCameraPosition` looking at Alex's chest, the city streaming about it
-(`cm_SetScriptedCameraUseForSpawning`), the world at 0.02 of its pace (`go_SlowMotion`), the HUD
-hidden (`fe_ShowHUD`). The camera's update reads its place and target fields every frame (the
-target less the place: `0x108400`), so setting them each frame moves it. Right is the game
-view's own right axis when it began (`theordergpu_camera_right`, the view matrix's first row),
-one of the two crosses of forward and up. A screen over the game (a film, a menu) ends it.
-
 ## The frame's last submit (`game/p1/frame_submit.cpp`)
 
 `ProtoMidgroundZPass` kicks the frame so far (the shadow maps and the depth pre-pass) to the GPU

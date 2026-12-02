@@ -22,7 +22,6 @@
 #include "port_console.h"
 #include "port_save_menu.h"
 #include "port_trainer.h"
-#include "port_photo.h"
 
 extern "C" void runtime_restart(void); // src/probe.c: starts run.py again, ends this process
 
@@ -559,8 +558,7 @@ const TheOrderGameMenu kMenu = {Count, Label, Choices, Choice, Get, Set, Reset, 
                                 theordergpu_pointer_mode, theordergpu_pointer_take,
                                 theordergpu_pointer_clicks, TrainerOpen, TrainerActions, PressOptions,
                                 PressPause, ConsoleTake, ConsolePrint, HudToggle,
-                                SaveMenuReady, SaveMenuTake, SaveMenuDone, theordergpu_game_value,
-                                PortPhoto::Take, PortPhoto::Done};
+                                SaveMenuReady, SaveMenuTake, SaveMenuDone, theordergpu_game_value};
 
 } // namespace
 
