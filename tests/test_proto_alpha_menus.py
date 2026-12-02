@@ -109,13 +109,16 @@ def class_movie(pushes):
 
 class BracketsTests(unittest.TestCase):
     def test_the_chosen_name_without_brackets(self):
-        made = pa._brackets_off(class_movie([['text', '[', 1, 'mLabel'], [']']]))
+        made = pa._brackets_off(class_movie([['text', '[', pm.Reg(1), 'mLabel'], [']']]))
         start = pm.movie_start(made)
         code, _, body, end = next(t for t in pm.tags(made, start, len(made)) if t[0] == 59)
         pushed = [a[4] for a in pm.actions(made, body + 2, end, []) if a[1] == 0x96]
         self.assertIn(['text', '', 1, 'mLabel'], pushed)
         self.assertIn([''], pushed)
         self.assertNotIn([']'], pushed)
+        # the button is the register `this` is in (b120 pushed the number 1: "undefined" when chosen)
+        label = next(v for v in pushed if v[0] == 'text')
+        self.assertIsInstance(label[2], pm.Reg)
 
     def test_another_class_stays(self):
         game = class_movie([['text', 'x']])

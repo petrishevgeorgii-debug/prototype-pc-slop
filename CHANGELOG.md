@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b120 that led to it, newest first:
+The test builds b1-b121 that led to it, newest first:
+
+### Fixed (b121)
+- **A chosen button showed "undefined"** (b119-b120 with the alpha HUD: pointing at Continue in the main menu showed "undefined" in its place). Taking the brackets off the menus' button's chosen name, b119 wrote its label from the number 1 where the game's code has register 1 (the button itself): its label is the button's own name again, without the brackets. The test now checks the register stays one.
 
 ### Added (b120)
 - **The rest of the alpha's HUD in its hand** (asked for: "not all the HUD is in the alpha's style yet"). The parts the footage does not show were the game's in the alpha's colours; now they are drawn as the alpha's own:

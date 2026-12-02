@@ -2541,7 +2541,8 @@ def _brackets_off(data):
                             and (a[4] == ['text', '[', 1, 'mLabel'] or a[4] == [']'])), None)
                 if hit is None:
                     break
-                values = ['text', '', 1, 'mLabel'] if hit[4][0] == 'text' else ['']
+                values = list(hit[4])               # (the 1 is a register, `this`: kept as one)
+                values[1 if values[0] == 'text' else 0] = ''
                 chunk = pm.splice(chunk, acts, hit[0], hit[2] + hit[3], pm.push_bytes(*values))
                 changed = True
             out += pm.tag(59, data[body:base] + chunk)
