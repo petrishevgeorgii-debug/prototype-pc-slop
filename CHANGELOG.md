@@ -5,7 +5,16 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b119 that led to it, newest first:
+The test builds b1-b120 that led to it, newest first:
+
+### Added (b120)
+- **The rest of the alpha's HUD in its hand** (asked for: "not all the HUD is in the alpha's style yet"). The parts the footage does not show were the game's in the alpha's colours; now they are drawn as the alpha's own:
+  - **The events' and the bosses' meter, the mission's callout, the events' messages**: the band of scan lines behind them (red, under the alpha's colours a grey) is the objective popup's plate, dark between two pale lines, in the band's place and size; its fades are the plate's. The meter's red-edged cream caps are not shown, as the health bar's bracket.
+  - **The texts' red glow** (the hints, the callouts, the timer, the meters' names, the messages, the evolution points) is a dark one, as a text on the HUD's plates.
+  - **A vehicle's health** (a tank's, a helicopter's) is Alex's bar: a dark plate between two pale lines, the fill white instead of gold, the game's slanting dark band not shown.
+  - **The large bracket** about the screen with a weapon or in a vehicle is the minimap's skin: pale bone, see-through, its edge lighter (it was dark metal).
+  - **How** (`scripts/proto_alpha.py`: `plated_rest`, `_dark_glows`, `patch_vehicle`, the pictures `protohud__IAC` and `protohud__I10B`): a band is a sprite that shows the scan lines' pictures and nothing else (their masks cut to what shows), twice as wide as tall; a band's own thin line goes (the plate has its two). What the mod has made already (the minimap, the health bar, the wheel, the objective's popup) keeps its own.
+  - **Checked here**: the HUD made from the game's files, loose and packed into archives (the same files read from both); each part drawn before and after over a frame of the game; made-up movies in `tests/test_proto_alpha_hudrest.py` (a band found with its box, the plate in its place keeping its fades, the glow dark and only a red one, what the mod keeps unchanged, the vehicle's plate where its fill shows, the fill white, the skin's colours).
 
 ### Added (b119)
 - **The alpha's look in the rest of the game's menus** (asked for: "redo all the rest of the game's interface for the alpha"). Until now the alpha had its own HUD, main menu, pause list, map, upgrades, events and statistics; every other screen was the game's, its red turned to bone and gold. Now, with the alpha HUD:

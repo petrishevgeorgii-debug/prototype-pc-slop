@@ -925,7 +925,243 @@ def patch_rest(data):
     if not mine or not kept:
         return data
 
-    return recolour(data, mine)
+    return patch_vehicle(plated_rest(recolour(data, mine), mine))
+
+
+# ... and then in its hand (b120: "not all the HUD is in the alpha's style yet"): the scan lines
+# the game puts behind the events' meter, the mission's callout and the events' messages (a band
+# of red lines with a red line along its top and bottom, under the menus' picture a grey one) are
+# the objective popup's plate: dark between two pale lines (the band's own place and size; its
+# fades are the plate's); the red glow about the texts (the hints, the callouts, the timer, the
+# meters' names, the messages) is a dark one, as a text on the HUD's plates (the red static
+# behind the messages is already the popups' dark panel: POPUP_PANELS); the meters' red-edged
+# cream caps are not shown, as the health bar's bracket; the weapons' and
+# vehicles' large bracket is the minimap's skin (pale bone, its edge lighter).
+SCANS = tuple(f'protohud__{n}.dds' for n in ('IF8', 'IFA', 'I18B', 'I18F', 'I17A', 'I17D'))   # the scan bands' pictures
+REST_GLOW = (20, 19, 18)          # (the plates' dark: PAUSE_DARK)
+
+
+def _dark_glows(rest):
+    """A PlaceObject3's filters with its red glows and shadows dark (as strong), or None."""
+    if not rest:
+        return None
+    out, p, changed = bytearray(rest), 1, False
+    sizes = {0: 23, 1: 9, 2: 15, 3: 27, 4: 19, 5: 19, 6: 80, 7: 19}
+    for _ in range(rest[0]):
+        if p >= len(rest) or rest[p] not in sizes:
+            break
+        kind = rest[p]
+        if kind in (0, 2) and p + 4 <= len(rest):
+            r, g, b = rest[p + 1:p + 4]
+            if r >= 100 and g < 0.45 * r and b < 0.45 * r:
+                out[p + 1:p + 4] = bytes(REST_GLOW)
+                changed = True
+        p += 1 + sizes[kind]
+    return bytes(out) if changed else None
+
+
+def _bounds(data, char, matrix, depth=0):
+    """(x0, y0, x1, y1) of everything a character shows, through `matrix` (no turns), or None."""
+    if depth > 6 or matrix[2] or matrix[3]:
+        return None
+    sx, sy, tx, ty = matrix[0] / 65536, matrix[1] / 65536, matrix[4] / 20, matrix[5] / 20
+    b = shape_bounds(data, char)
+    if b:
+        xs, ys = (tx + sx * b[0], tx + sx * b[1]), (ty + sy * b[2], ty + sy * b[3])
+        return min(xs), min(ys), max(xs), max(ys)
+    boxes, masks = [], []
+    for f in pb._places(data, char) or []:
+        if 'char' in f and not f['move']:
+            m = f.get('matrix') or (65536, 65536, 0, 0, 0, 0)
+            inner = _bounds(data, f['char'], m, depth + 1)
+            if inner is None:
+                return None
+            xs = (tx + sx * inner[0], tx + sx * inner[2])
+            ys = (ty + sy * inner[1], ty + sy * inner[3])
+            (masks if 'clip' in f else boxes).append((min(xs), min(ys), max(xs), max(ys), f['depth'], f.get('clip', 0)))
+    # what a mask covers shows only inside it
+    for i, b in enumerate(boxes):
+        for m in masks:
+            if m[4] < b[4] <= m[5]:
+                boxes[i] = (max(b[0], m[0]), max(b[1], m[1]), min(b[2], m[2]), min(b[3], m[3]), b[4], b[5])
+    boxes = [b for b in boxes if b[2] > b[0] and b[3] > b[1]]
+    if not boxes:
+        return None
+    return min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+
+
+def _bands(data):
+    """{a scan band's sprite: its box (x0, y0, x1, y1)}: a sprite that shows the scan bands'
+    pictures and nothing else, at least twice as wide as tall (and not inside another band)."""
+    ids = pb.image_ids(data)
+    scans = {ids[n] for n in SCANS if n in ids}
+    if not scans:
+        return {}
+    shapes = {c for i in scans for c in pb._shapes_with(data, i)}
+    pictures = {}
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (2, 22, 32, 83):
+            c = struct.unpack_from('<H', data, body)[0]
+            pictures[c] = c in shapes
+    memo = {}
+
+    def only_scans(char, depth=0):
+        if char in memo:
+            return memo[char]
+        if char in pictures:
+            memo[char] = pictures[char]
+            return memo[char]
+        inside = [f['char'] for f in pb._places(data, char) or [] if 'char' in f and not f['move'] and 'clip' not in f]
+        memo[char] = bool(inside) and depth < 6 and all(only_scans(c, depth + 1) for c in inside)
+        return memo[char]
+    found = {}
+    for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data)):
+        if code != 39:
+            continue
+        sprite = struct.unpack_from('<H', data, body)[0]
+        if not only_scans(sprite):
+            continue
+        box = _bounds(data, sprite, (65536, 65536, 0, 0, 0, 0))
+        if box and box[2] - box[0] > 2 * (box[3] - box[1]) > 0:
+            found[sprite] = box
+    # a band inside another band: the outer one only
+    inner = {f['char'] for b in found for f in pb._places(data, b) or [] if 'char' in f}
+    return {b: box for b, box in found.items() if b not in inner}
+
+
+def has_rest_plates(data):
+    """Whether the rest of the HUD is in the alpha's hand: a scan band is a plate of the mod's."""
+    mark = bytes(b'\0' + bytes(PAUSE_DARK + (BAR_PLATE_ALPHA,)) + b'\0' + bytes(LINE + (240,)))
+    return any(mark in data[t[1]:t[2]] for t in (shape_tag(data, c) for c in pb._char_ids(data)) if t)
+
+
+def plated_rest(data, mine):
+    """protohud.gfx's rest (`mine`: its characters) in the alpha's hand (see above)."""
+    bands = _bands(data)                        # (placed by the rest only: the health bar's stays)
+    for band, (x0, y0, x1, y1) in sorted(bands.items()):
+        plate = max(pb._char_ids(data)) + 1
+        w = BAR_LINE
+        shape = pm.tag(32, styled_shape(plate, [PAUSE_DARK + (BAR_PLATE_ALPHA,), LINE + (240,)], [], [
+            (_twips([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 1, 0, 0),
+            (_twips([(x0, y0), (x1, y0), (x1, y0 + w), (x0, y0 + w)]), 2, 0, 0),
+            (_twips([(x0, y1 - w), (x1, y1 - w), (x1, y1), (x0, y1)]), 2, 0, 0)]))
+        made = pb._define_at(data, band, shape)
+        if made is data:
+            continue
+        data = made
+        owners = []
+
+        def find(pos, end, owner):
+            for code, _, body, tag_end in pm.tags(data, pos, end):
+                if code == 39:
+                    find(body + 4, tag_end, struct.unpack_from('<H', data, body)[0])
+                elif code in (26, 70) and owner is not None and pb._parse_place(data, body, code, tag_end).get('char') == band:
+                    owners.append(owner)
+        find(pm.movie_start(data), len(data), None)
+        for owner in sorted(set(owners) & set(mine)):
+            depths = {f['depth'] for f in pb._places(data, owner) or [] if f.get('char') == band}
+
+            thin = y1 - y0 < 8                  # a band's own line (a plate has its two): not shown
+
+            def to_plate(f, depths=depths, plate=plate, thin=thin):
+                if f['depth'] not in depths:
+                    return False
+                if f.get('char') == band:
+                    f['char'] = plate
+                cx = f.get('cx')
+                if thin:
+                    f['cx'] = ((256, 256, 256, 0), None)
+                elif cx is not None:            # its fades stay (the band's faint: the plate's full), its tint goes
+                    alpha = cx[0][3] if cx[0] else 256
+                    f['cx'] = ((256, 256, 256, min(256, round(alpha * 2.5))), None)
+                rest = f.get('rest')
+                if f.get('flags3', 0) & 2 and rest and len(rest) == 1:
+                    f['flags3'] &= ~2                   # (its adding blend: the plate's own)
+                    f.pop('rest', None)
+                return True
+            data = pb.edit_places(data, owner, to_plate)
+
+    def glows(f):
+        if not f.get('flags3', 0) & 1:
+            return False
+        new = _dark_glows(f.get('rest'))
+        if new is None:
+            return False
+        f['rest'] = new
+        return True
+    for char in sorted(mine):
+        if pb._places(data, char):
+            data = pb.edit_places(data, char, glows)
+    return data
+
+
+def patch_vehicle(data):
+    """protohud.gfx with the vehicle's health (a tank's, a helicopter's) as Alex's: on a dark plate
+    between two pale lines, its fill white, the game's slanting dark band not shown; unchanged
+    when the bar is not laid out as the game's."""
+    root = {}
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (26, 70):
+            f = pb._parse_place(data, body, code, end)
+            if f.get('name') and 'char' in f:
+                root[f['name']] = f['char']
+    bar = root.get(b'vehicleHealthHUD')
+    places = pb._places(data, bar) or [] if bar is not None else []
+    named = {f.get('name'): f for f in places if not f['move'] and 'char' in f}
+    if not all(n in named for n in (b'BG', b'damage', b'nodes')) or any(f['depth'] == 2 for f in places):
+        return data
+    nodes = named[b'nodes']
+    mask = next((f for f in pb._places(data, nodes['char']) or [] if 'clip' in f and 'char' in f and 'matrix' in f), None)
+    if not mask:
+        return data
+    m = nodes['matrix']
+    inner = _bounds(data, mask['char'], mask['matrix'])
+    if not inner or m[2] or m[3]:
+        return data
+    x0, x1 = sorted((m[4] / 20 + m[0] / 65536 * inner[0], m[4] / 20 + m[0] / 65536 * inner[2]))
+    y0, y1 = sorted((m[5] / 20 + m[1] / 65536 * inner[1], m[5] / 20 + m[1] / 65536 * inner[3]))
+    plate = max(pb._char_ids(data)) + 1
+    w = BAR_LINE
+    shape = pm.tag(32, styled_shape(plate, [PAUSE_DARK + (BAR_PLATE_ALPHA,), LINE + (240,)], [], [
+        (_twips([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 1, 0, 0),
+        (_twips([(x0, y0), (x1, y0), (x1, y0 + w), (x0, y0 + w)]), 2, 0, 0),
+        (_twips([(x0, y1 - w), (x1, y1 - w), (x1, y1), (x0, y1)]), 2, 0, 0)]))
+    made = pb._define_at(data, bar, shape)
+    if made is data:
+        return data
+    data = made
+
+    def band(f):
+        if f.get('name') == b'BG' or (f['move'] and f['depth'] == named[b'BG']['depth']):
+            f['cx'] = ((256, 256, 256, 0), None)
+            return True
+        return False
+    data = pb.edit_places(data, bar, band)
+    data = pb.add_place(data, bar, {'move': 0, 'depth': 2, 'char': plate, 'matrix': (65536, 65536, 0, 0, 0, 0)})
+
+    def white(f):
+        cx = f.get('cx')
+        if not cx or not cx[1] or 'clip' in f or tuple(cx[1][:3]) != REST_GOLD:
+            return False
+        f['cx'] = (cx[0], BAR_FILL + (cx[1][3],))
+        return True
+    return pb.edit_places(data, nodes['char'], white)
+
+
+def _skin_bracket(original):
+    """The large bracket (dark metal with a pale edge) as the minimap's skin: its dark the skin's
+    bone, see-through as the skin, its pale edge the skin's line."""
+    def f(image):
+        from PIL import Image, ImageChops
+        r, g, b, a = image.convert('RGBA').split()
+        light = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        edge = light.point(lambda v: 255 if v > 150 else round(v * 255 / 150) if v > 60 else 0)
+        skin = Image.new('RGB', image.size, VEIL[0])
+        out = Image.composite(Image.new('RGB', image.size, LINE), skin, edge).convert('RGBA')
+        alpha = ImageChops.multiply(a, Image.composite(Image.new('L', image.size, 255), Image.new('L', image.size, VEIL[1]), edge))
+        out.putalpha(alpha)
+        return out
+    return f
 
 
 def _text_colour(data, char, colour):
@@ -2777,6 +3013,7 @@ ALPHA_PICTURES = {
     'protohud__I1D3.dds': pb._clear,    # the N
     'protohud__IF3.dds': pb._clear,     # the emblem's red glow
     'protohud__IF8.dds': pb._clear,     # the red scan lines of the emblem and the bar
+    'protohud__I10B.dds': pb._clear,    # the meters' red-edged caps (b120)
 }
 def _bone_figure(original):
     """A power's figure for the wheel's dark plate: the game's black figure in the HUD's bone,
@@ -2804,7 +3041,8 @@ def _gold_ring(original):
     return f
 
 
-ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem, 'protohud__I54.dds': _gold_ring}
+ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem, 'protohud__I54.dds': _gold_ring,
+                 'protohud__IAC.dds': _skin_bracket}        # (b120: the rest of the HUD)
 # The events' meters' icons: white in a dark line.
 ALPHA_FILTERS.update({f'protohud__{name}.dds': _meter_icon for name in (
     'I145', 'I147', 'I149', 'I14B', 'I14D', 'I14F', 'I151', 'I154', 'I156', 'I158', 'I15A', 'I15C', 'I15E', 'I160', 'I162')})

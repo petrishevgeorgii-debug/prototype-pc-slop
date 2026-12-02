@@ -1627,6 +1627,9 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
             log('Alpha: the objectives on a plate of the HUD\'s at the bottom, set from the left; the rest of the HUD in the alpha\'s colours'
                 if proto_alpha.has_popup(patched[BETA_HUD]) else
                 'Alpha: the game\'s own objective popup (it is not laid out as expected); the rest of the HUD in the alpha\'s colours')
+            log('Alpha: the rest of the HUD in its hand: the meters, the callouts and the messages on its plates, the texts\' red glows dark, '
+                'the vehicles\' health as Alex\'s, the large bracket in the minimap\'s skin' if proto_alpha.has_rest_plates(patched[BETA_HUD]) else
+                'Alpha: the rest of the HUD keeps the game\'s scan bands (they are not laid out as expected)')
         if not beta_hud:
             log('Alpha: the main menu in the alpha\'s layout: the logo, the list on a plate between two lines'
                 if BETA_MAIN in patched and proto_alpha.has_main_menu(patched[BETA_MAIN]) else
