@@ -1,4 +1,4 @@
-"""Prototype.exe's icon from the game's own icon0.png (the player's dump): make_prototype_icon.py <game> <out.ico>"""
+"""Project ZEUS.exe's icon from the game's own icon0.png (the player's dump): make_prototype_icon.py <game> <out.ico>"""
 import sys
 from pathlib import Path
 from PIL import Image

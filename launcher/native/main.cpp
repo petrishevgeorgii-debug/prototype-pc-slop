@@ -502,15 +502,15 @@ int main(int argc, char **argv) {
         if (!lore_file.empty()) LORE = Json::parse(read_file(lore_file.c_str()));
         if (!start_game.empty()) ST.set("game", start_game);
     } else if (!Ipc::start()) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "PROTOTYPE", "Start Prototype.exe: this window is its launcher.", nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "PROJECT ZEUS", "Start Project ZEUS.exe: this window is its launcher.", nullptr);
         return 2;
     }
-    SDL_SetHint(SDL_HINT_APP_NAME, "PROTOTYPE");
+    SDL_SetHint(SDL_HINT_APP_NAME, "PROJECT ZEUS");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "launcher-ui: %s\n", SDL_GetError());
         return 3;
     }
-    g_win = SDL_CreateWindow("PROTOTYPE", 1280, 820, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
+    g_win = SDL_CreateWindow("PROJECT ZEUS", 1280, 820, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
     if (!g_win) { fprintf(stderr, "launcher-ui: %s\n", SDL_GetError()); return 3; }
     // S: pixels per CSS pixel in window coordinates (the display's scale over the pixel density).
     auto ui_scale = [] {

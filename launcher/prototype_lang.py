@@ -268,7 +268,7 @@ RU = {
 }
 
 PATTERNS = [(re.compile(p, re.S), r) for p, r in (
-    (r'BIOHAZARD BUNDLE  ·  NATIVE PC PORT v(.+)', r'BIOHAZARD BUNDLE  ·  НАТИВНЫЙ PC-ПОРТ v\1'),
+    (r'PROTOTYPE  ·  NATIVE PC PORT v(.+)', r'PROTOTYPE  ·  НАТИВНЫЙ PC-ПОРТ v\1'),
     (r'FILE (\d+)', r'ДЕЛО \1'),
     (r'(.+) PATCHES', r'ПАТЧИ \1'),
     (r'ON · (.+)', r'ВКЛ · \1'),

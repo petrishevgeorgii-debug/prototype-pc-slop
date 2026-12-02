@@ -98,7 +98,7 @@ static void activity_json(char *out, size_t size, const char *details, const cha
     json_string(s, sizeof(s), state);
     snprintf(out, size,
              "{\"details\":%s%s%s,\"timestamps\":{\"start\":%lld},"
-             "\"assets\":{\"large_image\":\"logo\",\"large_text\":\"PROTOTYPE PC Port\"},"
+             "\"assets\":{\"large_image\":\"logo\",\"large_text\":\"PROJECT ZEUS\"},"
              "\"buttons\":[{\"label\":\"%s\",\"url\":\"" PORT_URL "\"}]}",
              d, *state ? ",\"state\":" : "", *state ? s : "", (long long)start,
              russian ? "Скачать PC-порт" : "Get the PC port");

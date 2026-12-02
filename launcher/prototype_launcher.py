@@ -54,11 +54,11 @@ import prototype_lang as lang  # noqa: E402  (the launcher's languages: English,
 
 T = lang.tr
 
-APP_NAME = 'PROTOTYPE'
+APP_NAME = 'PROJECT ZEUS'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
-# PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 122
+# PROJECT-ZEUS-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
+BETA = 123
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's hour: the engine's hour its picture is played at (THEORDER_BETA: e and the
@@ -653,7 +653,7 @@ class Launcher:
         self.blink, self.scan, self.busy_x = True, 0, 0
         self.next_glitch = time.time() + 2.5
         self.status_text, self.status_color = '', C['muted']
-        root.title('PROTOTYPE')
+        root.title(APP_NAME)
         root.geometry(f'{W}x{H}')
         root.resizable(False, False)
         root.configure(bg=C['bg'])
@@ -821,10 +821,10 @@ class Launcher:
         cv = self.canvas
         y = HEAD // 2
         cv.create_rectangle(16, y - 5, 26, y + 5, fill=C['red'], outline='', tags=('beacon',))
-        item = cv.create_text(38, y, text='BLACKWATCH', anchor='w', fill=C['text'], font=self.f(11, 'bold'))
+        item = cv.create_text(38, y, text='PROJECT ZEUS', anchor='w', fill=C['text'], font=self.f(11, 'bold'))
         cv.create_text(cv.bbox(item)[2] + 12, y, text=T('//  CONTAINMENT TERMINAL 7-A  ·  MANHATTAN ISLAND'),
                        anchor='w', fill=C['muted'], font=self.f(9))
-        cv.create_text(W - 270, y, text=T(f'BIOHAZARD BUNDLE  ·  NATIVE PC PORT v{VERSION_LABEL}'), anchor='e',
+        cv.create_text(W - 270, y, text=T(f'PROTOTYPE  ·  NATIVE PC PORT v{VERSION_LABEL}'), anchor='e',
                        fill=C['dim'], font=self.f(8))
         cv.create_text(W - 16, y, text=self.clock(), anchor='e', fill=C['text'], font=self.f(10, 'bold'),
                        tags=('clock',))

@@ -1,21 +1,45 @@
-# PROTOTYPE — native PC port
+<p align="center"><img src="docs/zeus-banner.svg" alt="PROJECT ZEUS: the native PC port of PROTOTYPE" width="100%"></p>
 
-A native Windows port of **PROTOTYPE** from the PS4 *PROTOTYPE BIOHAZARD BUNDLE* (CUSA06545).
-The game's own PS4 code runs directly on the PC's x86-64 CPU; a small runtime replaces the PS4
-system libraries and the [shadPS4](https://github.com/shadps4-emu/shadPS4) video core turns the
-PS4 GPU commands into Vulkan. It is built on
-[The Order: 1886 port](https://github.com/mateussmeneses/theorder1886-port) (see [Credits](#credits)).
+<p align="center">
+  <a href="https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/petrishevgeorgii-debug/prototype-pc-slop?label=release&color=b3121b"></a>
+  <a href="https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/petrishevgeorgii-debug/prototype-pc-slop/total?color=3a3a3a"></a>
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a3a3a">
+  <img alt="Vulkan 1.3" src="https://img.shields.io/badge/Vulkan-1.3-3a3a3a">
+  <a href="LICENSE"><img alt="GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-3a3a3a"></a>
+</p>
 
-**Version 1.0.3 — October 26, 2026** ([notes](docs/releases/v1.0.3.md), [changelog](CHANGELOG.md)):
-- The port's settings in the game's own Options > Video screen (main menu and pause menu, since
-  [1.0.2](docs/releases/v1.0.2.md)) now also with dumps that keep the game's files in archives.
+<p align="center">
+  <b><a href="https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases/latest">Download</a></b> ·
+  <a href="#playing">Playing</a> ·
+  <a href="#features">Features</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/petrishevgeorgii-debug/prototype-pc-slop/issues">Report a problem</a>
+</p>
 
-The redesigned launcher since [1.0.1](docs/releases/v1.0.1.md); graphics modding since [0.7.0](docs/releases/v0.7.0.md); PROTOTYPE 2 since [0.6.0](docs/releases/v0.6.0.md); keyboard and mouse since [0.5.0](docs/releases/v0.5.0.md); first public release: 0.4.0.
-[Download it from Releases](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases/latest).
+# PROJECT ZEUS
 
-**This repository and its releases contain no game files.** You need your own legally obtained,
-decrypted dump of CUSA06545 (version 01.00). Nothing in your game folder is ever modified: every
-fix is applied in memory, and the port checks the executables against the untouched originals.
+**The native PC port of PROTOTYPE** (and, experimental, PROTOTYPE 2) from the PS4
+*PROTOTYPE BIOHAZARD BUNDLE* (CUSA06545). Not an emulator: the game's own PS4 code runs directly
+on the PC's x86-64 CPU, a small runtime stands in for the PS4 system libraries, and the
+[shadPS4](https://github.com/shadps4-emu/shadPS4) video core turns the PS4 GPU commands into
+Vulkan. Built on [The Order: 1886 port](https://github.com/mateussmeneses/theorder1886-port)
+(see [Credits](#credits)).
+
+> **No game files are included** in this repository or its releases. You need your own legally
+> obtained, decrypted dump of CUSA06545 (version 01.00). Your game folder is never modified: every
+> fix is applied in memory, and the port checks the executables against the untouched originals.
+
+*ZEUS is Alex Mercer's codename in Gentek's files.*
+
+## At a glance
+
+| | |
+|---|---|
+| **Play** | Keyboard and mouse with the PC version's prompts, DualSense (HD haptics, light bar), Xbox and PlayStation icons |
+| **Look** | 720p to 4K, 30 / 60 FPS and up to 240 (experimental), FSR 3.1 and FSR 4, RCAS, 16× anisotropic filtering |
+| **Mods** | Beta 2008, Alpha and Remaster looks, file mods, GLSL shader mods with an in-game shader browser |
+| **Launcher** | A Blacklight operations console: saves and backups, the archive, the soundtrack, trophies, English and Russian |
+| **Extras** | The PC version's save screen, quit to desktop, trainer, Lua console, Discord status, hide HUD |
 
 ## Status
 
@@ -39,6 +63,7 @@ fix is applied in memory, and the port checks the executables against the untouc
 **Improvements over the PS4 version**
 
 - **60 FPS** (optional) — gameplay at 60; videos and menu/UI animation keep their normal speed.
+  **Up to 240 FPS** (PROTOTYPE, experimental): 90, 120, 144, 165 or 240.
 - **Render resolution** — 1280 × 720 up to 3840 × 2160 (above 1080p is experimental); the HUD is drawn at the same resolution.
 - **FSR 3.1 and FSR 4** temporal anti-aliasing and upscaling: *Native AA*, *Quality*, *Balanced*,
   *Performance*, *Ultra Performance*, switchable while playing. FSR 4 needs a Radeon RX 9000 GPU.
@@ -46,29 +71,50 @@ fix is applied in memory, and the port checks the executables against the untouc
 - **The port's settings in the game's own options** (main menu and pause menu): upscaling and
   sharpening in Video, the gamepad in Controller, and a new **Display** screen with resolution,
   frame rate, display mode and V-Sync, as the game's own rows.
+- **The PC version's save screen** (experimental): the game's own slot screen with each slot's
+  mission picture, date and difficulty, and **Create new slot**.
 - A **port menu drawn like the game's own options screens** (English or Russian with the game
   language), with keyboard, controller and mouse, for everything else.
 - **DualSense features** — HD haptics over USB (every move with its own feel, and the game's impacts),
   the game's light bar colours and vibration (with a strength setting),
   vibration on Alex's moves and powers (consuming, the whipfist, wall running, devastators, hits,
   landings, explosions) and in the menus, also in the game's own Options > Controller screen.
+- **Keyboard and mouse** — a PC layout for PROTOTYPE's actions, remappable in the launcher, and
+  the game's hints and tutorials show your keys (or Xbox or PlayStation buttons) instead of the PS4 ones.
+- **Mouse in the menus** — point and click in the game's own menus with the PC version's cursor; right click goes back, left click skips movies.
+- **Quit to desktop** from the game's own menus, **F3** hides the HUD.
 - **Discord status** — "Playing PROTOTYPE" with the story mission and the time played.
 - **Trainer** — F1 (or hold the touchpad) opens a trainer screen in the game's pause menu: god mode, infinite critical mass, evolution points, all powers, slow motion, the time of day.
-- **Mouse in the menus** — point and click in the game's own menus with the PC version's cursor; right click goes back, left click skips movies.
-- **Keyboard and mouse** — a PC layout for PROTOTYPE's actions, remappable in the launcher, and
-  the game's hints and tutorials show your keys instead of the PS4 buttons.
+- **Lua console** — the key under Esc runs commands in the game's own Lua.
+
+**Mods** (Extras › Mods in the launcher, each part off until switched on)
+
+- **Beta 2008** — the game as GameSpot's April 2008 build showed it: its HUD, menus as grainy
+  black and white film, camera, overcast picture, glow and font.
+- **Alpha** — the game as its earliest footage shows it: the golden evening picture with the
+  day running, the footage's HUD and camera, and Alex's alpha models (from model mods for the PC
+  version that you keep in an `alpha-models` folder beside the launcher).
+- **Remaster** — the game with more contrast, deeper blacks, fuller colour and more fine detail.
+- **File mods** — folders in `mods\<name>\p1` laid over the game's files.
 - **Graphics modding** — replace any of the game's shaders with your own GLSL ([docs/SHADER_MODS.md](docs/SHADER_MODS.md)),
   with an in-game shader browser that shows what each shader draws and exports it for editing.
-- A **launcher** (`Prototype.exe`, English or Russian) dressed as a Blackwatch terminal: a file for each game with its own resolution and frame rate,
-  game folder check, shared graphics, display and controls settings, saves and backups, the log.
+
+**The launcher** (`Project ZEUS.exe`, English or Russian) — a Blacklight operations console drawn
+after the game's own menus: your game folder's state, the last save (click to play), saves with
+backups and restore, graphics, display, keys and gamepad, the archive (the outbreak's chronicle,
+the Web of Intrigue's films, a bestiary), the soundtrack, trophies as on the PS4 and a profile.
+Its pictures, music and films come from your own game files when it starts.
 
 ## Playing
 
-1. Download `PROTOTYPE-PC-Port-v1.0.5.zip` from [Releases](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases/latest)
+1. Download `PROJECT-ZEUS-v<version>.zip` from [Releases](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases/latest)
    and unpack it anywhere (or build the port, below).
-2. Start **Prototype.exe**, choose your game folder (the one with `eboot.bin`, `sce_sys`,
+2. Start **Project ZEUS.exe**, choose your game folder (the one with `eboot.bin`, `sce_sys`,
    `sce_module`, `p1`, `p2`), pick **PROTOTYPE** or **PROTOTYPE 2** (the file tabs at the top left) and press **PLAY** or Enter. The first start prepares the game (about a
    minute); later starts are quick.
+
+Coming from an earlier version (`PROTOTYPE-PC-Port-…`, started with `Prototype.exe`)? Copy its
+`user` folder (saves and settings) into the new folder; the old folder can then be deleted.
 
 The launcher's **GAME** page holds each game's own render resolution and 30 / 60 FPS (and
 PROTOTYPE's tendril fix). FSR 1 and sharpening, anisotropic filtering, display mode, V-Sync, the
@@ -191,11 +237,11 @@ what you did, and `last_run.log` from the port folder. For FSR problems, the men
    ```
 
 A release package is made with `bash packaging/windows/package_prototype.sh` in the MSYS2
-CLANG64 shell after `setup.bat`: `dist/PROTOTYPE-PC-Port-v<version>.zip`. It refuses to package
+CLANG64 shell after `setup.bat`: `dist/PROJECT-ZEUS-v<version>.zip`. It refuses to package
 any game file or anything made from one.
 
 `setup.bat` builds the engine (`build.sh`, output in `out\`) and the launcher
-(`Prototype.exe`, PyInstaller in its own environment `out\pyenv`), and puts a shortcut on the
+(`Project ZEUS.exe`, PyInstaller in its own environment `out\pyenv`), and puts a shortcut on the
 desktop. Run it again after pulling updates.
 
 Without the launcher: `python run.py` with `THEORDER_GAME_DIR` set to the game folder
@@ -222,7 +268,7 @@ Felipe Prado's [God of War III port](https://github.com/FelipePrado0/gow3_pc) an
 [bloodborne_pc](https://github.com/deadinside28/bloodborne_pc), with the
 [shadPS4](https://github.com/shadps4-emu/shadPS4) video core.
 
-PROTOTYPE is a trademark of its owners. This is an unofficial fan project, not affiliated with or
+PROJECT ZEUS is an unofficial fan project. PROTOTYPE is a trademark of its owners; the project is not affiliated with or
 endorsed by Activision, Radical Entertainment or Sony Interactive Entertainment.
 
 ## License

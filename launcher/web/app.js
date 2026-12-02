@@ -10,7 +10,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------------------------------------------------------------- texts
 const TEXT = {
   ru: {
-    brandSub: 'BIOHAZARD BUNDLE · ПОРТ НА ПК', p1Sub: '2009 · АЛЕКС МЕРСЕР', p2Sub: '2012 · ДЖЕЙМС ХЕЛЛЕР',
+    brandSub: 'PROTOTYPE · ПОРТ НА ПК', p1Sub: '2009 · АЛЕКС МЕРСЕР', p2Sub: '2012 · ДЖЕЙМС ХЕЛЛЕР',
     navHome: 'Главная', navGraphics: 'Графика', navDisplay: 'Экран', navKeys: 'Клавиши', navPad: 'Геймпад',
     padTitle: 'Геймпад', padNone: 'Не подключён', padNoneHint: 'Подключите DualSense, DualShock 4 или Xbox: лаунчер заметит его в течение 20 секунд.',
     padUsb: 'USB', padWireless: 'Bluetooth', padCharging: 'заряжается', padCharged: 'заряжен', padWired: 'питание по проводу',
@@ -190,7 +190,7 @@ const TEXT = {
     tag: 'эксперимент'
   },
   en: {
-    brandSub: 'BIOHAZARD BUNDLE · PC PORT', p1Sub: '2009 · ALEX MERCER', p2Sub: '2012 · JAMES HELLER',
+    brandSub: 'PROTOTYPE · PC PORT', p1Sub: '2009 · ALEX MERCER', p2Sub: '2012 · JAMES HELLER',
     navHome: 'Home', navGraphics: 'Graphics', navDisplay: 'Display', navKeys: 'Keys', navPad: 'Gamepad',
     padTitle: 'Gamepad', padNone: 'Not connected', padNoneHint: 'Connect a DualSense, DualShock 4 or Xbox pad: the launcher notices it within 20 seconds.',
     padUsb: 'USB', padWireless: 'Bluetooth', padCharging: 'charging', padCharged: 'charged', padWired: 'powered by cable',

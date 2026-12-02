@@ -31,4 +31,5 @@ graphify-out/
 .vscode/
 # PROTOTYPE port: built launcher and its Python environment, local settings
 /Prototype.exe
+/Project ZEUS.exe
 launcher.json

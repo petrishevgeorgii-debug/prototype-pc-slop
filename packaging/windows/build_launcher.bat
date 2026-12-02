@@ -1,5 +1,5 @@
 @echo off
-rem Builds Prototype.exe (the launcher) in the port folder and a desktop shortcut.
+rem Builds Project ZEUS.exe (the launcher) in the port folder and a desktop shortcut.
 rem Needs a Windows Python (python.org / Python install manager); makes its own out\pyenv.
 setlocal
 set PORT=%~dp0..\..
@@ -25,17 +25,17 @@ if exist out\prototype.ico del out\prototype.ico
 %VPY% packaging\windows\make_prototype_icon.py "%GAMEDIR%" out\prototype.ico >nul 2>&1
 if exist out\prototype.ico set ICON=--icon "%PORT%\out\prototype.ico"
 %VPY% packaging\windows\seed_launcher.py "%GAMEDIR%" >nul 2>&1
-echo   packaging Prototype.exe ...
+echo   packaging Project ZEUS.exe ...
 %VPY% -m pip install --disable-pip-version-check -q --upgrade pyinstaller >nul 2>&1
-%VPY% -m PyInstaller --noconfirm --onefile --windowed --name Prototype %ICON% ^
+%VPY% -m PyInstaller --noconfirm --onefile --windowed --name "Project ZEUS" %ICON% ^
   --distpath "%PORT%" --workpath out\pyi --specpath out\pyi --paths "%PORT%\scripts" launcher\prototype_launcher.py > out\launcher-build.log 2>&1
 if errorlevel 1 (
   echo   PyInstaller failed ^(see out\launcher-build.log^): using a small native starter instead.
   set "PATH=C:\msys64\clang64\bin;%PATH%"
-  clang -O2 -municode -mwindows packaging\windows\prototype_stub.c -o Prototype.exe || ( popd & exit /b 1 )
+  clang -O2 -municode -mwindows packaging\windows\prototype_stub.c -o "Project ZEUS.exe" || ( popd & exit /b 1 )
 )
 rem Desktop shortcut.
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\PROTOTYPE.lnk'); $s.TargetPath='%PORT%\Prototype.exe'; $s.WorkingDirectory='%PORT%'; if (Test-Path '%PORT%\out\prototype.ico') { $s.IconLocation='%PORT%\out\prototype.ico' }; $s.Save()" >nul 2>&1
-echo   Prototype.exe ready (shortcut on the desktop).
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\PROJECT ZEUS.lnk'); $s.TargetPath='%PORT%\Project ZEUS.exe'; $s.WorkingDirectory='%PORT%'; if (Test-Path '%PORT%\out\prototype.ico') { $s.IconLocation='%PORT%\out\prototype.ico' }; $s.Save()" >nul 2>&1
+echo   Project ZEUS.exe ready (shortcut on the desktop).
 popd
 exit /b 0

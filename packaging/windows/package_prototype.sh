@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the PROTOTYPE port release: dist/PROTOTYPE-PC-Port-<version>/ and its .zip.
+# Builds the PROJECT ZEUS release (the PROTOTYPE port): dist/PROJECT-ZEUS-v<version>/ and its .zip.
 # Run from an MSYS2 CLANG64 shell in the port folder after `bash build.sh` (setup.bat does both).
-# The package holds the port only: Prototype.exe (the launcher, frozen with PyInstaller; its icon
+# The package holds the port only: Project ZEUS.exe (the launcher, frozen with PyInstaller; its icon
 # is the port's own, not the game's), theorder-probe.exe with the CLANG64 DLLs it loads, run.py,
 # the preparation scripts, the patches and the FSR 4 shader set (MIT, AMD FidelityFX SDK).
 # No game file and nothing made from one (the prepared image in out/, shader caches, saves,
@@ -11,8 +11,8 @@ cd -- "$(dirname -- "$0")/../.."
 source ./msys2-env.sh
 version=$(sed -n "s/^VERSION = '\(.*\)'/\1/p" launcher/prototype_launcher.py)
 beta=$(sed -n "s/^BETA = \([0-9]*\).*/\1/p" launcher/prototype_launcher.py)
-# A test build (BETA = 1 in the launcher): PROTOTYPE-PC-Port-v1.0.5-b1.
-name="PROTOTYPE-PC-Port-v${version}"
+# A test build (BETA = 1 in the launcher): PROJECT-ZEUS-v1.0.5-b1.
+name="PROJECT-ZEUS-v${version}"
 if [[ -n $beta && $beta != 0 ]]; then name="$name-b$beta"; fi
 [[ -f out/theorder-probe.exe && -f out/theorder-gpu-capabilities.exe ]] || { echo 'Build first: bash build.sh' >&2; exit 1; }
 [[ -x out/pyenv/Scripts/python.exe ]] || { echo 'Run setup.bat first (it makes out\pyenv)' >&2; exit 1; }
@@ -21,7 +21,7 @@ if [[ -n $beta && $beta != 0 ]]; then name="$name-b$beta"; fi
 echo "Packaging $name ..."
 out/pyenv/Scripts/python.exe -m pip install -q --disable-pip-version-check pyinstaller pillow iced-x86==1.21.0
 out/pyenv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN --onefile --windowed \
-    --name Prototype --icon "$(cygpath -w "$PWD/launcher/prototype_port.ico")" \
+    --name "Project ZEUS" --icon "$(cygpath -w "$PWD/launcher/prototype_port.ico")" \
     --distpath out/rel-pyi-dist --workpath out/rel-pyi-work --specpath out/rel-pyi-work \
     --paths "$(cygpath -w "$PWD/scripts")" --hidden-import iced_x86 \
     "$(cygpath -w "$PWD/launcher/prototype_launcher.py")"
@@ -29,11 +29,11 @@ out/pyenv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN
 dest=out/rel-stage/$name
 rm -rf -- out/rel-stage
 mkdir -p "$dest/bin"
-cp out/rel-pyi-dist/Prototype.exe "$dest/"
+cp "out/rel-pyi-dist/Project ZEUS.exe" "$dest/"
 for exe in theorder-probe.exe theorder-gpu-capabilities.exe; do
     llvm-strip --strip-debug -o "$dest/bin/$exe" "out/$exe"
 done
-# The launcher's window (launcher/native); without it Prototype.exe opens its web window.
+# The launcher's window (launcher/native); without it Project ZEUS.exe opens its web window.
 uis=()
 if [[ -f out/launcher-ui.exe ]]; then
     llvm-strip --strip-debug -o "$dest/bin/launcher-ui.exe" out/launcher-ui.exe

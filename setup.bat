@@ -1,7 +1,7 @@
 @echo off
 setlocal
-rem Builds the PROTOTYPE native port from this source folder: the game engine (MSYS2 CLANG64,
-rem see README.md) and the launcher Prototype.exe. Run it again after every update.
+rem Builds PROJECT ZEUS, the PROTOTYPE native port, from this source folder: the game engine (MSYS2 CLANG64,
+rem see README.md) and the launcher Project ZEUS.exe. Run it again after every update.
 set PORT=%~dp0
 if "%PORT:~-1%"=="\" set PORT=%PORT:~0,-1%
 if not exist "C:\msys64\usr\bin\env.exe" (
@@ -29,5 +29,5 @@ if errorlevel 1 (
   pause & exit /b 1
 )
 echo.
-echo Done. Start Prototype.exe (a PROTOTYPE shortcut is on your desktop).
+echo Done. Start Project ZEUS.exe (a PROJECT ZEUS shortcut is on your desktop).
 pause

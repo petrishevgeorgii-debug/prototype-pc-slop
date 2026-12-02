@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="PROJECT ZEUS: the native PC port of PROTOTYPE">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d0c0c"/>
+      <stop offset="1" stop-color="#1a0b0b"/>
+    </linearGradient>
+    <linearGradient id="vein" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b3121b" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#d0161f"/>
+      <stop offset="1" stop-color="#ff3b2f" stop-opacity="0.15"/>
+    </linearGradient>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="1" fill="#ffffff" opacity="0.025"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <rect width="1280" height="320" fill="url(#scan)"/>
+  <!-- tendrils -->
+  <g fill="none" stroke="url(#vein)" stroke-linecap="round">
+    <path d="M760 330 C 820 240, 900 230, 960 160 S 1100 40, 1290 30" stroke-width="5"/>
+    <path d="M820 330 C 880 260, 960 250, 1020 200 S 1150 110, 1290 110" stroke-width="3"/>
+    <path d="M700 330 C 790 270, 880 280, 980 230 S 1180 190, 1290 200" stroke-width="2"/>
+    <path d="M900 330 C 950 290, 1040 300, 1120 260 S 1230 240, 1290 250" stroke-width="1.5"/>
+  </g>
+  <!-- file frame -->
+  <g fill="none" stroke="#e8e2d6" stroke-opacity="0.55" stroke-width="2">
+    <path d="M56 56 h28 M56 56 v28"/>
+    <path d="M1224 56 h-28 M1224 56 v28"/>
+    <path d="M56 264 h28 M56 264 v-28"/>
+    <path d="M1224 264 h-28 M1224 264 v-28"/>
+  </g>
+  <rect x="96" y="81" width="10" height="10" fill="#d0161f"/>
+  <g font-family="Consolas, 'DejaVu Sans Mono', 'Courier New', monospace" fill="#9a948a" font-size="14" letter-spacing="3">
+    <text x="118" y="92">GENTEK // BLACKWATCH  ·  SUBJECT FILE  ·  CLASSIFIED</text>
+    <text x="96" y="248">PROTOTYPE · PROTOTYPE 2  ·  PS4 → PC  ·  NATIVE</text>
+  </g>
+  <text x="96" y="200" font-family="'Arial Black', 'Helvetica Neue', Impact, Arial, sans-serif" font-weight="900" font-size="84" letter-spacing="10" fill="#f2ede4">PROJECT <tspan fill="#d0161f">ZEUS</tspan></text>
+</svg>

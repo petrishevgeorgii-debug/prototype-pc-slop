@@ -176,7 +176,7 @@ bool ParseName(const std::string& stem, u64& hash, size_t& perm) {
 }
 
 const char* const Readme =
-    "PROTOTYPE PC port - shader mods (docs/SHADER_MODS.md)\n"
+    "PROJECT ZEUS (PROTOTYPE PC port) - shader mods (docs/SHADER_MODS.md)\n"
     "\n"
     "Find a shader: in game press Insert, go to SHADERS. The list shows the pixel shaders of the\n"
     "last frame, most draws first. HIDE skips its draws: what disappears is what it draws.\n"

@@ -1,4 +1,5 @@
-PROTOTYPE - native PC port (unofficial)            https://github.com/petrishevgeorgii-debug/prototype-pc-slop
+PROJECT ZEUS - the native PC port of PROTOTYPE (unofficial)
+https://github.com/petrishevgeorgii-debug/prototype-pc-slop
 ==========================================================================================
 
 A native Windows port of PROTOTYPE (and, experimental, PROTOTYPE 2) from the PS4
@@ -13,7 +14,7 @@ Tested on AMD Radeon. NVIDIA and Intel are untested: please report how it runs.
 
 PLAYING
   1. Unpack this folder anywhere (a path without special characters is safest).
-  2. Start Prototype.exe, choose your game folder, pick PROTOTYPE or PROTOTYPE 2 (the file
+  2. Start Project ZEUS.exe, choose your game folder, pick PROTOTYPE or PROTOTYPE 2 (the file
      tabs at the top left), press PLAY or Enter.
      The first start prepares the game (about a minute); later starts are quick.
 

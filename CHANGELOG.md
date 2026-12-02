@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b122 that led to it, newest first:
+The test builds b1-b123 that led to it, newest first:
+
+### Changed (b123)
+- **The port is called PROJECT ZEUS** (ZEUS: Alex Mercer's codename in Gentek's files). The launcher is **Project ZEUS.exe** (it was Prototype.exe; the desktop shortcut is **PROJECT ZEUS**), the package **PROJECT-ZEUS-v<version>.zip** (it was PROTOTYPE-PC-Port-v<version>.zip), and the launcher's window, its header, About and credits, the console's `version`, Discord's picture text and the shader mods' readme say PROJECT ZEUS. The games keep their names: PROTOTYPE and PROTOTYPE 2 everywhere they mean the game. Settings, saves and the launcher's own data stay where they were (`user\`, the launcher's PROTOTYPE folder): copy `user` from an earlier version's folder into the new one. The README (the GitHub page) is new: a banner, the features at a glance, the mods and the launcher of 1.1 and 1.2.
 
 ### Removed (b122)
 - **b119-b121's alpha menus and HUD taken out** (said of them: "your interface since b120 and b119 is rubbish, revert it"). The menus' rows and buttons, the main menu's other screens, the pause screens' header and panels, the HUD's plates, glows, vehicle bar and bracket are the alpha's as they were at b118. The menus' script's version moves on (79) so the menus are made again at the next start.

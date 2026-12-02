@@ -2,7 +2,7 @@
 
 ## This port
 
-- **petrishevgeorgii-debug** — PROTOTYPE port: testing, direction, releases.
+- **petrishevgeorgii-debug** — PROJECT ZEUS (the PROTOTYPE port): testing, direction, releases.
 - Port work (PROTOTYPE runtime additions, fixes, patches, FSR integration, in-game menu,
   launcher) was written with **Claude** (Anthropic).
 
@@ -60,7 +60,7 @@ Each component's own license file is in its folder (submodules: in the submodule
 | [FFmpeg](https://ffmpeg.org) and the codec libraries of its MSYS2 build (x264, x265, libvpx, dav1d, libaom, rav1e, SVT-AV1, opus, vorbis, …) | `bin/av*.dll`, `bin/sw*.dll`, `bin/lib*.dll` | LGPL-2.1-or-later / GPL-2.0-or-later (x264, x265) / BSD / MIT, per library |
 | [LLVM libc++](https://libcxx.llvm.org), libomp, libwinpthread | `bin/` | Apache-2.0 WITH LLVM-exception / MIT / ZPL |
 | [Zydis](https://github.com/zyantific/zydis), [xxHash](https://github.com/Cyan4973/xxHash), zlib, zstd | `bin/` | MIT / BSD-2-Clause / Zlib / BSD |
-| [Python](https://www.python.org), [PyInstaller](https://pyinstaller.org) (bootloader), [Pillow](https://python-pillow.org), [iced-x86](https://github.com/icedland/iced) | `Prototype.exe` | PSF-2.0 / GPL-2.0 with bootloader exception / MIT-CMU / MIT |
+| [Python](https://www.python.org), [PyInstaller](https://pyinstaller.org) (bootloader), [Pillow](https://python-pillow.org), [iced-x86](https://github.com/icedland/iced) | `Project ZEUS.exe` | PSF-2.0 / GPL-2.0 with bootloader exception / MIT-CMU / MIT |
 | Build toolchain: [MSYS2](https://www.msys2.org) CLANG64, [LLVM](https://llvm.org), [glslang](https://github.com/KhronosGroup/glslang), SPIRV-Tools / SPIRV-Cross, [Boost](https://www.boost.org), [fmt](https://github.com/fmtlib/fmt), [robin-map](https://github.com/Tessil/robin-map), [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | build only | various open-source licenses |
 
 The DLLs in `bin/` are unmodified MSYS2 CLANG64 packages; their sources are available from

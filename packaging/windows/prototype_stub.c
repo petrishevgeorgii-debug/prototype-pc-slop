@@ -1,4 +1,4 @@
-/* Prototype.exe when PyInstaller is not available: starts the launcher with the port's own
+/* Project ZEUS.exe when PyInstaller is not available: starts the launcher with the port's own
  * Python environment (out\pyenv, made by build_launcher.bat) and no console window. */
 #include <windows.h>
 #include <wchar.h>

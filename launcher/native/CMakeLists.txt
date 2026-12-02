@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # PROTOTYPE launcher, the native window (launcher-ui): SDL3 + Dear ImGui (third_party/imgui, MIT)
-# with FreeType for the system's fonts. build.sh builds it; Prototype.exe runs it.
+# with FreeType for the system's fonts. build.sh builds it; Project ZEUS.exe runs it.
 cmake_minimum_required(VERSION 3.20)
 project(prototype_launcher_ui CXX)
 set(CMAKE_CXX_STANDARD 17)

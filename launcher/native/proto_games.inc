@@ -253,7 +253,7 @@ void console_run(const std::string &line) {
         con(L("pet <имя>, game <имя>, codename, ball <вопрос>, roll, echo <текст>, disco, flip, quit", "pet <name>, game <name>, codename, ball <question>, roll, echo <text>, disco, flip, quit"));
         con(L("calc <выражение>, date, whoami, xp, quests, themes, timer <мин> [текст], web, cinema, vis, fortune, coin, dice, rain, matrix", "calc <expression>, date, whoami, xp, quests, themes, timer <min> [text], web, cinema, vis, fortune, coin, dice, rain, matrix"));
     }
-    else if (cmd == "version") con("PROTOTYPE PC port " + ST["version"].str() + (ST["beta"].integer() ? " b" + std::to_string(ST["beta"].integer()) : "") + ", SDL " +
+    else if (cmd == "version") con("PROJECT ZEUS " + ST["version"].str() + (ST["beta"].integer() ? " b" + std::to_string(ST["beta"].integer()) : "") + ", SDL " +
                                    std::to_string(SDL_MAJOR_VERSION) + "." + std::to_string(SDL_MINOR_VERSION) + ", Dear ImGui " + IMGUI_VERSION);
     else if (cmd == "paths") {
         con("game: " + ST["gameDir"].str());
@@ -818,7 +818,7 @@ void game_modal() {
 // ---------------------------------------------------------------- the credits
 void credits_modal() {
     static const std::vector<std::pair<const char *, const char *>> lines = {
-        {"[PROTOTYPE]", "[PROTOTYPE]"}, {"", ""}, {"ПОРТ НА ПК", "THE PC PORT"}, {"petrishevgeorgii-debug", "petrishevgeorgii-debug"}, {"", ""},
+        {"[PROJECT ZEUS]", "[PROJECT ZEUS]"}, {"", ""}, {"ПОРТ PROTOTYPE НА ПК", "THE PROTOTYPE PC PORT"}, {"petrishevgeorgii-debug", "petrishevgeorgii-debug"}, {"", ""},
         {"ЛАУНЧЕР", "THE LAUNCHER"}, {"SDL3 · Dear ImGui · FFmpeg · FreeType", "SDL3 · Dear ImGui · FFmpeg · FreeType"}, {"Шрифт Tektur (OFL)", "The Tektur font (OFL)"}, {"", ""},
         {"ИГРА", "THE GAME"}, {"Radical Entertainment · Activision, 2009", "Radical Entertainment · Activision, 2009"},
         {"Всё из игры берётся из ваших файлов: порт их не содержит.", "Everything of the game comes from your files: the port holds none of it."}, {"", ""},
@@ -1157,9 +1157,9 @@ Content lab_(const std::string &cat) {
         a.kind = Item::INFO;
         a.id = "about";
         a.label = upper(L("О порте", "About the port"));
-        a.detail_title = "PROTOTYPE · " + upper(L("порт на ПК ", "PC port ")) + ST["version"].str() + (ST["beta"].integer() ? " b" + std::to_string(ST["beta"].integer()) : "");
-        a.detail.push_back(L("Нативный порт PS4-версии PROTOTYPE и PROTOTYPE 2 на ПК. Игра запускается из ваших собственных файлов: порт их не содержит и не меняет.",
-                             "A native PC port of the PS4 PROTOTYPE and PROTOTYPE 2. The game runs from your own files: the port holds none of them and changes none."));
+        a.detail_title = "PROJECT ZEUS · " + upper(L("порт на ПК ", "PC port ")) + ST["version"].str() + (ST["beta"].integer() ? " b" + std::to_string(ST["beta"].integer()) : "");
+        a.detail.push_back(L("PROJECT ZEUS — нативный порт PS4-версии PROTOTYPE и PROTOTYPE 2 на ПК. Игра запускается из ваших собственных файлов: порт их не содержит и не меняет.",
+                             "PROJECT ZEUS: a native PC port of the PS4 PROTOTYPE and PROTOTYPE 2. The game runs from your own files: the port holds none of them and changes none."));
         a.detail.push_back(L("Лаунчер нарисован по меню самой игры: картинки, звуки, музыка и ролики берутся из ваших файлов.", "The launcher is drawn after the game's own menus: the pictures, sounds, music and films come from your files."));
         a.detail.push_back(L("Ctrl+K — палитра команд, ~ — консоль, F1 — клавиши.", "Ctrl+K — the command palette, ~ — the console, F1 — the keys."));
         a.run = [] { modal(M_CREDITS); };

@@ -76,7 +76,7 @@ def _pid_alive(pid):
         return False
 
 
-WINDOW_TITLE = 'PROTOTYPE'  # the page's <title>: how its window is found
+WINDOW_TITLE = 'PROJECT ZEUS'  # the page's <title>: how its window is found
 
 
 def show_windows(show):
@@ -249,7 +249,7 @@ class Backend:
 
     def check_update(self):
         try:
-            request = urllib.request.Request(RELEASES_API, headers={'User-Agent': 'PROTOTYPE-PC-Port-launcher',
+            request = urllib.request.Request(RELEASES_API, headers={'User-Agent': 'PROJECT-ZEUS-launcher',
                                                                     'Accept': 'application/vnd.github+json'})
             with urllib.request.urlopen(request, timeout=8) as reply:
                 data = json.loads(reply.read().decode('utf-8'))
