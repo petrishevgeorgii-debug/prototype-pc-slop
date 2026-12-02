@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b121 that led to it, newest first:
+The test builds b1-b122 that led to it, newest first:
+
+### Removed (b122)
+- **b119-b121's alpha menus and HUD taken out** (said of them: "your interface since b120 and b119 is rubbish, revert it"). The menus' rows and buttons, the main menu's other screens, the pause screens' header and panels, the HUD's plates, glows, vehicle bar and bracket are the alpha's as they were at b118. The menus' script's version moves on (79) so the menus are made again at the next start.
 
 ### Fixed (b121)
 - **A chosen button showed "undefined"** (b119-b120 with the alpha HUD: pointing at Continue in the main menu showed "undefined" in its place). Taking the brackets off the menus' button's chosen name, b119 wrote its label from the number 1 where the game's code has register 1 (the button itself): its label is the button's own name again, without the brackets. The test now checks the register stays one.

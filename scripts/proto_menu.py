@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 78        # of this script's output (part of the cache key)
+VERSION = 79        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -562,19 +562,7 @@ MARKERS = {
     CONTROLS: (b'StdTypeWriter', b'protoPlainListButton', b'UpdateTypeWriter'),
     TRAINER_FILE: (b'$PROMOCODE', b'CODE_LENGTH', b'mcEntry'),
     OVERLAY: (b'VideoOptionsOverlay', b'ControllerOptionsOverlay', b'tglResolution'),
-    # the alpha's other menus (proto_alpha.patch_control_movie, patch_front)
-    'protolist.gfx': (b'prototoggle', b'protoslider', b'protoKeyboardMapEntry'),
-    'protoextras.gfx': (b'mcBtnEula', b'mcBtnCredits', b'GotoCredits'),
-    'protoselectdifficulty.gfx': (b'mcButton5', b'mcButton0', b'protoButton'),
-    'protosaveload.gfx': (b'mcBtnNew', b'mcBtnCredits', b'LoadGame'),
-    'protocredits.gfx': (b'AlienwareLogo', b'mcBtnEula'),
 }
-# the alpha's other menus: their rows and buttons (protolist, protocontrols), the pause screens'
-# header (protoingamepause) and frames, the main menu's other screens
-ALPHA_MENUS = ('protolist.gfx', 'protoextras.gfx', 'protoselectdifficulty.gfx', 'protosaveload.gfx', 'protocredits.gfx',
-               'protooptions.gfx', 'protovideooption.gfx', 'protoaudiooption.gfx', 'protocontrolleroption.gfx',
-               'protooptionsoverlay.gfx', 'protopausevideo.gfx', 'protopauseaudio.gfx', 'protopausecontroller.gfx',
-               'protoquit.gfx', 'protocontrols.gfx')
 
 
 def identify(movie):
@@ -673,29 +661,6 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta
                 made = proto_alpha.patch_screen(name, movies[name])
                 if made != movies[name]:
                     out[name] = made
-        # ... and every other menu: the rows and buttons (the chosen one on its main menu's plate),
-        # the pause screens' header on plates and without their column of panels, the main menu's
-        # other screens without their bracket, their chosen button on the plate
-        def alpha_step(name, step):
-            current = out.get(name) or movies.get(name)
-            if current is None:
-                return
-            try:
-                made = step(name, current)
-            except (ValueError, StopIteration, IndexError, KeyError, struct.error):
-                return  # another build of the movie: it stays as it is
-            if made != current:
-                out[name] = made
-        for name in proto_alpha.CONTROL_MOVIES:
-            alpha_step(name, proto_alpha.patch_control_movie)
-        alpha_step(BETA_PAUSE, lambda name, data: proto_alpha.patch_header(data))
-        for name in (*proto_alpha.FRONT_SCREENS, *proto_alpha.PAUSE_PANELS):
-            alpha_step(name, proto_alpha.patch_front)
-        # (the Display and trainer screens, made from the Controller screens)
-        for target, kind in (('protodebug.gfx', 'protopausecontroller.gfx'), (TRAINER_FILE, 'protopausecontroller.gfx'),
-                             ('protodevmenu.gfx', 'protocontrolleroption.gfx')):
-            if target in out:
-                alpha_step(target, lambda name, data, kind=kind: proto_alpha.patch_front(kind, data))
     if beta_hud:  # every menu's chosen control in the mod's red (the HUD is not a menu: no film there)
         import proto_beta
         for name, movie in movies.items():
@@ -1364,7 +1329,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
     sources = [hud / n for n in (*SCREENS, OVERLAY)]
     display_sources = [hud / n for n in DISPLAY_INPUTS]
     quit_sources = [hud / n for n in (*QUIT_INPUTS, MAIN, CONTROLS, TRAINER_FILE, LEGAL, *((BETA_HUD, BETA_PAUSE) if beta_hud else ()),
-                                      *((BETA_HUD, BETA_PAUSE, *ALPHA_SCREENS, *ALPHA_MENUS) if alpha_hud and not beta_hud else ()))]
+                                      *((BETA_HUD, BETA_PAUSE, *ALPHA_SCREENS) if alpha_hud and not beta_hud else ()))]
     archives = sorted(p for p in (Path(game) / 'p1').glob('*.rcf') if p.is_file())
     loose = all(s.is_file() for s in sources)
     if not loose and not archives:
@@ -1426,7 +1391,7 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         pass
     target = out / str(HUD).replace('\\', '/').lower()
     names = [*(f.name for f in hud.glob('*.gfx') if f.name.lower().startswith(('proto', 'stdframe', 'objectives', 'storage'))),
-             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, *ALPHA_SCREENS, *ALPHA_MENUS, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
+             *SCREENS, OVERLAY, *DISPLAY_INPUTS, *QUIT_INPUTS, CONTROLS, TRAINER_FILE, LEGAL, BETA_HUD, BETA_PAUSE, *ALPHA_SCREENS, 'fe_ingame.p3d.rz', 'fe_pause.p3d.rz', 'fe_frontend.p3d.rz', 'fe_permanent.p3d.rz', 'protopausegame.gfx',
              'protogameoption.gfx']
 
     alex_target = out / 'p1' / 'art' / 'alex' / 'alex.p3d.rz'
@@ -1627,9 +1592,6 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
             log('Alpha: the objectives on a plate of the HUD\'s at the bottom, set from the left; the rest of the HUD in the alpha\'s colours'
                 if proto_alpha.has_popup(patched[BETA_HUD]) else
                 'Alpha: the game\'s own objective popup (it is not laid out as expected); the rest of the HUD in the alpha\'s colours')
-            log('Alpha: the rest of the HUD in its hand: the meters, the callouts and the messages on its plates, the texts\' red glows dark, '
-                'the vehicles\' health as Alex\'s, the large bracket in the minimap\'s skin' if proto_alpha.has_rest_plates(patched[BETA_HUD]) else
-                'Alpha: the rest of the HUD keeps the game\'s scan bands (they are not laid out as expected)')
         if not beta_hud:
             log('Alpha: the main menu in the alpha\'s layout: the logo, the list on a plate between two lines'
                 if BETA_MAIN in patched and proto_alpha.has_main_menu(patched[BETA_MAIN]) else
@@ -1651,14 +1613,6 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                        if name in patched and proto_alpha.has_boxes(patched[name])]
             log(f'Alpha: the windows of {", ".join(windows)} between two pale lines, without the game\'s outlines' if windows else
                 'Alpha: the pause\'s windows keep the game\'s outlines (none was found laid out as expected)')
-            controls = [name for name in proto_alpha.CONTROL_MOVIES if name in patched and proto_alpha.has_controls(patched[name])]
-            log('Alpha: every menu\'s chosen row and button on its main menu\'s plate (between two pale lines), the buttons without brackets'
-                if controls else 'Alpha: the menus\' rows and buttons stay the game\'s (their movies were not found or are not laid out as expected)')
-            fronts = [name for name in proto_alpha.FRONT_SCREENS if name in patched and proto_alpha.has_front_picker(patched[name])]
-            log(f'Alpha: the main menu\'s other screens without the bracket, their chosen button on the plate ({len(fronts)} lists)' if fronts else
-                'Alpha: the main menu\'s other screens stay the game\'s')
-            log('Alpha: the pause screens\' categories on plates, without the column of panels' if BETA_PAUSE in patched
-                and proto_alpha.has_header(patched[BETA_PAUSE]) else 'Alpha: the pause screens\' header stays the game\'s')
     elif beta_hud:
         log('Beta 2008: the HUD is the 2008 build\'s: its minimap a grid of streets in a ring that takes the alert\'s colour, the objective between two brackets' if BETA_HUD in patched else
             'Beta 2008: the HUD stays (protohud.gfx not found or not recognised)')

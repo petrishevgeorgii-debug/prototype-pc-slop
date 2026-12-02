@@ -478,11 +478,11 @@ class PictureTests(unittest.TestCase):
 
     def test_the_alphas_pictures(self):
         self.assertEqual(set(pa.ALPHA_PICTURES), {'protohud__I1D0.dds', 'protohud__I1D3.dds',
-                                                  'protohud__IF3.dds', 'protohud__IF8.dds', 'protohud__I10B.dds'})
-        self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds', 'protohud__IF0.dds', 'protohud__I54.dds', 'protohud__IAC.dds',
+                                                  'protohud__IF3.dds', 'protohud__IF8.dds'})
+        self.assertEqual(set(pa.ALPHA_FILTERS), {'protohud__I1C7.dds', 'protohud__IF0.dds', 'protohud__I54.dds',
                                                  *(f'protohud__{n}.dds' for n in ('I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21')),
                                                  *(n for n in pa.ALPHA_FILTERS if pa.ALPHA_FILTERS[n] is pa._meter_icon)})
-        for name in ('protohud__I1D3.dds', 'protohud__IF3.dds', 'protohud__IF8.dds', 'protohud__I10B.dds'):
+        for name in ('protohud__I1D3.dds', 'protohud__IF3.dds', 'protohud__IF8.dds'):
             self.assertEqual(pa.ALPHA_PICTURES[name]((64, 64), (0, 0, 64, 64)).getchannel('A').getextrema(), (0, 0))
         self.assertGreater(min(pa.MAP_STREET), 220)             # white streets
         self.assertLess(max(pa.MAP_BLOCK), 70)                  # on dark
