@@ -2214,6 +2214,448 @@ def patch_screen(name, data):
 
 
 
+# ---- the rest of the menus: the rows and buttons every screen is made of
+#
+# The game's menus are made of a few controls of their own, in two movies every screen imports:
+# protolist.gfx (a list's button, the options' toggle and slider, the controls' key row) and
+# protocontrols.gfx (the menus' button, a popup's choice). Each has an UnHighlight and a Highlight
+# frame; chosen, it lies on a red bar (a soft picture tinted red), a red swell runs over it and its
+# texts glow red; the popup's choice has gold brackets at its ends, the menus' button its name in
+# brackets ([NEW GAME]). Under the menus' picture the bar is a dull gold, the brackets bone.
+# The alpha's is its main menu's chosen row in every list: a dark plate between two pale lines
+# (the bar's own place and size), its name white; no swell, no glow, no brackets. Found by what
+# the frames hold (a red-tinted picture as wide as a row in the Highlight frame), so another
+# build's control stays the game's.
+CONTROL_MOVIES = ('protolist.gfx', 'protocontrols.gfx')
+ROW_PLATE = 225                     # the plate's dark, of 255
+ROW_LINE = (1.4, 240)               # the pale lines: their width and alpha
+ROW_WIDE = 150.0                    # a bar is at least this wide
+
+
+def _red_tint(cx):
+    """Whether a colour transform tints its picture red (its own colour off, red added)."""
+    if not cx or not cx[1]:
+        return False
+    mul, add = cx
+    return add[0] >= 100 and not add[1] and not add[2] and (mul is None or not any(mul[:3]) or True)
+
+
+def _control_rows(data, sprite):
+    """[(the state the frame is in, the place)] of a control's places, in order, and its labels."""
+    rows, state, labels = [], None, []
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39 and struct.unpack_from('<H', data, body)[0] == sprite:
+            for c2, _, b2, e2 in pm.tags(data, body + 4, end):
+                if c2 == 43:
+                    state = data[b2:data.index(b'\0', b2)].decode('latin-1').lower()
+                    labels.append(state)
+                elif c2 in (26, 70):
+                    rows.append((state, pb._parse_place(data, b2, c2, e2)))
+            break
+    return rows, labels
+
+
+def _bar(data, rows):
+    """(the place of a control's chosen bar, its box in the control's units), or None."""
+    at, matrix = {}, {}
+    for state, f in rows:
+        if 'char' in f:
+            at[f['depth']] = f['char']
+        if 'matrix' in f:
+            matrix[f['depth']] = f['matrix']
+        if state != 'highlight' or not _red_tint(f.get('cx')) or f.get('name'):
+            continue
+        char = at.get(f['depth'])
+        bounds = shape_bounds(data, char) if char is not None else None
+        m = matrix.get(f['depth'])
+        if not bounds or not m or m[2] or m[3]:
+            continue
+        sx, sy, _, _, tx, ty = m
+        x0, x1 = sorted((tx / 20 + sx / 65536 * bounds[0], tx / 20 + sx / 65536 * bounds[1]))
+        y0, y1 = sorted((ty / 20 + sy / 65536 * bounds[2], ty / 20 + sy / 65536 * bounds[3]))
+        if x1 - x0 >= ROW_WIDE and 8 <= y1 - y0 <= 80:
+            return f, (x0, y0, x1, y1)
+    return None
+
+
+def has_controls(data):
+    """Whether a movie's controls are the alpha's: a chosen state lies on a plate of the mod's."""
+    for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39:
+            rows, labels = _control_rows(data, struct.unpack_from('<H', data, body)[0])
+            for s, f in rows:
+                found = shape_tag(data, f['char']) if s == 'highlight' and f.get('char') is not None else None
+                if found and bytes(b'\0' + bytes(PAUSE_DARK + (ROW_PLATE,)) + b'\0' + bytes(LINE + (ROW_LINE[1],))) in data[found[1]:found[2]]:
+                    return True
+    return False
+
+
+def _brackets_off(data):
+    """protocontrols.gfx: the menus' button without the brackets about its chosen name (its class
+    sets the label as "[" + name + "]")."""
+    start = pm.movie_start(data)
+    out, changed = bytearray(data[:start]), False
+    for code, head, body, end in pm.tags(data, start, len(data)):
+        if code == 59 and b'protobutton' in data[body:end]:
+            base = body + 2
+            chunk = data[base:end]
+            while True:
+                acts = pm.actions(chunk, 0, len(chunk), [])
+                hit = next((a for a in acts if a[1] == 0x96 and isinstance(a[4], list)
+                            and (a[4] == ['text', '[', 1, 'mLabel'] or a[4] == [']'])), None)
+                if hit is None:
+                    break
+                values = ['text', '', 1, 'mLabel'] if hit[4][0] == 'text' else ['']
+                chunk = pm.splice(chunk, acts, hit[0], hit[2] + hit[3], pm.push_bytes(*values))
+                changed = True
+            out += pm.tag(59, data[body:base] + chunk)
+            continue
+        out += data[head:end]
+    return pm.with_length(bytes(out)) if changed else data
+
+
+def patch_controls(data):
+    """A movie with its controls' chosen state as the alpha's (see above); unchanged when it has
+    none laid out as the game's."""
+    controls = []
+    for code, _, body, _ in pm.tags(data, pm.movie_start(data), len(data)):
+        if code == 39:
+            sprite = struct.unpack_from('<H', data, body)[0]
+            rows, labels = _control_rows(data, sprite)
+            if 'highlight' in labels and 'unhighlight' in labels:
+                found = _bar(data, rows)
+                if found:
+                    controls.append((sprite, found[0]['depth'], found[1]))
+    if not controls:
+        return data
+    for sprite, depth, (x0, y0, x1, y1) in controls:
+        plate = max(pb._char_ids(data)) + 1
+        w = ROW_LINE[0]
+        shape = pm.tag(32, styled_shape(plate, [PAUSE_DARK + (ROW_PLATE,), LINE + (ROW_LINE[1],)], [], [
+            (_twips([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 1, 0, 0),
+            (_twips([(x0, y0), (x1, y0), (x1, y0 + w), (x0, y0 + w)]), 2, 0, 0),
+            (_twips([(x0, y1 - w), (x1, y1 - w), (x1, y1), (x0, y1)]), 2, 0, 0)]))
+        made = pb._define_at(data, sprite, shape)
+        if made is data:
+            continue
+        data = made
+        states = iter(state for state, _ in _control_rows(data, sprite)[0])
+        known = {}
+
+        def chosen(f, depth=depth, plate=plate):
+            state = next(states)
+            if 'char' in f:
+                known[f['depth']] = f['char']
+            if state != 'highlight':
+                return False
+            if f['depth'] == depth and _red_tint(f.get('cx')):
+                f['char'] = plate                       # the bar: the plate in its place
+                f['matrix'] = (65536, 65536, 0, 0, 0, 0)
+                f['cx'] = ((256, 256, 256, 256), None)
+                return True
+            changed = False
+            rest = f.get('rest') or b''
+            if f.get('flags3') == 1 and len(rest) == 17 and rest[:2] == b'\x01\x02':
+                f['rest'], changed = rest[:5] + b'\0' + rest[6:], True    # the red glow: there, and not seen
+            char = f.get('char')
+            if not f['move'] and char is not None and not f.get('name') and \
+                    (f.get('cx') and f['cx'][1] or pb._sprite_frames(data, char)[0] > 1):
+                f['cx'] = ((256, 256, 256, 0), None)    # the swell, the brackets: not shown
+                changed = True
+            return changed
+        data = pb.edit_places(data, sprite, chosen)
+    return data
+
+
+# The pause screens' header (protoingamepause.gfx's protoheader, which every pause screen imports):
+# the screen's category and the two beside it, each on a soft bronze picture with a red glow
+# behind it and a blurred red copy of its name. The alpha's: each on a dark plate between two pale
+# lines as its rows, no glow, no blur.
+HEADER = b'protoheader'
+
+
+def _sprite_box(data, char, matrix):
+    """The box (x0, y0, x1, y1) of a shape, or of a sprite that holds one shape, through `matrix`."""
+    shape, m = char, (65536, 65536, 0, 0, 0, 0)
+    for _ in range(4):                                  # down sprites that hold one thing
+        inner = [f for f in pb._places(data, shape) or [] if 'char' in f]
+        if len(inner) != 1:
+            break
+        inner_m = inner[0].get('matrix') or (65536, 65536, 0, 0, 0, 0)
+        if inner_m[2] or inner_m[3]:
+            return None
+        m = (m[0] * inner_m[0] // 65536, m[1] * inner_m[1] // 65536, 0, 0,
+             m[4] + m[0] * inner_m[4] // 65536, m[5] + m[1] * inner_m[5] // 65536)
+        shape = inner[0]['char']
+    bounds = shape_bounds(data, shape)
+    if not bounds or m[2] or m[3] or matrix[2] or matrix[3]:
+        return None
+    xs = [m[4] / 20 + m[0] / 65536 * x for x in bounds[:2]]
+    ys = [m[5] / 20 + m[1] / 65536 * y for y in bounds[2:]]
+    xs = [matrix[4] / 20 + matrix[0] / 65536 * x for x in xs]
+    ys = [matrix[5] / 20 + matrix[1] / 65536 * y for y in ys]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def has_header(data):
+    """Whether the pause screens' header is the alpha's: its category holds a plate of the mod's."""
+    header = pb.exports(data).get(HEADER.decode())
+    tab = next((f.get('char') for f in pb._places(data, header) or [] if f.get('name') == b'mcCategoryMid'), None) if header is not None else None
+    for f in pb._places(data, tab) or [] if tab is not None else []:
+        found = shape_tag(data, f['char']) if f.get('char') is not None else None
+        if found and bytes(b'\0' + bytes(PAUSE_DARK + (ROW_PLATE,)) + b'\0' + bytes(LINE + (ROW_LINE[1],))) in data[found[1]:found[2]]:
+            return True
+    return False
+
+
+def patch_header(data):
+    """protoingamepause.gfx with its header's categories on the alpha's plates (see above);
+    unchanged when the header is not laid out as the game's."""
+    header = pb.exports(data).get(HEADER.decode())
+    tab = next((f.get('char') for f in pb._places(data, header) or [] if f.get('name') == b'mcCategoryMid'), None) if header is not None else None
+    places = pb._places(data, tab) or [] if tab is not None else []
+    first = next((f for f in places if not f['move'] and 'char' in f and 'matrix' in f and f['depth'] == min(g['depth'] for g in places)), None)
+    if not first or not any(f.get('name') == b'txtLabel' for f in places):
+        return data
+    box = _sprite_box(data, first['char'], first['matrix'])
+    if not box:
+        return data
+    x0, y0, x1, y1 = box
+    x0, x1 = x0 + 3, x1 - 3                                   # (a little apart)
+    y0, y1 = y0 + (y1 - y0) * 0.12, y1 - (y1 - y0) * 0.12     # (the picture's soft ends off)
+    plate = max(pb._char_ids(data)) + 1
+    w = ROW_LINE[0]
+    shape = pm.tag(32, styled_shape(plate, [PAUSE_DARK + (ROW_PLATE,), LINE + (ROW_LINE[1],)], [], [
+        (_twips([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 1, 0, 0),
+        (_twips([(x0, y0), (x1, y0), (x1, y0 + w), (x0, y0 + w)]), 2, 0, 0),
+        (_twips([(x0, y1 - w), (x1, y1 - w), (x1, y1), (x0, y1)]), 2, 0, 0)]))
+    made = pb._define_at(data, tab, shape)
+    if made is data:
+        return data
+    data = made
+    texts = {f['depth'] for f in places if f.get('name') == b'txtLabel'}
+    lowest = first['depth']
+
+    def plated(f):
+        if f['depth'] == lowest:
+            if not f['move']:
+                f['char'] = plate
+            f['matrix'] = (65536, 65536, 0, 0, 0, 0)
+            f['cx'] = ((256, 256, 256, 256), None)
+            return True
+        if f['depth'] in texts:
+            rest = f.get('rest') or b''
+            if f.get('flags3') == 1 and len(rest) == 17 and rest[:2] == b'\x01\x02':
+                f['rest'] = rest[:5] + b'\0' + rest[6:]
+                return True
+            return False
+        if 'clip' in f:
+            return False
+        f['cx'] = ((256, 256, 256, 0), None)            # the blur and the glow: not shown
+        return True
+    return pb.edit_places(data, tab, plated)
+
+
+# The main menu's other screens (Options and its screens, Extras, the difficulty, Load, the
+# credits): their buttons are the main menu's (protoButton) in a list down the left, in the main
+# menu's bracket of fine lines with its ruler, 103 to 108. The alpha's: the bracket not shown (as
+# its main menu), the chosen button on the main menu's plate (a dark plate between two pale lines
+# with the HUD's mark at its head), which goes to the button lit; the buttons' brackets are off
+# (_brackets_off). The pause's screens (Video, Audio, Controller, Quit): the column of panels on
+# the right (screens of figures and graphs, the game's decoration) not shown.
+FRONT_SCREENS = ('protooptions.gfx', 'protovideooption.gfx', 'protoaudiooption.gfx', 'protocontrolleroption.gfx',
+                 'protoextras.gfx', 'protoselectdifficulty.gfx', 'protosaveload.gfx', 'protocredits.gfx', 'protooptionsoverlay.gfx')
+PAUSE_PANELS = ('protopausevideo.gfx', 'protopauseaudio.gfx', 'protopausecontroller.gfx', 'protoquit.gfx')
+BRACKET = (1.0, 1.12, 162.3, 354.4)     # the bracket's place on every one of those screens
+FRONT_PICK = (-38.0, 320.0)             # the plate's left and right from a button's text's left edge
+
+
+def _bracket_depths(data):
+    out = set()
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (26, 70):
+            f = pb._parse_place(data, body, code, end)
+            m = f.get('matrix')
+            if 'char' in f and m and not m[2] and not m[3] and all(abs(a - b) < 0.02 for a, b in zip(
+                    (m[0] / 65536, m[1] / 65536), BRACKET[:2])) and abs(m[4] / 20 - BRACKET[2]) < 1 and abs(m[5] / 20 - BRACKET[3]) < 1:
+                out.add(f['depth'])
+    return out
+
+
+def unbracketed(data):
+    """A screen of the main menu's without its bracket (every place at its depth faded out)."""
+    depths = _bracket_depths(data)
+    if not depths:
+        return data
+
+    def gone(f):
+        if f['depth'] not in depths:
+            return False
+        f['cx'] = ((256, 256, 256, 0), None)
+        return True
+    return pb.edit_root_places(data, gone)
+
+
+def _button_ids(data):
+    """The ids the movie's protoButton has (imported, or its own)."""
+    out = set()
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (57, 71):
+            p = data.index(b'\0', body) + 1 + (2 if code == 71 else 0)
+            n, p = struct.unpack_from('<H', data, p)[0], p + 2
+            for _ in range(n):
+                cid, z = struct.unpack_from('<H', data, p)[0], data.index(b'\0', p + 2)
+                if data[p + 2:z] == b'protoButton':
+                    out.add(cid)
+                p = z + 1
+    if 'protoButton' in pb.exports(data):
+        out.add(pb.exports(data)['protoButton'])
+    return out
+
+
+def front_picker(first_id, buttons):
+    """(the tags of the chosen button's plate, its sprite's id): the main menu's plate (picker_tags)
+    for a list of protoButtons anywhere: it goes to the lit one's place, and is not shown while
+    none is."""
+    dx, dy = pb.MAIN_TEXT
+    left, right = FRONT_PICK
+    _, _, top, bottom = MAIN_PICK
+    x0, x1, y0, y1 = dx + left, dx + right, dy + top, dy + bottom
+    plate = first_id
+    tags = [pm.tag(32, styled_shape(plate, [PAUSE_DARK + (225,), LINE + (240,), WHEEL_WHITE + (255,)], [], [
+        (_twips([(x0, y0), (x1, y0), (x1, y1), (x0, y1)]), 1, 0, 0),
+        (_twips([(x0, y0), (x1, y0), (x1, y0 + MAIN_LINE), (x0, y0 + MAIN_LINE)]), 2, 0, 0),
+        (_twips([(x0, y1 - MAIN_LINE), (x1, y1 - MAIN_LINE), (x1, y1), (x0, y1)]), 2, 0, 0),
+        ([(px + (x0 + 17) * 20, py + (y0 + y1) / 2 * 20) for px, py in _plate_points(7.5, 0.8)], 3, 0, 0)]))]
+    a = pm.Asm()
+    a.push('t', pm.UNDEF); a.op('SetVariable')
+    for i, name in enumerate(buttons):
+        a.push('_parent'); a.op('GetVariable'); a.push(name); a.op('GetMember')
+        a.push('_currentframe'); a.op('GetMember'); a.push(2); a.op('Equals2', 'Not'); a.branch('If', f'skip{i}')
+        a.push('t'); a.push('_parent'); a.op('GetVariable'); a.push(name); a.op('GetMember'); a.push('_y'); a.op('GetMember')
+        a.op('SetVariable')
+        a.push('this'); a.op('GetVariable'); a.push('_x')
+        a.push('_parent'); a.op('GetVariable'); a.push(name); a.op('GetMember'); a.push('_x'); a.op('GetMember')
+        a.op('SetMember')
+        a.label(f'skip{i}')
+    a.get('t'); a.push(pm.UNDEF); a.op('Equals2', 'Not'); a.branch('If', 'lit')
+    a.push('this'); a.op('GetVariable'); a.push('_visible', False); a.op('SetMember')
+    a.push('seen', False); a.op('SetVariable')
+    a.branch('Jump', 'end')
+    a.label('lit')
+    a.get('seen'); a.branch('If', 'ease')
+    a.push('this'); a.op('GetVariable'); a.push('_y'); a.get('t'); a.op('SetMember')
+    a.push('seen', True); a.op('SetVariable')
+    a.label('ease')
+    a.push('this'); a.op('GetVariable'); a.push('_y')
+    a.push('this'); a.op('GetVariable'); a.push('_y'); a.op('GetMember')
+    a.get('t'); a.push('this'); a.op('GetVariable'); a.push('_y'); a.op('GetMember'); a.op('Subtract')
+    a.push(MAIN_PICK_EASE); a.parts.append(b'\x0c')       # Multiply
+    a.op('Add2', 'SetMember')
+    a.push('this'); a.op('GetVariable'); a.push('_visible', True); a.op('SetMember')
+    a.label('end')
+    code = pm.tag(12, a.bytes() + b'\0')
+    sprite = first_id + 1
+    tags.append(pm.tag(39, struct.pack('<HH', sprite, 2) + _place(1, plate) + code + pm.tag(1, b'') + code + pm.tag(1, b'') + pm.tag(0, b'')))
+    return b''.join(tags), sprite
+
+
+PICK_NAME = b'mcAlphaPick'
+
+
+def has_front_picker(data):
+    return PICK_NAME in data
+
+
+def picked(data):
+    """A screen of the main menu's with the plate under its list of buttons (front_picker): on
+    the timeline that holds two or more protoButtons, under the lowest of them (that timeline's
+    depths moved up by two when there is no room)."""
+    ids = _button_ids(data)
+    if not ids or has_front_picker(data):
+        return data
+    holders = {}
+    for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+        if code in (26, 70):
+            f = pb._parse_place(data, body, code, end)
+            if f.get('char') in ids and f.get('name'):
+                holders.setdefault(None, []).append(f)
+        elif code == 39:
+            sid = struct.unpack_from('<H', data, body)[0]
+            for f in pb._places(data, sid) or []:
+                if f.get('char') in ids and f.get('name'):
+                    holders.setdefault(sid, []).append(f)
+    holder, buttons = next(((h, b) for h, b in holders.items() if len(b) >= 2), (None, None))
+    if not buttons:
+        return data
+    names = [f['name'].decode('latin-1') for f in buttons]
+    used = set()
+    if holder is None:
+        for code, _, body, end in pm.tags(data, pm.movie_start(data), len(data)):
+            if code in (26, 70):
+                used.add(pb._parse_place(data, body, code, end)['depth'])
+    else:
+        used = {f['depth'] for f in pb._places(data, holder) or []}
+    lowest = min(f['depth'] for f in buttons)
+    depth = next((d for d in range(lowest - 1, 0, -1) if d not in used), None)
+    if depth is None:
+        if holder is None:
+            return data
+        shift = {d: d + 2 for d in used}
+
+        def moved(f):
+            f['depth'] += 2
+            return True
+        data = pb.edit_places(data, holder, moved, removes=shift)
+        depth = lowest + 1
+    first = max(pb._char_ids(data)) + 1
+    tags, sprite = front_picker(first, names)
+    place = _place(depth, sprite, name=PICK_NAME)
+    if holder is None:
+        start = pm.movie_start(data)
+        for code, head, body, end in pm.tags(data, start, len(data)):
+            if code == 1:
+                return pm.with_length(bytes(data[:head]) + tags + place + bytes(data[head:]))
+        return data
+    made = pb._define_at(data, holder, tags)
+    if made is data:
+        return data
+    return pb.add_place(made, holder, {'move': 0, 'depth': depth, 'char': sprite, 'matrix': (65536, 65536, 0, 0, 0, 0), 'name': PICK_NAME})
+
+
+def unpanelled(data):
+    """A pause screen without its column of panels (mcPanels faded out)."""
+    def gone(f):
+        if f.get('name') != b'mcPanels':
+            return False
+        f['cx'] = ((256, 256, 256, 0), None)
+        return True
+    return pb.edit_root_places(data, gone)
+
+
+def patch_front(name, data):
+    """One of the menus' other screens as the alpha's (see above); a part not laid out as the
+    game's stays the game's."""
+    steps = [unpanelled] if name in PAUSE_PANELS else [unbracketed, picked]
+    for step in steps:
+        try:
+            data = step(data)
+        except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+            pass
+    return data
+
+
+def patch_control_movie(name, data):
+    """protolist.gfx or protocontrols.gfx with the alpha's controls (and the menus' button without
+    its brackets); a part not laid out as the game's stays the game's."""
+    for step in (patch_controls, _brackets_off) if name == 'protocontrols.gfx' else (patch_controls,):
+        try:
+            data = step(data)
+        except (ValueError, StopIteration, IndexError, KeyError, struct.error):
+            pass
+    return data
+
+
 def _mask(size, k, points):
     """The outline `points` filled, about the picture's middle; k: the picture's pixels to a unit."""
     from PIL import Image, ImageDraw
