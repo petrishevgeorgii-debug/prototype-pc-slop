@@ -79,10 +79,7 @@ int theordergpu_camera_forward(float *out, uint64_t *serial, uint64_t *ns);
  * the current one `get`, `set` applies one (live) and `reset` the default; `save` writes the
  * settings file. Texts are in the game's language. Called on the game's thread. */
 enum { THEORDER_MENU_VIDEO = 0, THEORDER_MENU_CONTROLLER = 1, THEORDER_MENU_DISPLAY = 2, THEORDER_MENU_TRAINER = 3,
-       THEORDER_MENU_MODS = 4, THEORDER_MENU_PAGES = 5 };
-/* Page 4, the port's mods (gpu/shim/port_mods.cpp): a screen of the game's main menu, Mods (the
- * trainer's movie, scripts/proto_menu.py main_mods; game/p1/options_menu.cpp shows page 4 in it
- * when the main menu opened it). Its title: label(THEORDER_MENU_MODS, -1). */
+       THEORDER_MENU_PAGES = 4 };
 /* PROTOTYPE's trainer (page 3, its own screen in the pause menu, F1 or holding the touchpad;
  * game/p1/trainer.cpp does what the rows say): two switches, two one-shot actions, the time's
  * pace (slow motion) and the hour (kept). */

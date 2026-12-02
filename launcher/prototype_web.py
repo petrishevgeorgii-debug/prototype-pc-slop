@@ -392,7 +392,10 @@ class Backend:
                 'slots': proto_controls.SLOTS}
 
     def prepared(self, game):
-        return self.L.prepared(game)
+        out = self.L.PORT_DIR / 'out'
+        if game == 'p1':
+            return (out / 'eboot.elf').is_file() or any(out.glob('eboot*.elf'))
+        return any((out / 'prototype2_ps4f').glob('*.elf')) if (out / 'prototype2_ps4f').is_dir() else False
 
     def launch_state(self):
         lines = []
@@ -401,18 +404,8 @@ class Backend:
                 lines = [ln.rstrip() for ln in f.readlines()[-14:]]
         except OSError:
             pass
-        # The native window goes once the game is up (Prototype.exe is the game: the window is only
-        # for what stops it), unless the player keeps the launcher (straight_to_game off).
-        # (Not while the first start prepares the game, for minutes: the window shows that.)
-        close = False
-        if self.native and self.running and self.values.get('straight_to_game', True):
-            if self.L.prepared(self.values.get('playing') or self.game):
-                self.up_since = getattr(self, 'up_since', None) or max(time.time(), self.started)
-                close = time.time() - self.up_since > 8
-        else:
-            self.up_since = None
         return {'running': self.running, 'since': self.started if self.running else 0, 'game': self.values.get('playing'),
-                'log': lines, 'exit': self.exit, 'busy': self.busy, 'closeWindow': close}
+                'log': lines, 'exit': self.exit, 'busy': self.busy}
 
     def state(self):
         L = self.L
@@ -421,7 +414,7 @@ class Backend:
         notice, self.notice = self.notice, None
         keys = ('anisotropy', 'fsr1', 'rcas', 'rcas_strength', 'display_mode', 'vsync', 'show_fps', 'prompts',
                 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar', 'menu_vibration',
-                'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'straight_to_game', 'live_wallpaper', 'menu_music',
+                'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'live_wallpaper', 'menu_music',
                 'menu_track', 'music_volume', 'ui_sounds', 'player_name', 'splash', 'playlist', 'launcher_fullscreen',
                 'beta_hud', 'beta_camera', 'beta_look', 'beta_menu_films', 'beta_bloom', 'beta_light', 'beta_font', 'remaster_look',
                 'alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface', 'alpha_font', 'alpha_camera', 'alpha_daynight', 'alpha_hunters')
@@ -547,7 +540,7 @@ class Backend:
             if key not in ('anisotropy', 'fsr1', 'rcas', 'rcas_strength', 'display_mode', 'vsync', 'show_fps',
                            'prompts', 'mouse_look', 'mouse_sensitivity', 'menu_mouse', 'vibration', 'light_bar',
                            'menu_vibration', 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language',
-                           'minimize_on_play', 'straight_to_game', 'live_wallpaper', 'menu_music', 'menu_track', 'music_volume', 'ui_sounds',
+                           'minimize_on_play', 'live_wallpaper', 'menu_music', 'menu_track', 'music_volume', 'ui_sounds',
                            'player_name', 'splash', 'playlist', 'launcher_fullscreen',
                            'beta_hud', 'beta_camera', 'beta_look', 'beta_menu_films', 'beta_bloom', 'beta_light', 'beta_font', 'remaster_look',
                 'alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface', 'alpha_font', 'alpha_camera', 'alpha_daynight', 'alpha_hunters'):
@@ -610,7 +603,6 @@ class Backend:
                                             stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
             log.close()
             self.started = time.time()
-            self.up_since = None
             self.exit = None
             self.values['playing'] = self.game
             threading.Thread(target=self.wait_game, args=(self.process, self.game), daemon=True).start()
@@ -626,14 +618,6 @@ class Backend:
                 show_windows(False)
         code = process.wait()
         with self.lock:
-            # The game's own Mods screen may have changed the mods meanwhile (and the game started
-            # again with them through another launcher): theirs, not this one's older ones.
-            try:
-                fresh = self.L.load_settings()
-                for key in self.L.MOD_KEYS:
-                    self.values[key] = fresh.get(key, self.values.get(key))
-            except Exception:
-                pass
             played = int(time.time() - self.started)
             times = self.values.setdefault('play_time', {})
             times[game] = int(times.get(game, 0)) + max(0, played)

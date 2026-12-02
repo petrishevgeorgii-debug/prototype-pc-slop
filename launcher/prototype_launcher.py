@@ -58,7 +58,7 @@ APP_NAME = 'PROTOTYPE'
 VERSION = '1.2.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROTOTYPE-PC-Port-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 117
+BETA = 118
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's hour: the engine's hour its picture is played at (THEORDER_BETA: e and the
@@ -134,12 +134,6 @@ def run_command():
     return [sys.executable, '--run'] if FROZEN else [sys.executable, str(PORT_DIR / 'run.py')]
 
 
-def launcher_command():
-    """This launcher (Prototype.exe, or this script): the game's restart starts it again (--play),
-    so the settings changed in the game's menus (its mods' looks...) make the game's environment."""
-    return [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve())]
-
-
 def script_command(name, *args):
     script = str(PORT_DIR / 'scripts' / name)
     return ([sys.executable, '--script', script] if FROZEN else [sys.executable, script]) + [str(a) for a in args]
@@ -157,7 +151,7 @@ DEFAULTS = {
     'controls': {}, 'prompts': 'auto', 'controls_group': 'move', 'mouse_look': True, 'mouse_sensitivity': 100,
     'vibration': 100, 'light_bar': True, 'menu_vibration': 1, 'extra_vibration': True,
     'haptics': True, 'haptics_sound': 2, 'discord': True, 'ui_language': 'auto', 'menu_mouse': True,
-    'game': 'p1', 'straight_to_game': True, 'minimize_on_play': True, 'live_wallpaper': True, 'menu_music': True, 'menu_track': 'front_end_surround',
+    'game': 'p1', 'minimize_on_play': True, 'live_wallpaper': True, 'menu_music': True, 'menu_track': 'front_end_surround',
     'music_volume': 60, 'ui_sounds': True, 'player_name': '', 'splash': True, 'playlist': 'next', 'launcher_fullscreen': True, 'play_time': {},
     # The 2008 beta mod (Extras > Mods): each part on its own, all off at first.
     'beta_hud': False, 'beta_camera': False, 'beta_look': False,
@@ -198,32 +192,12 @@ P1_FRAME_RATES = (30, 60, 90, 120, 144, 165, 240)
 PROMPTS = [('auto', 'Automatic'), ('keyboard', 'Keyboard & mouse'), ('gamepad', 'PlayStation'), ('xbox', 'Xbox')]
 
 
-# The mods' settings, which the game's main menu has too (its Mods screen: gpu/shim/port_mods.cpp).
-MOD_KEYS = ('beta_hud', 'beta_camera', 'beta_look', 'beta_menu_films', 'beta_bloom', 'beta_light', 'beta_font',
-            'remaster_look', 'alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface', 'alpha_font',
-            'alpha_camera', 'alpha_daynight', 'alpha_hunters')
-# What the game's Mods screen chose (written by the game, taken in here once).
-GAME_MODS_FILE = CONFIG_DIR / 'game_mods.json'
-
-
 def load_settings():
     values = dict(DEFAULTS)
     try:
         values.update(json.loads(CONFIG_FILE.read_text(encoding='utf-8')))
     except (OSError, ValueError):
         pass
-    # The game's own main menu changed the mods (Mods): its choices win, and are the launcher's now.
-    try:
-        chosen = json.loads(GAME_MODS_FILE.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        chosen = None
-    if isinstance(chosen, dict):
-        values.update({k: bool(v) for k, v in chosen.items() if k in MOD_KEYS})
-        save_settings(values)
-        try:
-            GAME_MODS_FILE.unlink()
-        except OSError:
-            pass
     # The in-game menu saves into theorder.ini: its values win over the launcher's last ones.
     try:
         import graphics_options
@@ -340,11 +314,6 @@ def game_environment(values):
         'THEORDER_PROMPTS': values.get('prompts', 'auto'),
         'THEORDER_EBOOT': GAMES[values.get('game', 'p1')][1],
         'PYTHONIOENCODING': 'utf-8',
-        # (run.py: the in-game restart goes through the launcher, which makes this anew)
-        'THEORDER_LAUNCHER_COMMAND': json.dumps(launcher_command()),
-        # The game's Mods screen: the mods as they are, and where it puts what it chooses.
-        'THEORDER_MENU_MODS': ';'.join(f'{k}={int(bool(values.get(k, DEFAULTS[k])))}' for k in MOD_KEYS),
-        'THEORDER_MENU_MODS_FILE': str(GAME_MODS_FILE),
     })
     # The 2008 beta mod: the HUD (scripts/proto_beta.py), the camera and the engine's light
     # (game/p1/console.cpp, THEORDER_BETA: c, l), the picture and its glow (post_process.frag),
@@ -450,74 +419,6 @@ def check_game(folder, game='p1'):
         checks.append((f'{GAMES[key][0]} data', 'ok' if data else ('bad' if key == game else 'warn'),
                        f'{data_dir} found' if data else f'{data_dir} folder missing'))
     return checks, sfo
-
-
-def prepared(game):
-    """Whether run.py has made the game's native image (the first start does, for minutes)."""
-    out = PORT_DIR / 'out'
-    if game == 'p1':
-        return (out / 'eboot.elf').is_file() or any(out.glob('eboot*.elf'))
-    return any((out / 'prototype2_ps4f').glob('*.elf')) if (out / 'prototype2_ps4f').is_dir() else False
-
-
-def ready_to_play(values):
-    """The game starts without the launcher's window: its folder is there and whole, and the first
-    start's preparation is done (the window shows that one, and whatever stops the game)."""
-    game = values.get('game', 'p1')
-    checks, _ = check_game(values.get('game_dir'), game)
-    return not any(state == 'bad' for _, state, _ in checks) and prepared(game)
-
-
-def window_asked():
-    """The window instead of the game: --window, THEORDER_LAUNCHER=window, the setting off, or
-    Shift held down while the launcher starts (Windows)."""
-    if '--window' in sys.argv or os.environ.get('THEORDER_LAUNCHER', '').lower() in ('window', 'web', 'classic'):
-        return True
-    if WINDOWS:
-        try:
-            if ctypes.windll.user32.GetAsyncKeyState(0x10) & 0x8000:  # VK_SHIFT
-                return True
-        except (AttributeError, OSError):
-            pass
-    return False
-
-
-def play_straight(after=None, forced=False):
-    """Prototype.exe: the game at once, its own main menu the launcher's (the port's screens in it);
-    the launcher's window only when the game cannot start. Returns False when the window is
-    needed (not ready, or the game stopped at its start), else True once the game has ended."""
-    values = load_settings()
-    if not (forced or values.get('straight_to_game', True)) or not ready_to_play(values):
-        return False
-    write_ini(values)
-    env = game_environment(values)
-    command = run_command() + (['--after', str(after)] if after else [])
-    try:
-        log = open(LOG_FILE, 'w', encoding='utf-8', errors='replace')
-        flags = NO_WINDOW | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
-        started = time.time()
-        process = subprocess.Popen(command, cwd=PORT_DIR, env=env, stdin=subprocess.DEVNULL, stdout=log,
-                                   stderr=subprocess.STDOUT, creationflags=flags)
-        log.close()
-    except OSError as error:
-        print(f'launcher: the game did not start ({error})')
-        return False
-    code = process.wait()
-    played = int(time.time() - started)
-    # the game's own menus may have changed settings meanwhile (theorder.ini): read again
-    values = load_settings()
-    times = values.setdefault('play_time', {})
-    game = values.get('game', 'p1')
-    times[game] = int(times.get(game, 0)) + max(0, played)
-    stats = values.setdefault('play_stats', {}).setdefault(game, {})
-    stats['launches'] = int(stats.get('launches', 0)) + 1
-    stats['last'] = int(time.time())
-    stats['longest'] = max(int(stats.get('longest', 0)), max(0, played))
-    save_settings(values)
-    if code not in (0, None) and played < 20:  # it stopped at its start: the window says why
-        print(f'launcher: the game stopped at its start (code {code}); the window')
-        return False
-    return True
 
 
 def restorable(folder):
@@ -1887,18 +1788,6 @@ class Launcher:
 def main():
     if len(sys.argv) > 1 and sys.argv[1] in ('--run', '--script'):
         sys.exit(run_role(sys.argv[1:]))
-    # Straight into the game (--play: the game's own restart, after the process it names).
-    after = None
-    if '--after' in sys.argv:
-        i = sys.argv.index('--after')
-        after = sys.argv[i + 1] if i + 1 < len(sys.argv) and sys.argv[i + 1].isdigit() else None
-    forced = '--play' in sys.argv  # the game's own restart: no window in between
-    if not os.environ.get('PROTO_LAUNCHER_SCREENSHOT') and (forced or not window_asked()):
-        try:
-            if play_straight(after, forced):
-                return
-        except Exception as error:  # the window then
-            print(f'launcher: straight into the game failed ({error}); the window')
     if WINDOWS:
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)

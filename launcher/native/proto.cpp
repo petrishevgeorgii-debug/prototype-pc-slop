@@ -631,15 +631,6 @@ Content settings(const std::string &cat) {
         Json lang = V("ui_language").str().empty() ? Json("auto") : V("ui_language");
         c.items.push_back(choice("language", lang, {{Json("auto"), t("langAuto")}, {Json("en"), "English"}, {Json("ru"), "Русский"}}, sv("ui_language")));
         c.items.push_back(toggle("fullscreen", V("launcher_fullscreen"), sv("launcher_fullscreen"), true));
-        {  // Prototype.exe goes straight into the game, its main menu the launcher's; this window only when it cannot
-            Item r = toggle("straight", V("straight_to_game"), sv("straight_to_game"), true);
-            r.label = upper(ru() ? "Сразу в игру" : "Straight into the game");
-            r.help = ru() ? "Prototype.exe сразу запускает игру: настройки порта и моды — в её главном меню. Это окно открывается, только если игра не может запуститься, "
-                            "или если при запуске держать Shift."
-                          : "Prototype.exe starts the game at once: the port's settings and the mods are in its main menu. This window opens only when the game cannot start, "
-                            "or when Shift is held as it starts.";
-            c.items.push_back(r);
-        }
         c.items.push_back(toggle("minimize", V("minimize_on_play"), sv("minimize_on_play"), true));
         c.items.push_back(toggle("liveWallpaper", V("live_wallpaper"), sv("live_wallpaper"), true));
         c.items.push_back(toggle("splash", V("splash"), sv("splash"), true));

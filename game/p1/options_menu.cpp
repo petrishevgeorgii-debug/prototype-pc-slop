@@ -87,15 +87,6 @@ bool Digits(const char*& at, int& value) {
     return true;
 }
 
-/// The trainer's screen shows the port's mods when the main menu's Mods button opened it
-/// (scripts/proto_menu.py main_mods: port_OpenMods before the screen is pushed; trainer.cpp
-/// clears it before pushing the trainer): its rows' page 3 is then page 4.
-bool g_mods_view = false;
-
-int Shown(int page) {
-    return page == THEORDER_MENU_TRAINER && g_mods_view ? THEORDER_MENU_MODS : page;
-}
-
 /// The page and row of a "PortSetting<page>_<row>" database name (page -1: not one).
 Setting Parse(const char* name, const TheOrderGameMenu* menu) {
     Setting s;
@@ -103,7 +94,6 @@ Setting Parse(const char* name, const TheOrderGameMenu* menu) {
     const char* at = name + 11;
     int page = 0, row = 0;
     if (!Digits(at, page) || *at++ != '_' || !Digits(at, row) || *at) return s;
-    page = Shown(page);
     if (page >= THEORDER_MENU_PAGES || row >= menu->count(page)) return s;
     s.page = page;
     s.row = row;
@@ -190,27 +180,16 @@ bool Answer(void* handler, const GfxValue* args, int argc, GfxValue* ret) {
         }
         return true;
     }
-    if (!std::strcmp(function, "port_OpenMods")) {  // the main menu's Mods button, before its screen
-        g_mods_view = true;
-        std::printf("Menu: the mods' screen\n");
-        std::fflush(stdout);
-        ret->type = GfxValue::Null;
-        return true;
-    }
-    if (!std::strcmp(function, "port_Title")) {  // the trainer's screen's title: the trainer's or the mods'
-        ReturnText(ret, menu->label(Shown(Int(args, argc, 1)), -1));
-        return true;
-    }
     if (std::strncmp(function, "port_", 5) == 0) {
-        const int page = Shown(Int(args, argc, 1));
+        const int page = Int(args, argc, 1);
         const int count = page >= 0 && page < THEORDER_MENU_PAGES ? menu->count(page) : 0;
         const int row = Int(args, argc, 2);
         const bool valid = row >= 0 && row < count;
         static bool logged[THEORDER_MENU_PAGES] = {};
         if (!std::strcmp(function, "port_Count") && count && !logged[page]) {
             logged[page] = true;
-            static const char* const names[] = {"Video", "Controller", "Display", "Trainer", "Mods"};
-            std::printf("Menu: the %s screen shows the port's %d settings\n", page < 5 ? names[page] : "?", count);
+            static const char* const names[] = {"Video", "Controller", "Display", "Trainer"};
+            std::printf("Menu: the %s screen shows the port's %d settings\n", page < 4 ? names[page] : "?", count);
             std::fflush(stdout);
         }
         if (!std::strcmp(function, "port_Count")) ReturnNumber(ret, count);
@@ -244,8 +223,8 @@ bool Answer(void* handler, const GfxValue* args, int argc, GfxValue* ret) {
     } else if (!std::strcmp(function, "db_SetInt")) {
         menu->set(page, row, Int(args, argc, 3));
         menu->save();
-        static const char* const pages[] = {"Video", "Controller", "Display", "Trainer", "Mods"};
-        std::printf("Menu: %s > %s set to %s\n", page < 5 ? pages[page] : "?", menu->label(page, row),
+        static const char* const pages[] = {"Video", "Controller", "Display", "Trainer"};
+        std::printf("Menu: %s > %s set to %s\n", page < 4 ? pages[page] : "?", menu->label(page, row),
                     menu->choice(page, row, menu->get(page, row)));
         std::fflush(stdout);
         Link(handler, linked, menu->get(page, row) != 0, true, Arg(args, argc, 2), Arg(args, argc, 4));
@@ -359,9 +338,3 @@ NATIVE_REPLACEMENT({"Scaleform PlaceLuaCall (the port's settings in Options > Vi
                     reinterpret_cast<void*>(&PlaceLuaCall), &g_place_lua_call});
 
 } // namespace
-
-namespace Native {
-void ModsView(bool on) {
-    g_mods_view = on;
-}
-} // namespace Native

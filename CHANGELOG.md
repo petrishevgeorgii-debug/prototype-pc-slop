@@ -5,7 +5,10 @@ All releases of the PROTOTYPE native PC port. Each version's full notes are in
 
 ## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
 
-The test builds b1-b117 that led to it, newest first:
+The test builds b1-b118 that led to it, newest first:
+
+### Removed (b118)
+- **The launcher as it was at b115** (asked for: "forget it, just bring back the launcher from a couple of versions ago"). b117's start straight into the game with Mods in the game's main menu, and b116's copy of the main menu in the launcher, are taken out: Prototype.exe opens the launcher's window again, its main menu drawn by the launcher, the mods in Extras > Mods. The port's code is as it was at b115.
 
 ### Changed (b117)
 - **Prototype.exe goes straight into the game; the game's own main menu is the launcher** (asked for: "I want it to work EXACTLY like the REAL main menu of the game, not a fake... on the game's engine"; b116's copy of the main menu inside the launcher was the wrong thing and is taken out). Prototype.exe starts the game at once, and the launcher's window opens only when the game cannot start: no game folder yet, the game's files not whole, the first start's preparation still to do (the window shows it, and goes once the game is up), or the game stopping at its start (the window says why). Shift held while it starts, `--window`, or Settings > Launcher > Straight into the game off keep the window. When the game ends, so does Prototype.exe; its time is counted as before.
