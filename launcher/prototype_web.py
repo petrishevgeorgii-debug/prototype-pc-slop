@@ -150,6 +150,7 @@ class Backend:
             return
         self.load_trophies(game)
         self.load_music(game)
+        self.load_menu_movie(game)
         try:
             import launcher_lore
             self.lore = launcher_lore.generate(game, self.art_dir, log=print)
@@ -162,6 +163,17 @@ class Backend:
         except Exception as error:  # the page shows no pictures
             print(f'launcher: art: {error}')
             self.art = {'art': [], 'p1': [], 'p2': [], 'missions': {}, 'districts': []}
+
+    def load_menu_movie(self, game):
+        """The game's main menu movie for the native window (scripts/launcher_gfx.py, played by
+        launcher/native/gfx.cpp): the port's menus of the last start first (out/menu, in the chosen
+        mod's look), else the game's own."""
+        try:
+            import launcher_gfx
+            menu = self.L.PORT_DIR / 'out' / 'menu'
+            launcher_gfx.generate(game, self.art_dir / 'gfx', roots=[menu] if menu.is_dir() else [], log=print)
+        except Exception as error:  # the native window draws its own menu
+            print(f'launcher: menu movie: {error}')
 
     def load_music(self, game):
         """The menus' sounds and the launcher's track (scripts/launcher_audio.py, theorder-probe)."""
@@ -629,6 +641,9 @@ class Backend:
             self.values.pop('playing', None)
             self.exit = {'code': code, 'game': game, 'played': played}
             self.save()
+        # The game made its menus anew at its start (another mod's look, say): the launcher's too.
+        if game == 'p1' and self.values.get('game_dir') and Path(self.values['game_dir']).is_dir():
+            self.load_menu_movie(self.values['game_dir'])
         if not self.native:
             show_windows(True)
 

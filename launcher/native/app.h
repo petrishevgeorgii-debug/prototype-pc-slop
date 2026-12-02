@@ -141,6 +141,17 @@ void wall_film_close();
 bool wall_film_tick();
 SDL_Texture *wall_film_texture(int *w, int *h);
 
+// ---------------------------------------------------------------- the game's main menu movie (gfx_menu.cpp)
+namespace Gfx { class Player; }
+bool menu_movie_ready();             // the movie plays (its files are made: <artDir>/gfx)
+bool menu_movie_alpha();             // made in the alpha mod's look
+void menu_movie(std::function<void(Gfx::Player &)> f);  // asked of the player, on its thread
+void menu_movie_show(bool on);       // on the screen (else its thread rests)
+ImRect menu_movie_draw(ImRect area, float alpha);  // the latest picture, the stage fitted in area
+bool menu_movie_box(const std::string &path, ImRect &out);  // a part's box on the window
+ImVec2 menu_movie_stage(ImVec2 p);   // a window point in the stage's pixels
+void menu_movie_quit();
+
 // ---------------------------------------------------------------- the game's menus (proto.cpp)
 void proto_frame(float W, float H);
 void proto_audio(bool minimised);  // the music and the menus' sounds
