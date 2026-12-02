@@ -167,9 +167,6 @@ void skyline() {
 void hundred_settings(Content &c, const std::string &cat) {
     if (cat == "look") {
         c.items.push_back(head(L("Ещё", "More")));
-        c.items.push_back(ptog("gameMenu", L("Главное меню из игры", "The game's main menu"),
-                               L("Главное меню — сам ролик меню игры из её файлов (с видом выбранного мода), пункты лаунчера на его кнопках. Выключено — меню рисует лаунчер.",
-                                 "The main menu is the game's own menu movie from its files (in the chosen mod's look), the launcher's items on its buttons. Off: the launcher draws the menu."), true));
         c.items.push_back(pcells("hue", L("Свой оттенок", "Custom hue"), L("Для темы «Свой»: поворот цвета от красного по кругу.", "For the Custom theme: the colour turned round from red."), 0, 0, 350, 35));
         c.items.push_back(pcells("saturation", L("Насыщенность", "Saturation"), L("Насколько цвета яркие.", "How vivid the colours are."), 100, 0, 100, 10));
         c.items.push_back(ptog("randomTheme", L("Случайная тема при запуске", "A random theme at start"), L("Каждый запуск — новая тема.", "Each start, another theme.")));

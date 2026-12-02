@@ -816,6 +816,14 @@ def main():
         # the probe replaces itself with the new launch while this process still waits for it.
         after = ['--after', str(os.getpid())] if WINDOWS else []
         restart = [sys.executable, *this, *after, *args]
+        # Started by the launcher (Prototype.exe): the restart is the launcher's, so what the game's
+        # menus changed in its settings (a mod's look, the other game) makes the new environment.
+        try:
+            launcher = json.loads(env.get('THEORDER_LAUNCHER_COMMAND') or 'null')
+        except ValueError:
+            launcher = None
+        if isinstance(launcher, list) and launcher and all(isinstance(x, str) for x in launcher) and not args:
+            restart = [*launcher, '--play', *after]
         restart_cmd = subprocess.list2cmdline(restart) if WINDOWS else shlex.join(restart)
         env['THEORDER_RESTART_COMMAND'] = restart_cmd
         # Resolve language & pass guest arguments

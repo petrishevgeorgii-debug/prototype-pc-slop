@@ -339,6 +339,7 @@ void TrainerFrame(void* movie, const char* screen) {
             g_wait = 150;
         } else if (Is(screen, kPause)) {
             g_back_to_game = false;
+            ModsView(false);
             Opened(Invoke(movie, "PortTrainerPush"));
             g_state = State::Open;
             g_wait = 60;
@@ -347,6 +348,7 @@ void TrainerFrame(void* movie, const char* screen) {
             // the trainer comes back to it, and then on to the game. (Taking its place left the
             // screen stack without the pause menu: backing out froze the game.)
             g_back_to_game = true;
+            ModsView(false);
             Opened(Invoke(movie, "PortTrainerPush"));
             g_state = State::Open;
             g_wait = 60;
@@ -379,6 +381,7 @@ void TrainerFrame(void* movie, const char* screen) {
             if (!Passing(screen)) g_state = State::Idle; // somewhere else meanwhile
         } else if (--g_wait <= 0) {
             // Over the pause menu, or the map it opens with.
+            ModsView(false);
             Opened(Invoke(movie, "PortTrainerPush"));
             g_state = State::Open;
             g_wait = 60;

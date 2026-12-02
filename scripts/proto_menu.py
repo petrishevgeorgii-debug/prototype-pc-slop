@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 76        # of this script's output (part of the cache key)
+VERSION = 77        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -576,7 +576,7 @@ def identify(movie):
     return found[0] if len(found) == 1 else None
 
 
-def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta_font=False):
+def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta_font=False, mods=None):
     """{name: patched movie} from {name: movie}: the Video and Controller rows, the overlay's
     toggles and, with `label` and every movie it needs, the Display screen."""
     out = {}
@@ -685,6 +685,14 @@ def patch_all(movies, label, trainer=None, beta_hud=False, alpha_hud=False, beta
                 out[name] = (main_menu_quit if name == 'protomainmenu.gfx' else pause_quit)(out.get(name) or movies[name])
             except (ValueError, StopIteration, IndexError):
                 pass  # another build of the screen: it stays as it is
+    # The main menu's Mods (the launcher's mods in the game's menu): with the trainer's screen,
+    # which shows them, and the Quit button it takes the place of.
+    if '.trainer' in out and 'protomainmenu.gfx' in out and mods:
+        try:
+            out['protomainmenu.gfx'] = main_mods(out['protomainmenu.gfx'], mods)
+            out['.mods'] = b'1'
+        except (ValueError, StopIteration, IndexError):
+            pass  # another build of the main menu: no Mods button
     return out
 
 
@@ -762,8 +770,24 @@ def trainer_screen(data, label):
                         lambda v: [rename.get(x, x) if isinstance(x, str) else x for x in v], 'the screen\'s name')
     data = replace_push(data, lambda a: is_push(a, 'PauseControllerOptionSelection'),
                         lambda v: [rename.get(x, x) if isinstance(x, str) else x for x in v], 'the selection\'s name')
-    data = replace_push(data, lambda a: is_push(a, 'mCategoryNames', '$PAUSE_CONTROLLER', '$AUDIO', '$VIDEO'),
-                        lambda v: ['mCategoryNames', label, 1], 'the categories')
+    # Its one category's name is the port's (port_Title): the trainer's, or the mods' when the main
+    # menu's Mods button opened the screen (main_mods); the trainer's label without the port.
+    def categories(acts):
+        for a in acts:
+            if is_push(a, 'mCategoryNames', '$PAUSE_CONTROLLER', '$AUDIO', '$VIDEO'):
+                asm = Asm()
+                asm.push('mCategoryNames')
+                asm.callback('port_Title', 3)       # the title, else (no port) the label
+                asm.op('PushDuplicate')
+                asm.branch('If', 'named')
+                asm.op('Pop')
+                asm.push(label)
+                asm.label('named')
+                asm.push(1)
+                lo, hi = whole(a)
+                return lo, hi, asm.bytes()
+        return None
+    data = edit_code(data, categories, 'the categories')
     try:
         data = replace_push(data, lambda a: is_push(a, exact=['mGamepadAvailable', True]),
                             lambda v: ['mGamepadAvailable', False], 'the gamepad button')
@@ -818,6 +842,11 @@ def main_trainer(data):
     data = replace_push(data, lambda a: is_push(a, 'protodebug.swf', 'PROTO_PAUSE_DEBUG'),
                         lambda v: ['protopromocode.swf' if x == 'protodebug.swf' else x for x in v],
                         'the pause debug screen')
+    # The main menu's developer menu (PROTO_DEVMENU, its Mods button: main_mods) opens the same
+    # screen, which then shows the port's mods (game/p1/options_menu.cpp).
+    data = replace_push(data, lambda a: is_push(a, 'protodevmenu.swf', 'PROTO_DEVMENU'),
+                        lambda v: ['protopromocode.swf' if x == 'protodevmenu.swf' else x for x in v],
+                        'the developer menu screen')
 
     def call(method, screen=True):  # _global.managers.screen.<method>(_global.PROTO_PAUSE_DEBUG)
         body = Asm()
@@ -842,6 +871,70 @@ def main_trainer(data):
                 return at, at, code.bytes()
         return None
     return edit_code(data, define, 'the trainer\'s functions')
+
+
+def mods_label(language):
+    return 'МОДЫ' if str(language) == '8' else 'MODS'
+
+
+def main_mods(data, label):
+    """protomainmenu.gfx (after main_menu_quit): the developers' button (mcBtnDev, shown only in
+    the game's development builds) is the port's Mods, which opens the trainer's screen with the
+    port's mods in it (port_OpenMods first: game/p1/options_menu.cpp, gpu/shim/port_mods.cpp).
+    Prototype.exe goes straight into the game: its main menu is the launcher. The developers'
+    button is the last of the list, under Quit: the two swap their parts, so Mods comes before
+    Quit (the Quit button's place, its label and what it does are the Mods'; the last place is
+    Quit's). Found by what the code holds, as every patch here: another build of the movie gets no
+    Mods (ValueError)."""
+    # The game's development builds only (_global.BUILD < _global.RAD_FINAL): here every build.
+    done = 0
+    while True:
+        def locate(acts):
+            for i in range(2, len(acts) - 1):
+                if acts[i][1] != 0x48 or acts[i + 1][1] != 0x12:   # Less2, Not
+                    continue
+                before = [v for b in acts[max(0, i - 4):i] if b[1] == 0x96 and b[4] for v in b[4]]
+                if 'BUILD' in before and 'RAD_FINAL' in before:
+                    a = Asm()
+                    a.op('Pop')
+                    a.push(False)                   # not the final build
+                    lo, hi = whole(acts[i + 1])
+                    return lo, hi, a.bytes()
+            return None
+        try:
+            data = edit_code(data, locate, 'the developers\' button')
+        except ValueError:
+            break
+        done += 1
+    if done < 2:
+        raise ValueError('the developers\' button\'s checks are not where they were expected')
+
+    def opening(params):  # commonregisters.DoCallBack("port_OpenMods");
+        a = Asm()
+        a.callback('port_OpenMods')
+        a.op('Pop')
+        return a.bytes()
+    data = insert_at_function(data, 'GotoDevMenu', opening)
+    data = replace_push(data, lambda a: is_push(a, exact=['$QUIT_GAME', 1, 'mcBtnQuit']),
+                        lambda v: [label, 1, 'mcBtnQuit'], 'the Quit button\'s label')
+    data = replace_push(data, lambda a: is_push(a, exact=['DEV MENU', 1, 'mcBtnDev']),
+                        lambda v: ['$QUIT_GAME', 1, 'mcBtnDev'], 'the developers\' button\'s label')
+
+    # What the two buttons do: their functions' names swapped (every call of one is the other's).
+    def rename(old, new):
+        def locate(acts):
+            for a in acts:
+                if a[1] == 0x8E:
+                    end = data.index(b'\0', a[2])
+                    if data[a[2]:end] == old.encode():
+                        rest = data[end + 1:a[2] + a[3]]
+                        body = new.encode() + b'\0' + rest
+                        return a[0], a[2] + a[3], bytes([0x8E]) + struct.pack('<H', len(body)) + body
+            return None
+        return locate
+    data = edit_code(data, rename('GotoQuit', '__PortQuit'), 'GotoQuit')
+    data = edit_code(data, rename('GotoDevMenu', 'GotoQuit'), 'GotoDevMenu')
+    return edit_code(data, rename('__PortQuit', 'GotoDevMenu'), 'GotoQuit')
 
 
 def display_label(language):
@@ -1416,9 +1509,11 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                         continue
                     movies[extra.name] = movie
             target.mkdir(parents=True, exist_ok=True)
-            patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud, alpha_hud, beta_font)
+            patched = patch_all(movies, label if display else None, trainer_label(language), beta_hud, alpha_hud, beta_font,
+                                mods_label(language))
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
+            mods = patched.pop('.mods', None)
             pause_bar = patched.pop('.pause', None)
             beta_minimap = patched.pop('.minimap', None)
             for name, data in patched.items():
@@ -1485,9 +1580,10 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
                 return None
             display = all(n in found for n in DISPLAY_INPUTS)
             patched = patch_all({n: places[0][2] for n, places in found.items()}, label if display else None,
-                                trainer_label(language), beta_hud, alpha_hud, beta_font)
+                                trainer_label(language), beta_hud, alpha_hud, beta_font, mods_label(language))
             cursor = patched.pop('.cursor', None)
             trainer = patched.pop('.trainer', None)
+            mods = patched.pop('.mods', None)
             pause_bar = patched.pop('.pause', None)
             beta_minimap = patched.pop('.minimap', None)
             per_archive = {}
@@ -1570,11 +1666,12 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
         clean()
         return None
     stamp.write_text(json.dumps({'key': key, 'display': display, 'alpha': bool(alpha_hud and BETA_HUD in patched),
-                                 'beta': bool(beta_minimap)}), encoding='utf-8')
+                                 'beta': bool(beta_minimap), 'mods': bool(mods)}), encoding='utf-8')
     log(f'Menu: the port\'s settings in Options > Video and Controller{" and a Display screen" if display else ""} '
         f'({"loose files" if loose else "archive patches"})')
     log('Menu: the mouse in the menus, with the PC cursor' if cursor else
         'Menu: no mouse in the menus (protomain.gfx not found or not recognised)')
+    log('Menu: Mods in the main menu' if mods else 'Menu: no Mods in the main menu (its button or the trainer\'s screen was not found)')
     log('Menu: the trainer (F1, or hold the touchpad)' if trainer else
         'Menu: no trainer (its screens were not found or not recognised)')
     quits = [n for n in QUIT_INPUTS if n in patched]

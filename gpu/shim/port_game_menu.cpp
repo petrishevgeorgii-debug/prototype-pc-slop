@@ -20,6 +20,7 @@
 #include "../theordergpu.h"
 #include "port_settings.h"
 #include "port_console.h"
+#include "port_mods.h"
 #include "port_save_menu.h"
 #include "port_trainer.h"
 
@@ -422,6 +423,7 @@ int Count(int page) {
     case THEORDER_MENU_CONTROLLER: return PadRowCount;
     case THEORDER_MENU_DISPLAY: return DisplayRowCount;
     case THEORDER_MENU_TRAINER: return THEORDER_TRAINER_ROWS;
+    case THEORDER_MENU_MODS: return PortMods::Count();
     default: return 0;
     }
 }
@@ -431,7 +433,8 @@ const char* Label(int page, int row) {
     case THEORDER_MENU_VIDEO: return VideoExtra(row) >= 0 ? DisplayLabel(VideoExtra(row)) : VideoLabel(row);
     case THEORDER_MENU_CONTROLLER: return PadLabel(row);
     case THEORDER_MENU_DISPLAY: return DisplayLabel(row);
-    case THEORDER_MENU_TRAINER: return TrainerLabel(row);
+    case THEORDER_MENU_TRAINER: return row < 0 ? T("TRAINER", "ТРЕЙНЕР") : TrainerLabel(row);
+    case THEORDER_MENU_MODS: return row < 0 ? PortMods::Title() : PortMods::Label(row);
     default: return "";
     }
 }
@@ -442,6 +445,7 @@ int Choices(int page, int row) {
     case THEORDER_MENU_CONTROLLER: return PadChoices(row);
     case THEORDER_MENU_DISPLAY: return DisplayChoices(row);
     case THEORDER_MENU_TRAINER: return TrainerChoices(row);
+    case THEORDER_MENU_MODS: return PortMods::Choices(row);
     default: return 0;
     }
 }
@@ -453,6 +457,7 @@ const char* Choice(int page, int row, int index) {
     case THEORDER_MENU_CONTROLLER: return PadChoice(row, index);
     case THEORDER_MENU_DISPLAY: return DisplayChoice(row, index);
     case THEORDER_MENU_TRAINER: return TrainerChoice(row, index);
+    case THEORDER_MENU_MODS: return PortMods::Choice(row, index);
     default: return "";
     }
 }
@@ -463,6 +468,7 @@ int Get(int page, int row) {
     case THEORDER_MENU_CONTROLLER: return PadGet(row);
     case THEORDER_MENU_DISPLAY: return DisplayGet(row);
     case THEORDER_MENU_TRAINER: return PortTrainer::Get(row);
+    case THEORDER_MENU_MODS: return PortMods::Get(row);
     default: return 0;
     }
 }
@@ -476,6 +482,7 @@ void Set(int page, int row, int index) {
     case THEORDER_MENU_CONTROLLER: PadSet(row, index); break;
     case THEORDER_MENU_DISPLAY: DisplaySet(row, index); break;
     case THEORDER_MENU_TRAINER: PortTrainer::Set(row, index); break;
+    case THEORDER_MENU_MODS: PortMods::Set(row, index); break;
     default: break;
     }
 }
@@ -489,6 +496,7 @@ void Reset(int page, int row) {
     case THEORDER_MENU_CONTROLLER: PadReset(row); break;
     case THEORDER_MENU_DISPLAY: DisplayReset(row); break;
     case THEORDER_MENU_TRAINER: PortTrainer::Set(row, 0); break;
+    case THEORDER_MENU_MODS: PortMods::Reset(row); break;
     default: break;
     }
 }

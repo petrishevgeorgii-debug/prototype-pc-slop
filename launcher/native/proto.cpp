@@ -14,7 +14,6 @@
 // back, Q / E / Tab / L1 / R1 the section, Backspace / Triangle the screen's other action,
 // Page Up / Page Down / the right stick scroll a text, F5 plays. The mouse points and clicks.
 #include "app.h"
-#include "gfx.h"
 
 #include <algorithm>
 #include <cctype>
@@ -632,6 +631,15 @@ Content settings(const std::string &cat) {
         Json lang = V("ui_language").str().empty() ? Json("auto") : V("ui_language");
         c.items.push_back(choice("language", lang, {{Json("auto"), t("langAuto")}, {Json("en"), "English"}, {Json("ru"), "Русский"}}, sv("ui_language")));
         c.items.push_back(toggle("fullscreen", V("launcher_fullscreen"), sv("launcher_fullscreen"), true));
+        {  // Prototype.exe goes straight into the game, its main menu the launcher's; this window only when it cannot
+            Item r = toggle("straight", V("straight_to_game"), sv("straight_to_game"), true);
+            r.label = upper(ru() ? "Сразу в игру" : "Straight into the game");
+            r.help = ru() ? "Prototype.exe сразу запускает игру: настройки порта и моды — в её главном меню. Это окно открывается, только если игра не может запуститься, "
+                            "или если при запуске держать Shift."
+                          : "Prototype.exe starts the game at once: the port's settings and the mods are in its main menu. This window opens only when the game cannot start, "
+                            "or when Shift is held as it starts.";
+            c.items.push_back(r);
+        }
         c.items.push_back(toggle("minimize", V("minimize_on_play"), sv("minimize_on_play"), true));
         c.items.push_back(toggle("liveWallpaper", V("live_wallpaper"), sv("live_wallpaper"), true));
         c.items.push_back(toggle("splash", V("splash"), sv("splash"), true));
@@ -1340,21 +1348,9 @@ edges:
     DL->AddRectFilledMultiColor(ImVec2(r.Min.x, r.Max.y - v), r.Max, z, z, k, k);
 }
 
-bool movie_menu_on();
 void chrome(bool panel, float content_a, bool lines = true) {
     DL->AddRectFilled(ImVec2(0, 0), ImVec2(W_, H_), col(rgba(1, 0, 1)));
     void hundred_skyline();
-    const bool movie = !panel && movie_menu_on();
-    menu_movie_show(movie);
-    if (movie) {  // the game's main menu: its film behind it, its movie, nothing of the launcher's frame
-        video(ImRect(ImVec2(0, 0), ImVec2(W_, H_)), 1.f);
-        if (more_on("scanlines", true) && !more_on("contrast", false)) {
-            float step = ImMax(2.f, H_ / 300);
-            for (float y = 0; y < H_; y += step) DL->AddRectFilled(ImVec2(0, y), ImVec2(W_, y + step * 0.5f), col(rgba(1, 0, 1), 0.38f));
-        }
-        menu_movie_draw(ImRect(ImVec2(0, 0), ImVec2(W_, H_)), content_a);
-        return;
-    }
     if (!panel) { video(ImRect(ImVec2(X(0.24f), Y(0.08f)), ImVec2(X(0.76f), Y(0.90f))), 1.f); if (g_screen == "main") hundred_skyline(); }
     else if (!more_on("contrast", false)) {  // a dull red haze behind the options
         DL->AddRectFilledMultiColor(ImVec2(X(0.31f), Y(0.45f)), ImVec2(X(0.80f), Y(0.89f)), col(rgba(60, 0, 0), 0), col(rgba(60, 0, 0), 0),
@@ -2113,96 +2109,6 @@ void logo(ImRect lr, float alpha) {
     if (g_attract ? ImGui::IsMouseClicked(0) && ImGui::IsMouseHoveringRect(lr.Min, lr.Max) : clicked(lr)) more_logo_click();  // ten clicks: a secret
 }
 
-// The game's own main menu (gfx_menu.cpp: its movie, played): the launcher's items on the movie's
-// buttons, made more of the first one (protoButton: UnHighlight, Highlight, Disabled), each with its
-// words in the game's font; the game's five buttons hidden. Between the groups a little room.
-bool movie_menu_on() {
-    return g_screen == "main" && ST["game"].str() != "p2" && more_on("gameMenu", true) && !more_on("hideUi", false) && menu_movie_ready();
-}
-void main_menu_movie(const std::vector<MainItem> &items, bool &open) {
-    static float entered = -1;
-    static std::vector<std::string> said;
-    static std::vector<int> looks;
-    const int n = (int)items.size();
-    std::vector<float> ys;  // each item's place below the first button, in the stage's pixels
-    {
-        float y = 0;
-        for (int i = 0; i < n; ++i) {
-            const std::string &id = items[(size_t)i].id;
-            if (i && (id == "saves" || id == "archive" || id == "profile" || id == "quit")) y += 9;
-            ys.push_back(y);
-            y += 29;
-        }
-    }
-    if (entered != g_screen_t0 || (int)said.size() != n) {  // the menu comes in, as in the game: MAIN_INTRO
-        entered = g_screen_t0;
-        said.assign((size_t)n, std::string("\x01"));
-        looks.assign((size_t)n, -1);
-        menu_movie([n, ys](Gfx::Player &p) {
-            p.clear_requests();
-            for (const char *b : {"mcBtnNew", "mcBtnContinue", "mcBtnOptions", "mcBtnExtra", "mcBtnQuit", "mcBtnDev", "mcBtnSwitchProfile"}) p.set_visible(b, false);
-            p.show_label("", "MAIN_INTRO", true);
-            p.show_label("mcOverlay", "MAIN_INTRO", true);
-            Gfx::Matrix base;
-            if (Gfx::Instance *first = p.find("mcBtnNew")) base = first->matrix;
-            const float top = base.ty - 38;
-            for (int i = 0; i < n; ++i) {
-                std::string name = "mcL" + std::to_string(i);
-                p.add("", name, "mcBtnNew", 300 + i);
-                Gfx::Matrix m = base;
-                m.ty = top + ys[(size_t)i];
-                p.set_matrix(name, m);
-            }
-        });
-    }
-    for (int i = 0; i < n; ++i) {
-        const MainItem &it = items[(size_t)i];
-        const bool sel = i == g_main;
-        std::string label = upper(it.label), b = badge(it.id);
-        if (it.id == "game" && sel && it.enabled) label = upper(t("g.gameIs", {{"game", "< " + game_name() + " >"}}));
-        if (!b.empty() && it.id != "game") label += "  " + b;
-        const int look = !it.enabled ? 2 : sel ? 1 : 0;
-        const std::string name = "mcL" + std::to_string(i);
-        if (said[(size_t)i] != label || looks[(size_t)i] != look) {
-            said[(size_t)i] = label, looks[(size_t)i] = look;
-            menu_movie([name, label, look](Gfx::Player &p) {
-                p.set_text(name + ".mcText.txtLabel", label);
-                p.show_label(name, look == 2 ? "Disabled" : look == 1 ? "Highlight" : "UnHighlight");
-            });
-        }
-        // The items come in one after another, as the launcher's own.
-        float appear = ImClamp((g_time - g_screen_t0 - 0.35f - 0.04f * i) / 0.2f, 0.f, 1.f);
-        if (appear < 1.f || g_time - g_screen_t0 < 1.2f) {
-            menu_movie([name, appear](Gfx::Player &p) {
-                Gfx::CxForm cx;
-                cx.mul[3] = appear;
-                p.set_cx(name, cx);
-            });
-        }
-        ImRect r;
-        if (menu_movie_box(name, r)) {
-            r.Max.x = ImMin(r.Max.x, r.Min.x + X(0.36f));
-            if (mouse_in(r) && mouse_moved() && !sel) { g_main = i; s_move(); }
-            if (clicked(r)) { g_main = i; open = true; }
-        }
-    }
-    // The player's name where the game shows the profile's; what the item is in the band at the
-    // bottom, where the game's hints are (the launcher's own are below the stage), in the game's
-    // help colour.
-    static std::string named = "\x01";
-    std::string who = upper(ST["profile"]["name"].str());
-    if (who != named) {
-        named = who;
-        menu_movie([who](Gfx::Player &p) { p.set_text("mcProfileName.mLabel", who); });
-    }
-    const std::string &help = items[(size_t)g_main].help;
-    ImRect first, band;
-    if (!help.empty() && menu_movie_box("mcL0", first) && menu_movie_box("mcOverlay.mcHint1", band)) {
-        float h = ImMax(9.f, band.GetHeight() * 0.42f), x = first.Min.x;
-        gpara(h, x, band.Min.y - h * 0.1f, ImMin(X(0.62f), W_ - x - X(0.04f)), HELP, help, 1.15f);
-    }
-}
-
 void main_menu() {
     auto items = main_items();
     int n = (int)items.size();
@@ -2216,13 +2122,6 @@ void main_menu() {
     int direct = more_main(items, g_main);
     if (direct >= 0) { g_main = direct; open = true; }
     if (k_back()) { s_back(); if (!more_quit_now()) open_main(items.back()); }  // Esc: quit? (twice: at once)
-    if (movie_menu_on()) {
-        main_menu_movie(items, open);
-        if (open) open_main(items[(size_t)g_main]);
-        hints({{0, upper(t("g.confirm")), "ENTER", [&] { open_main(items[(size_t)g_main]); }}, {1, upper(t("g.quit")), "ESC", [&] { open_main(items.back()); }},
-               {}, {2, upper(t("g.keysHelp")), "F1", [] { proto_help(); }}});
-        return;
-    }
     title(upper(t("g.mainMenu")));
     float h = U * 0.03f, step = n > 10 ? Y(0.035f) : Y(0.0403f), y0 = Y(0.31f), gap = Y(0.012f), shift = 0;
     for (int i = 0; i < n; ++i) {
@@ -2698,7 +2597,7 @@ void hotkeys() {
 }  // namespace
 
 // ================================================================ the window's parts
-void proto_quit() { more_closing(); menu_movie_quit(); }
+void proto_quit() { more_closing(); }
 void proto_touch() {  // any input: the screen saver goes, the idle time starts again
     if (g_attract) g_wake_until = g_time + 0.35f;
     g_idle_from = g_time;

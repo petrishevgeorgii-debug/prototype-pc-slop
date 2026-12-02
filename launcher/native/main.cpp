@@ -29,7 +29,8 @@ float g_game_mix = 0;                  // 0: PROTOTYPE's colours, 1: PROTOTYPE 2
 bool g_boot_shown = false;
 std::string g_last_exit = "-";
 bool g_minimised_for_game = false;
-bool g_offline = false;                // --state: no launcher process
+bool g_offline = false;
+bool g_close_now = false;               // the game is up and the window goes (Prototype.exe is the game)                // --state: no launcher process
 struct Scripted { int frame; bool key; std::string what; };
 std::vector<Scripted> g_script;        // --click / --key (tests)
 float g_poll_at = 0;
@@ -146,6 +147,7 @@ void poll() {
         st.set("pad", p["pad"]);
         if (!p["update"].is_null()) st.set("update", p["update"]);
         ST = st;
+        if (p["launch"]["closeWindow"].truthy()) g_close_now = true;  // the game is up: it is the launcher now
         notice(p["notice"]);
         std::string busy = p["launch"]["busy"].str();
         if ((p["artReady"].truthy() && !had_art) || (was_running && !p["launch"]["running"].truthy()) || busy != g_last_busy) fetch_state();
@@ -624,6 +626,7 @@ int main(int argc, char **argv) {
         proto_audio(minimised);
         pads(minimised);
         if (minimised && SDL_WaitEventTimeout(&e, 250)) SDL_PushEvent(&e);
+        if (g_close_now) running = false;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(g_win))) running = false;
             if (e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) S = ui_scale();
