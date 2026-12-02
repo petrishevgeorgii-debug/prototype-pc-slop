@@ -10,6 +10,11 @@ sce_module, p1 and p2.
 Your game folder is never changed: every fix is applied in memory.
 
 Needs: Windows 10/11 64-bit, a Vulkan 1.3 graphics card with an up-to-date driver.
+  Minimum:      CPU with AVX (Sandy Bridge / AMD FX and newer), 8 GB RAM, 4 GB VRAM
+                (GTX 1050 Ti / RX 570 class): 720p-1080p at 30 FPS.
+  Recommended:  6 cores / 12 threads (Core 10th gen / Ryzen 3000 and newer), 16 GB RAM,
+                8 GB VRAM (RTX 3060 / RX 6600 class): 1080p-1440p at 60 FPS.
+  (Estimates: tested on a Radeon RX 9070 XT.)
 Tested on AMD Radeon. NVIDIA and Intel are untested: please report how it runs.
 
 PLAYING

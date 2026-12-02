@@ -12,6 +12,7 @@
   <b><a href="https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases/latest">Download</a></b> ·
   <a href="#playing">Playing</a> ·
   <a href="#features">Features</a> ·
+  <a href="#system-requirements">System requirements</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/petrishevgeorgii-debug/prototype-pc-slop/issues">Report a problem</a>
 </p>
@@ -51,9 +52,33 @@ Beta 2008 and Remaster mods, a much bigger launcher, trophies and file mods.
 |---|---|
 | PROTOTYPE | Playable; tested through the early missions: saving, loading, cutscenes, videos, combat, consume, HUD and map |
 | PROTOTYPE 2 | Experimental: starts and plays (30 or 60 FPS, 720p to 4K); no keyboard button icons or FSR yet |
-| Platform | Windows 10 / 11, x86-64, a Vulkan 1.3 graphics card with a current driver |
+| Platform | Windows 10 / 11, x86-64, a Vulkan 1.3 graphics card with a current driver ([system requirements](#system-requirements)) |
 | AMD Radeon | Tested (RX 9070 XT) |
 | NVIDIA, Intel | **Untested** — reports welcome ([Issues](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/issues), with `last_run.log`) |
+
+## System requirements
+
+| | Minimum | Recommended |
+|---|---|---|
+| **Aim** | 720p to 1080p, 30 FPS | 1080p to 1440p, 60 FPS |
+| **OS** | Windows 10 (1903 or newer), 64-bit | Windows 11, 64-bit |
+| **CPU** | x86-64 with AVX, SSE4.2 and POPCNT: Intel Sandy Bridge or AMD FX and newer¹ | 6 cores / 12 threads: Intel Core 10th gen or AMD Ryzen 3000 and newer |
+| **RAM** | 8 GB, with the Windows page file on² | 16 GB |
+| **Graphics** | Vulkan 1.3, 4 GB VRAM: GeForce GTX 1050 Ti or Radeon RX 570 class | 8 GB VRAM: GeForce RTX 3060 or Radeon RX 6600 class and up; a Radeon RX 9000 for FSR 4 |
+| **Driver** | A current one (Vulkan 1.3) | The newest |
+| **Storage** | About 1 GB beside your game folder | An SSD |
+| **Game** | Your own decrypted dump of CUSA06545 (01.00) | |
+| **Input** | Keyboard and mouse, or any gamepad | A DualSense on a USB cable (HD haptics) |
+
+The figures are estimates: the port is tested on an AMD Radeon RX 9070 XT, NVIDIA and Intel
+graphics are untested ([reports welcome](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/issues)).
+For 4K or more than 60 FPS, aim above the recommended.
+
+¹ CPUs without MOVBE, BMI1 or LZCNT (Sandy and Ivy Bridge, AMD FX) run with those instructions
+emulated, which is slower; a CPU without AVX, SSE4.2 or POPCNT stops at start and says so in
+`last_run.log`.
+² The port sets aside about 6 GB for the game's PS4 memory (more above 1080p, and the launcher warns
+when your RAM is short); with 8 GB the Windows page file makes up the rest.
 
 ## Features
 
