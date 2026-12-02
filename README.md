@@ -31,6 +31,10 @@ Vulkan. Built on [The Order: 1886 port](https://github.com/mateussmeneses/theord
 
 *ZEUS is Alex Mercer's codename in Gentek's files.*
 
+**Version 2.0.0 — December 2, 2026** ([notes](docs/releases/v2.0.0.md), [changelog](CHANGELOG.md)):
+the port has a name, and the **Alpha mod**: PROTOTYPE as its earliest footage shows it. With the
+Beta 2008 and Remaster mods, a much bigger launcher, trophies and file mods.
+
 ## At a glance
 
 | | |

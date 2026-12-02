@@ -3,7 +3,21 @@
 All releases of the PROTOTYPE native PC port. Each version's full notes are in
 [docs/releases](docs/releases) and on the [Releases page](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases).
 
-## 1.2.0 — November 28, 2026 ([notes](docs/releases/v1.2.0.md))
+## 2.0.0 — December 2, 2026 ([notes](docs/releases/v2.0.0.md))
+
+PROJECT ZEUS: the port has a name. 1.2.0 (November 28) was prepared but never published: everything in it is part of 2.0.0.
+
+### Added
+- **The Alpha mod** (PROTOTYPE; Extras › Mods › Alpha): the game as its earliest footage shows it. The alpha models (Alex's sweater, claws and ground spikes, the Brawler hunters) from model mods for the PC version that the player puts in `alpha-models`, the golden evening picture with the day running, the footage's HUD (minimap, health bar, power wheel, quick select, objectives), its main menu, menus, map, marks and font, and its camera.
+- **The Beta 2008 mod** (PROTOTYPE; Extras › Mods › Beta 2008): the April 2008 build's HUD, menus, camera, picture, glow, light, font and films in the main menu.
+- **The Remaster mod** (PROTOTYPE; Extras › Mods › Remaster): its picture.
+- **The launcher, much bigger:** the archive, the soundtrack, trophies as on the PS4, a profile, live wallpaper and themes.
+- **Trainer:** slow motion and the time of day.
+- **File mods:** `mods\<name>\p1` over the game's files.
+
+### Changed
+- **The port is called PROJECT ZEUS:** Project ZEUS.exe, PROJECT-ZEUS-v<version>.zip, a new README. Copy `user` from an earlier version's folder.
+- PROTOTYPE starts without the bundle's game menu.
 
 The test builds b1-b123 that led to it, newest first:
 

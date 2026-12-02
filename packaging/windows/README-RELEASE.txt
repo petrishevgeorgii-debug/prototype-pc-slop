@@ -39,27 +39,20 @@ IN GAME
   The launcher's GAME page has each game's own render resolution and 30/60 FPS. FSR 1,
   sharpening, texture filtering, display mode, V-Sync and the controls are shared.
 
-WHAT'S NEW IN 1.0.4 (all versions: CHANGELOG.md)
-  - Options > Display (pause menu: a fourth category; main menu: a fourth Options button):
-    resolution, frame rate (30/60), display mode, V-Sync, frame counter. Resolution and frame
-    rate apply on the next start, or at once with Apply > Restart now (unsaved progress is
-    lost). The resolution also sizes the window at once (windowed: that size, fitted to your
-    screen; fullscreen: the closest display mode).
-  - DualSense and other gamepads: the game's light bar colours and vibration (it never
-    vibrated: the PS4 profile's rumble switch is kept on), with a strength setting.
-  - Action vibration: consuming, the whipfist, wall running, devastators, the shield, air dash
-    and dives, grabs, throws, hits you land and take, landings, explosions and other camera
-    shakes. Menu vibration on pressing and scrolling.
-  - Options > Controller has Vibration, Light bar, Menu vibration and Action vibration; so do
-    the launcher's CONTROLLER page and the port menu.
-  - 1.0.3: Fixed: Options > Video showed only Brightness with dumps that keep the game's files in
-    archives (p1\*.rcf). The port's rows now appear with every dump.
-  - 1.0.2: PROTOTYPE's Options > Video screen (main menu and pause menu) has the port's settings
-    as the game's own rows: Upscaling, Upscaling quality, Sharpening, Display mode, V-Sync.
-    They apply at once. Made from your game's menu files: the game folder is not changed
-    (THEORDER_GAME_MENU=0 keeps the game's own screen).
-  - 1.0.1: the redesigned launcher; the experimental shadow options and water reflections
-    were removed.
+WHAT'S NEW IN 2.0.0 (all versions: CHANGELOG.md)
+  - The port is called PROJECT ZEUS: Project ZEUS.exe starts it. Coming from an earlier version
+    (PROTOTYPE-PC-Port, Prototype.exe)? Copy its user folder into this one.
+  - The Alpha mod (Extras > Mods > Alpha): PROTOTYPE as its earliest footage shows it: the golden
+    evening with the day running, its HUD, main menu, menus, map and font, its camera. The alpha
+    models (Alex, the Brawler hunters) come from model mods for the PC version, which are not in
+    this package: unpack them into an alpha-models folder beside Project ZEUS.exe.
+  - The Beta 2008 mod (Extras > Mods > Beta 2008): the April 2008 build's HUD, menus, camera,
+    picture, glow, font and films in the main menu.
+  - The Remaster mod (Extras > Mods > Remaster): more contrast, deeper blacks, fuller colour.
+  - The launcher: the archive, the soundtrack, trophies as on the PS4, a profile; file mods
+    (mods\<name>\p1); the trainer's slow motion and time of day.
+  - 1.1.0: the new launcher, the PC version's save screen, Xbox button icons, a Lua console, up to
+    240 FPS, F3 hides the HUD.
 
 SAVES AND LOGS
   Saves:   user\savedata (backed up at every start to user\savedata_backups)

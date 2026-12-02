@@ -385,7 +385,14 @@ const count = (n, forms) => `${n} ${plural(n, forms)}`;
 
 // The releases, in both languages.
 const RELEASES = {
-  ru: [['1.1.0', '12 ноября 2026', [
+  ru: [['2.0.0', '2 декабря 2026', [
+    ['НОВОЕ', 'PROJECT ZEUS', 'У порта своё имя: лаунчер Project ZEUS.exe, архив PROJECT-ZEUS-v2.0.0.zip.'],
+    ['НОВОЕ', 'Мод Alpha', 'Игра как в самых ранних роликах: золотой вечер со сменой дня и ночи, свой HUD, меню и камера; альфа-Алекс и охотники из модов в папке alpha-models.'],
+    ['НОВОЕ', 'Мод Beta 2008', 'HUD, меню, карта, камера и картинка как в сборке апреля 2008 года.'],
+    ['НОВОЕ', 'Мод Remaster', 'Больше контраста, глубокий чёрный, сочный цвет и мелкие детали.'],
+    ['НОВОЕ', 'Лаунчер стал больше', 'Архив с хроникой и роликами Паутины, саундтрек, трофеи как на PS4, профиль, файловые моды.'],
+    ['НОВОЕ', 'Трейнер', 'Замедление времени и время суток.']]],
+    ['1.1.0', '12 ноября 2026', [
     ['НОВОЕ', 'Новый лаунчер', 'Этот лаунчер: сохранения с картинками миссий, резервные копии, моды, проверка обновлений.'],
     ['НОВОЕ', 'Экран сохранений из ПК-версии', 'Ячейка выбирается на родном экране игры, как в ПК-версии: с миссией, датой, сложностью и картинкой. Есть и «Создать новую ячейку».'],
     ['НОВОЕ', 'Иконки Xbox', 'Кнопки Xbox 360 из шрифта ПК-версии прямо в текстах игры, а над людьми и предметами — цветные A, B, X и Y.'],
@@ -396,7 +403,14 @@ const RELEASES = {
     ['НОВОЕ', 'Трейнер', 'Отдельный экран в меню паузы самой игры: F1 или удержание тачпада на DualSense.'],
     ['НОВОЕ', 'Карта рендера', 'Первый шаг к собственному рендеру: в логе видны все проходы, шейдеры и вызовы отрисовки.'],
     ['ИСПРАВЛЕНО', 'Дальность теней', 'Убрали настройку, которая почти ни на что не влияла.']]]],
-  en: [['1.1.0', 'November 12, 2026', [
+  en: [['2.0.0', 'December 2, 2026', [
+    ['NEW', 'PROJECT ZEUS', 'The port has a name: the launcher is Project ZEUS.exe, the package PROJECT-ZEUS-v2.0.0.zip.'],
+    ['NEW', 'The Alpha mod', 'The game as its earliest footage shows it: the golden evening with the day running, its HUD, menus and camera; the alpha Alex and hunters from model mods in alpha-models.'],
+    ['NEW', 'The Beta 2008 mod', 'The HUD, menus, map, camera and picture of the April 2008 build.'],
+    ['NEW', 'The Remaster mod', 'More contrast, deeper blacks, fuller colour and finer detail.'],
+    ['NEW', 'A bigger launcher', 'The archive with the chronicle and the Web of Intrigue’s films, the soundtrack, trophies as on the PS4, a profile, file mods.'],
+    ['NEW', 'Trainer', 'Slow motion and the time of day.']]],
+    ['1.1.0', 'November 12, 2026', [
     ['NEW', 'A new launcher', 'This one: saves with their mission pictures, backups, mods, update checks.'],
     ['NEW', 'The PC version’s save screen', 'Slots are chosen on the game’s own screen, as on PC: mission, date, difficulty and picture, and “Create new slot”.'],
     ['NEW', 'Xbox button icons', 'The Xbox 360 buttons of the PC version’s font in the game’s texts, and A, B, X, Y in colour over people and objects.'],

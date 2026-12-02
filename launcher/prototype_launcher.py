@@ -55,10 +55,10 @@ import prototype_lang as lang  # noqa: E402  (the launcher's languages: English,
 T = lang.tr
 
 APP_NAME = 'PROJECT ZEUS'
-VERSION = '1.2.0'
+VERSION = '2.0.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROJECT-ZEUS-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
-BETA = 123
+BETA = 0
 VERSION_LABEL = VERSION + (f' b{BETA}' if BETA else '')
 TITLE_ID = 'CUSA06545'
 # The alpha mod's hour: the engine's hour its picture is played at (THEORDER_BETA: e and the
