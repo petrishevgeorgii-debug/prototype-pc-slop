@@ -279,5 +279,307 @@ print('free ' .. speed .. ' ' .. tostring(__port_tod_hold) .. ' ' .. tostring(__
         self.assertEqual(out['other'], '8.00 1.0')                           # (the game's speed kept from the first)
         self.assertEqual(out['free'], '1.0 nil nil')                         # the game's clock given back
 
+
+def trainer_raw(name):
+    """A Lua chunk of game/p1/trainer.cpp kept as a raw string."""
+    source = (ROOT / 'game' / 'p1' / 'trainer.cpp').read_text(encoding='utf-8')
+    return re.search(r'const char ' + name + r'\[\] = R"LUA\((.*?)\)LUA";', source, re.S).group(1)
+
+
+def run_lua(script):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / 'script.lua'
+        path.write_text(script, encoding='utf-8')
+        done = subprocess.run([LUA, str(path)], capture_output=True, text=True, timeout=60)
+    if done.returncode:
+        raise AssertionError(done.stderr or done.stdout)
+    return dict(line.split(' ', 1) for line in done.stdout.splitlines() if ' ' in line)
+
+
+# The game's side for the sandbox: Alex at 100, 5, 200 with the camera 6 metres behind him to the
+# south (so ahead is +z), packages that are ready or come after a few asks, ai_Spawn that makes
+# only what its package is ready for, the walkers' map everywhere but where `off` says.
+SANDBOX_GAME = r"""
+PLAYER_1 = 'alex'
+function Vector(x, y, z) return { x = x, y = y, z = z } end
+function go_GetPosition(who) return { x = 100, y = 5, z = 200 } end
+function cm_GetCurrentInGameCameraPosition() return { x = 100, y = 8, z = 194 } end
+local ready, coming, loads, made, gone, dead, have, hints = {}, {}, {}, {}, {}, {}, {}, {}
+function fe_ShowHint(flag, text) hints[#hints + 1] = tostring(flag) .. ' ' .. text end
+local blocks, blocked = {}, {}
+function fre_SetAutoUnloadBlockState(name, on)
+  blocks[#blocks + 1] = name .. ' ' .. tostring(on)
+  blocked[name] = (blocked[name] or 0) + (on and 1 or -1)
+end
+-- The events' slots: `free` of them; a reservation per event, a claim raises the package's count,
+-- clearing an event's reservations lowers the counts of what they claimed.
+local free, reserved = 2, {}
+function CreateUID(name) return 'uid:' .. name end
+function fre_ReservePackageSlots(event, n)
+  local have = 0
+  for _, r in ipairs(reserved) do if r.event == event then have = have + 1 end end
+  if free - #reserved < n then blocks[#blocks + 1] = 'reserve ' .. n .. ' refused' return false end
+  for _ = have + 1, n do reserved[#reserved + 1] = { event = event } end
+  blocks[#blocks + 1] = 'reserve ' .. event .. ' ' .. n
+  return true
+end
+function fre_ClaimReservedPackageSlot(event, package)
+  for _, r in ipairs(reserved) do
+    if r.event == event and not r.package then
+      r.package = package
+      local name = string.gsub(package, '^uid:', '')
+      blocked[name] = (blocked[name] or 0) + 1
+      blocks[#blocks + 1] = 'claim ' .. name
+      return
+    end
+  end
+end
+function fre_ClearReservedPackageSlots(event, all)
+  local kept = {}
+  for _, r in ipairs(reserved) do
+    if r.event == event then
+      if r.package then local name = string.gsub(r.package, '^uid:', '') blocked[name] = blocked[name] - 1 end
+    else
+      kept[#kept + 1] = r
+    end
+  end
+  reserved = kept
+  blocks[#blocks + 1] = 'clear ' .. event .. ' ' .. tostring(all)
+end
+local off = function(v) return false end
+function stream_PackageReady(name)
+  if coming[name] and (blocked[name] or 0) > 0 then
+    coming[name] = coming[name] - 1
+    if coming[name] <= 0 then coming[name] = nil; ready[name] = true end
+  end
+  return ready[name] == true
+end
+function stream_PackageLoad(name, flag) loads[#loads + 1] = name .. ' ' .. tostring(flag) end
+function ai_CheckNavmeshArea(v) return not off(v) end
+function ai_Spawn(name, template, at, face)
+  if not ready[template] and not have[template] then return 'none' end
+  local h = { name = name, template = template, at = at, face = face }
+  made[#made + 1] = h
+  return h
+end
+function go_IsValid(h) return h == 'alex' or (type(h) == 'table' and not gone[h]) end
+function go_IsDead(h) return dead[h] == true end
+function go_DeleteObject(h) gone[h] = true return true end
+local function ticks(n) local out = {} for i = 1, n do out[#out + 1] = string.format('%d', __port_sb.tick()) end return table.concat(out, ',') end
+"""
+
+
+@unittest.skipUnless(LUA, 'no Lua on this machine')
+class TrainerSandboxTests(unittest.TestCase):
+    def run_sandbox(self, script):
+        return run_lua(trainer_raw('kSandbox') + SANDBOX_GAME + script)
+
+    def test_three_hunters_come_ahead_of_alex_as_the_camera_looks(self):
+        out = self.run_sandbox("""
+ready['Brawler'] = true
+print('asked ' .. __port_sb.ask(1, 3))
+print('ticks ' .. ticks(4))
+print('made ' .. #made .. ' ' .. made[1].name .. ' ' .. made[2].name .. ' ' .. made[3].template)
+for i = 1, 3 do
+  local v = made[i].at
+  local dx, dz = v.x - 100, v.z - 200
+  print('at' .. i .. ' ' .. string.format('%.1f %.1f %.1f %.0f', math.sqrt(dx * dx + dz * dz), v.y, dz, math.deg(math.atan(dx / dz))))
+end
+print('face ' .. string.format('%.2f %.2f', made[3].face.x, made[3].face.z))
+print('loads ' .. #loads)
+""")
+        self.assertEqual(out['asked'], '3')
+        self.assertEqual(out['ticks'], '17,17,17,0')                         # one a tick (16 * made + the hunter), then nothing
+        self.assertEqual(out['made'], '3 port_spawn_0 port_spawn_1 Brawler')
+        self.assertEqual(out['at1'].split()[:2], ['14.0', '5.0'])            # 14 metres from Alex, at his height
+        self.assertEqual([out[f'at{i}'].split()[3] for i in (1, 2, 3)], ['32', '16', '0'])  # a few degrees apart
+        self.assertTrue(all(float(out[f'at{i}'].split()[2]) > 11 for i in (1, 2, 3)))        # ahead: away from the camera
+        self.assertEqual(out['face'], '-0.00 -1.00')                         # facing back at Alex
+        self.assertEqual(out['loads'], '0')                                  # its package was ready: none asked for
+
+    def test_a_package_is_asked_for_once_and_waited_on(self):
+        out = self.run_sandbox("""
+coming['tank_ram_marine'] = 4
+__port_sb.ask(7, 2)
+print('ticks ' .. ticks(7))
+print('loads ' .. table.concat(loads, ';'))
+print('made ' .. #made .. ' ' .. made[1].template)
+local v = made[1].at
+print('at ' .. string.format('%.1f', math.sqrt((v.x - 100) ^ 2 + (v.z - 200) ^ 2)))
+""")
+        # asked for (2), waited on (3) until the game says it is ready, then both made, then nothing
+        self.assertEqual(out['ticks'], '39,55,55,55,23,23,0')
+        self.assertEqual(out['loads'], 'tank_ram_marine true')
+        self.assertEqual(out['made'], '2 tank_ram_marine')
+        self.assertEqual(out['at'], '24.0')                                  # a vehicle: farther off
+
+    def test_a_package_that_never_comes_takes_its_kind_and_no_other(self):
+        out = self.run_sandbox("""
+ready['Soldier'] = true
+__port_sb.ask(3, 3)
+__port_sb.ask(6, 1)
+local seen, last = {}, nil
+for i = 1, 250 do
+  local v = __port_sb.tick()
+  if v ~= last then seen[#seen + 1] = string.format('%d', v); last = v end
+end
+print('seen ' .. table.concat(seen, ','))
+print('made ' .. #made .. ' ' .. made[1].template .. ' ' .. #loads)
+""")
+        self.assertEqual(out['seen'], '35,51,-19,22,0')                      # asked, waited 240 ticks, given up; the marine made
+        self.assertEqual(out['made'], '1 Soldier 1')
+
+    def test_twelve_at_most_and_the_dead_are_counted_out(self):
+        out = self.run_sandbox("""
+ready['Brawler'] = true
+__port_sb.ask(1, 5); __port_sb.ask(1, 5); __port_sb.ask(1, 5)
+print('ticks ' .. ticks(14))
+print('made ' .. #made)
+dead[made[1]] = true; gone[made[2]] = true
+__port_sb.ask(1, 3)
+print('more ' .. ticks(4))
+print('now ' .. #made)
+""")
+        self.assertEqual(out['ticks'], ','.join(['17'] * 12 + ['-65', '0']))  # the thirteenth: twelve about already, the rest dropped
+        self.assertEqual(out['made'], '12')
+        self.assertEqual(out['more'], '17,17,-65,0')                         # two left the count: two more
+        self.assertEqual(out['now'], '14')
+
+    def test_the_ones_in_the_air_come_high_and_far_and_the_walkers_map_is_asked(self):
+        out = self.run_sandbox("""
+ready['heli_bh_marine'] = true; ready['Soldier'] = true
+local asked = 0
+off = function(v) asked = asked + 1 return asked <= 2 end                   -- the first two places are off the walkers' map
+__port_sb.ask(9, 1); __port_sb.ask(6, 1)
+ticks(3)
+local h, m = made[1].at, made[2].at
+print('heli ' .. string.format('%.1f %.1f', math.sqrt((h.x - 100) ^ 2 + (h.z - 200) ^ 2), h.y))
+print('asked ' .. asked)
+print('marine ' .. string.format('%.1f', math.sqrt((m.x - 100) ^ 2 + (m.z - 200) ^ 2)))
+off = function(v) return true end                                           -- on a roof: no place at all, made ahead all the same
+__port_sb.ask(6, 1); ticks(2)
+print('roof ' .. #made .. ' ' .. string.format('%.1f', math.sqrt((made[3].at.x - 100) ^ 2 + (made[3].at.z - 200) ^ 2)))
+""")
+        self.assertEqual(out['heli'], '45.0 35.0')                           # 45 metres ahead, 30 up
+        self.assertEqual(out['asked'], '3')                                  # (not for the helicopter)
+        self.assertEqual(out['marine'], '20.0')                              # the third place tried: 14 + 6
+        self.assertEqual(out['roof'], '3 14.0')
+
+    def test_what_the_game_has_in_memory_is_made_at_once_and_the_screen_is_told(self):
+        out = self.run_sandbox("""
+have['Brawler'] = true                                                       -- loaded by the game; "ready" says no
+__port_sb.ask(1, 2)
+print('ticks ' .. ticks(3))
+print('loads ' .. #loads .. ' ' .. #made)
+print('hints ' .. table.concat(hints, ';'))
+hints = {}
+coming['tank_ram_marine'] = 3
+__port_sb.ask(7, 1); ticks(5)
+print('tank ' .. table.concat(hints, ';'))
+hints = {}
+__port_sb.ask(3, 1)
+for i = 1, 60 do __port_sb.tick() end
+have['Hydra'] = true                                                         -- there, though never said ready
+local seen = {}
+for i = 1, 8 do seen[#seen + 1] = string.format('%d', __port_sb.tick()) end
+print('late ' .. table.concat(seen, ','))
+hints = {}
+__port_sb.ask(2, 1)
+for i = 1, 245 do __port_sb.tick() end
+print('never ' .. table.concat(hints, ';'))
+""")
+        self.assertEqual(out['ticks'], '17,17,0')                            # no waiting
+        self.assertEqual(out['loads'], '0 2')                                # and no package asked for
+        self.assertEqual(out['hints'], 'false TRAINER: HUNTER SPAWNED')      # said once, after the last of them
+        self.assertEqual(out['tank'], 'false TRAINER: LOADING TANK, IT COMES IN A MOMENT;false TRAINER: TANK SPAWNED')
+        self.assertEqual(out['late'], '51,51,51,19,0,0,0,0')                 # a try every two seconds from ten seconds on
+        self.assertEqual(out['never'], 'false TRAINER: LOADING LEADER HUNTER, IT COMES IN A MOMENT;'
+                                       'false TRAINER: LEADER HUNTER COULD NOT BE SPAWNED HERE')
+
+    def test_a_loaded_package_is_held_as_the_games_events_hold_theirs(self):
+        out = self.run_sandbox("""
+coming['Hydra'] = 3
+__port_sb.ask(3, 1)
+print('ticks ' .. ticks(5))
+print('held ' .. table.concat(blocks, ';') .. ' / ' .. table.concat(loads, ';'))
+ticks(100)
+print('alive ' .. #blocks .. ' ' .. blocked['Hydra'])                        -- alive: still held
+dead[made[1]] = true
+ticks(80); print('dying ' .. #blocks)
+ticks(3); print('after ' .. blocks[#blocks] .. ' ' .. blocked['Hydra'] .. ' ' .. #reserved)
+ready['Brawler'] = true                                                      -- in memory already: never held
+__port_sb.ask(1, 1); ticks(2)
+print('hunter ' .. #blocks)
+blocks = {}
+coming['SuperSoldier'] = 2; coming['LeaderHunter'] = 2; coming['infected_fat'] = 2
+__port_sb.ask(4, 1); __port_sb.ask(2, 1); __port_sb.ask(5, 1); ticks(14)
+print('three ' .. table.concat(blocks, ';'))
+print('made ' .. #made)
+blocks = {}
+print('cleared ' .. __port_sb.clear())
+table.sort(blocks)
+print('gave ' .. table.concat(blocks, ';'))
+print('counts ' .. blocked['SuperSoldier'] .. blocked['LeaderHunter'] .. blocked['infected_fat'] .. ' ' .. #reserved)
+""")
+        self.assertEqual(out['ticks'], '35,51,51,19,0')
+        # a slot reserved and claimed for it (the count raised), then asked for
+        self.assertEqual(out['held'], 'reserve uid:port_sandbox_Hydra 1;claim Hydra / Hydra true')
+        self.assertEqual(out['alive'], '2 1')
+        self.assertEqual(out['dying'], '2')                                  # 80 ticks after the last of them
+        self.assertEqual(out['after'], 'clear uid:port_sandbox_Hydra true 0 0')    # given back once
+        self.assertEqual(out['hunter'], '3')
+        # two slots free: the third package has none to reserve and is held by its count alone
+        self.assertEqual(out['three'], 'reserve uid:port_sandbox_SuperSoldier 1;claim SuperSoldier;reserve uid:port_sandbox_LeaderHunter 1;'
+                                       'claim LeaderHunter;reserve 1 refused;infected_fat true')
+        self.assertEqual(out['made'], '5')
+        self.assertEqual(out['cleared'], '4')                                # (the hunter too) Remove gives all back at once
+        self.assertEqual(out['gave'], 'clear uid:port_sandbox_LeaderHunter true;clear uid:port_sandbox_SuperSoldier true;infected_fat false')
+        self.assertEqual(out['counts'], '000 0')   # Remove gives all back at once
+
+    def test_clear_takes_them_away_and_the_waiting_too(self):
+        out = self.run_sandbox("""
+ready['Brawler'] = true
+__port_sb.ask(1, 3); ticks(2)
+gone[made[1]] = true
+print('cleared ' .. __port_sb.clear())
+print('after ' .. ticks(1) .. ' ' .. tostring(gone[made[2]]))
+print('unknown ' .. __port_sb.ask(99, 2))
+""")
+        self.assertEqual(out['cleared'], '1')                                # one was gone already
+        self.assertEqual(out['after'], '0 true')                             # the third, not made yet, is not made
+        self.assertEqual(out['unknown'], '0')
+
+    def test_the_army_is_made_alexs_ally_as_the_games_missions_do(self):
+        on, off = trainer_lua('kArmyOn'), trainer_lua('kArmyOff')
+        out = run_lua('local ON, OFF = [==[' + on + ']==], [==[' + off + ']==]\n' + """
+PLAYER_1 = 'alex'
+local calls, ally, deaf = {}, false, false
+function go_IsValid(h) return h ~= nil end
+function ai_IsAllyOfMilitary(p) return ally end
+function ai_SetAllyWithMilitary(p, on) calls[#calls + 1] = 'ally ' .. tostring(on); if not deaf then ally = on end end
+function ai_SetDisableFriendlyFire(p, on) calls[#calls + 1] = 'fire ' .. tostring(on) end
+function go_OverrideAutoTargetPriorityList(p, list) calls[#calls + 1] = 'list ' .. tostring(list) end
+local run = function(code) return (loadstring or load)(code)() end
+print('first ' .. run(ON) .. ' ' .. table.concat(calls, ';'))
+for i = 1, 30 do run(ON) end
+print('again ' .. #calls)
+PLAYER_1 = 'alex after a load'; ally = false
+print('other ' .. run(ON) .. ' ' .. #calls)
+run(OFF)
+print('off ' .. table.concat(calls, ';', 7) .. ' ' .. tostring(__port_ally))
+deaf = true; calls = {}                                                     -- a game that never says he is an ally
+local said = run(ON)
+for i = 1, 23 do run(ON) end
+print('deaf ' .. said .. ' ' .. #calls)
+PLAYER_1 = nil
+print('none ' .. run(ON))
+""")
+        self.assertEqual(out['first'], '1 fire true;ally true;list MilitaryAllyAutoTargetPriorityList')
+        self.assertEqual(out['again'], '3')                                  # not said again while it stands
+        self.assertEqual(out['other'], '1 6')                                # another player object: said again
+        self.assertEqual(out['off'], 'ally false;fire false;list nil nil')   # the game's state given back
+        self.assertEqual(out['deaf'], '0 9')                                 # asked again every twelfth time only
+        self.assertEqual(out['none'], '-1')
+
 if __name__ == '__main__':
     unittest.main()

@@ -223,7 +223,7 @@ private:
     bool FilterDrawPasses() const;
     /// Everything of a direct draw after the pipeline selection (GPU thread or stage B).
     void DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw* used_prepared,
-                    bool is_indexed, u32 index_offset);
+                    bool is_indexed, u32 index_offset, bool alex);
     static bool DrawPipeWanted();
     bool UseDrawPipe() const;
     bool OnStageA() const;
@@ -501,6 +501,7 @@ private:
         bool is_indexed;
         bool pending;
         bool resolved;
+        bool alex;
     } draw_inputs{};
     // port: textures of a draw bound on the helper thread while this thread binds buffers.
     static bool BindHelperWanted();

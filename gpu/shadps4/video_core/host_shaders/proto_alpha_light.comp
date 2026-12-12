@@ -1,0 +1,564 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Alpha picture. Meter the scene, integrate lighting at half resolution,
+// then composite before the game's post processing and HUD.
+#version 460
+#ifdef CITY_RT
+#extension GL_EXT_ray_query : require
+#endif
+#extension GL_EXT_samplerless_texture_functions : require
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=0,rgba8) uniform image2D scene;
+layout(binding=1) uniform texture2D depthTex;
+layout(binding=2,rgba16f) uniform image2D lighting;
+layout(binding=3,rgba32f) uniform image2D history;
+#ifdef CITY_RT
+layout(binding=4) uniform accelerationStructureEXT city;
+layout(binding=5,std430) readonly buffer CityFaces { vec4 faces[]; };
+#endif
+const uint RT=128u, RT_SHADOWS=256u, RTAO=512u;
+const uint CITY_EFFECTS=RT|RT_SHADOWS|RTAO;
+layout(push_constant) uniform Settings {
+    vec4 proj;
+    ivec2 size;
+    uint flags;
+    uint stage;
+    float dt;
+    uint reset;
+    float seconds, hour;
+    vec4 view[3];
+    vec4 sceneSun, actor; // World-space centre and squared radius
+};
+
+const uint SUN=1u, EYE=2u, GTAO=4u, SSGI=8u, CLOUDS=16u, FOG=32u, CLOUD_SHADOWS=64u;
+const float PI=3.14159265;
+shared vec4 sums[64];
+
+float depthAt(ivec2 p) {
+    return texelFetch(depthTex,clamp(p,ivec2(0),size-1),0).r;
+}
+
+float viewZ(float d) {
+    return min(10000.,proj.w/min(d-proj.z,-1e-7));
+}
+
+vec3 position(ivec2 p) {
+    vec2 ndc=(vec2(p)+0.5)/vec2(size)*2.-1.;
+    return vec3(ndc*vec2(1,-1)/proj.xy,1.)*viewZ(depthAt(p));
+}
+
+// One workgroup meters 2048 points. Suppress specular flashes and only
+// let distant, bright sky samples steer the screen-space light source.
+void meter() {
+    uint i=gl_LocalInvocationIndex;
+    vec4 sum=vec4(0);
+    for(int j=0;j<32;j++) {
+        int n=j*64+int(i);
+        vec2 uv=(vec2(n%64,n/64)+0.5)/vec2(64,32);
+        ivec2 p=ivec2(uv*vec2(size));
+        float y=dot(imageLoad(scene,p).rgb,vec3(.2126,.7152,.0722));
+        float sky=smoothstep(.99965,.99999,depthAt(p))*(1.-smoothstep(.34,.72,uv.y));
+        float w=sky*pow(smoothstep(.43,.99,y),4.);
+        sum+=vec4(uv*w,w,log2(clamp(y,.035,.92)));
+    }
+    sums[i]=sum;
+    barrier();
+    for(uint stride=32u;stride>0u;stride>>=1u) {
+        if(i<stride) sums[i]+=sums[i+stride];
+        barrier();
+    }
+    if(i!=0u) return;
+    vec4 s=sums[0];
+    float key=exp2(s.w/2048.);
+    float exposure=clamp(pow(.31/key,.36),.79,1.32);
+    vec4 now=vec4(s.xy/max(s.z,.0001),smoothstep(2.,92.,s.z),exposure);
+    if(reset==0u) {
+        vec4 old=imageLoad(history,ivec2(0));
+        if(s.z<1.) now.xy=old.xy;
+        // Adapt faster when stepping out into daylight.
+        vec4 speed=vec4(13.,13.,8.,exposure<old.w?3.5:1.55);
+        now=mix(old,now,1.-exp(-dt*speed));
+    }
+    imageStore(history,ivec2(0),now);
+}
+
+vec3 closer(vec3 a,vec3 b) {
+    return abs(a.z)<abs(b.z)?a:b;
+}
+
+vec3 surfaceNormal(ivec2 p, vec3 pos) {
+    vec3 dx=closer(position(p+ivec2(1,0))-pos,pos-position(p-ivec2(1,0)));
+    vec3 dy=closer(position(p+ivec2(0,1))-pos,pos-position(p-ivec2(0,1)));
+    return normalize(cross(dx,dy));
+}
+
+// Gather one diffuse bounce from the first visible surfaces above the
+// local tangent plane. Along each spoke, only newly exposed solid angle
+// contributes. Flat walls cannot illuminate themselves.
+vec3 indirectLight(ivec2 p, vec3 pos, vec3 normal, float jitter) {
+    if (pos.z >= 100.) return vec3(0);
+    const int spokes = 8;
+    const int steps = 6;
+    const float radius = 9.;
+    float pixels = clamp(.5 * float(size.y) * proj.y * radius / pos.z, 5., 168.);
+    vec3 incoming = vec3(0);
+    float angle = 2. * PI * jitter / float(spokes);
+    vec2 dir = vec2(cos(angle), sin(angle));
+    const float diagonal = .70710678;
+    for (int i = 0; i < spokes; ++i) {
+        float horizon = .045;
+        for (int j = 0; j < steps; ++j) {
+            float t = (float(j) + .70 + .30 * jitter) / float(steps);
+            ivec2 offset = ivec2(round(dir * (1.5 + pixels * t * t)));
+            ivec2 q = p + offset;
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) break;
+            vec3 neighbour = position(q);
+            vec3 v = neighbour - pos;
+            float d2 = dot(v, v);
+            if (d2 >= radius * radius || d2 < .0001) continue;
+            float cosine = dot(normal, v) * inversesqrt(d2);
+            if (cosine <= horizon) continue;
+
+            // Test the projected midpoint against the perspective-correct
+            // segment depth to keep light from crossing foreground silhouettes.
+            float midZ = 2. * pos.z * neighbour.z / (pos.z + neighbour.z);
+            float blocker = viewZ(depthAt(p + offset / 2));
+            float visible = smoothstep(-.10, .02, (blocker - midZ) / max(midZ, 1.));
+            // Check near the receiver too. A thin railing can miss the
+            // midpoint and otherwise spill the opposite wall's colour.
+            if (j >= 3) {
+                float nearZ = 4.*pos.z*neighbour.z/(pos.z+3.*neighbour.z);
+                float closeDepth = viewZ(depthAt(p + offset/4));
+                visible *= smoothstep(-.045,.005,(closeDepth-nearZ)/max(nearZ,1.));
+            }
+            float weight = visible * (cosine - horizon) * (1. - smoothstep(.5, radius*radius, d2));
+            horizon = cosine;
+            vec3 colour = imageLoad(scene, q).rgb;
+            // Approximate linear radiance, limiting bright signs and explosions.
+            vec3 radiance = min(colour * colour, vec3(.82));
+            float luma = dot(radiance, vec3(.2126,.7152,.0722));
+            incoming += weight * max(vec3(0.), mix(vec3(luma),radiance,1.24));
+        }
+        dir = diagonal * vec2(dir.x - dir.y, dir.x + dir.y);
+    }
+    return incoming * ((1. - smoothstep(50., 100., pos.z)) / float(spokes));
+}
+
+// Project the normal into each slice and integrate cosine-weighted
+// visibility between the two depth horizons (GTAO).
+float occlusion(ivec2 p,vec3 pos,vec3 normal,float jitter) {
+    if(pos.z>110.) return 0.;
+    vec3 eye=normalize(-pos);
+    float radius=1.8;
+    float pixels=clamp(.5*float(size.y)*proj.y*radius/pos.z,3.,80.);
+    float visibility=0.;
+    for(int k=0;k<3;k++) {
+        float a=(float(k)+jitter)*PI/3.;
+        vec2 axis=vec2(cos(a),sin(a));
+        vec3 plane=normalize(cross(vec3(axis.x,-axis.y,0),eye));
+        vec3 tangent=cross(eye,plane);
+        vec3 projected=normal-plane*dot(normal,plane);
+        float len=max(length(projected),.0001);
+        float cosN=clamp(dot(projected,eye)/len,0.,1.);
+        float n=sign(dot(tangent,projected))*acos(cosN);
+        vec2 horizon=vec2(-1.);
+        for(int j=1;j<=4;j++) {
+            float t=(float(j)-.45*jitter)*.25;
+            ivec2 stepPx=ivec2(round(axis*(1.3+pixels*t*t)));
+            for(int side=0;side<2;side++) {
+                ivec2 q=p+(side==0?-stepPx:stepPx);
+                if(any(lessThan(q,ivec2(0)))||any(greaterThanEqual(q,size))) continue;
+                vec3 v=position(q)-pos;
+                float r2=max(.00001,dot(v,v));
+                float h=dot(eye,v)*inversesqrt(r2)-.035;
+                horizon[side]=max(horizon[side],mix(h,-1.,smoothstep(.15,1.,r2/(radius*radius))));
+            }
+        }
+        vec2 h=acos(clamp(horizon,-1.,1.))*vec2(-1,1);
+        h=clamp(h,n-.5*PI,n+.5*PI);
+        vec2 integral=.25*(cosN+2.*h*sin(n)-cos(2.*h-n));
+        visibility+=len*(integral.x+integral.y);
+    }
+    return clamp(1.-visibility/3.-.035,0.,.68)*(1.-smoothstep(45.,110.,pos.z));
+}
+
+// Screen-space single scattering. Each sample on the view ray casts a
+// short shadow ray towards the dominant bright sky region. At projected
+// fraction t along that ray the light sample has view depth z/(1-t).
+float shafts(vec2 uv, float z, float jitter) {
+    vec3 source = imageLoad(history, ivec2(0)).xyz;
+    if (source.z < .002 || z < 1.) return 0.;
+    vec2 delta = source.xy - uv;
+    float phase = exp(-2.8 * length(2. * delta / proj.xy));
+    float path = min(z, 115.);
+    float ds = path / 10.;
+    float attenuation = exp(-.025 * ds);
+    float transmittance = 1.;
+    float scattered = 0.;
+    for (int i = 0; i < 10; ++i) {
+        float distanceZ = ds * (float(i) + jitter);
+        float visible = 1.;
+        for (int j = 0; j < 3; ++j) {
+            float t = (float(j) + .1 + .8 * fract(jitter + float(i) * .618)) * .30;
+            float blocker = viewZ(depthAt(ivec2((uv + delta*t) * vec2(size))));
+            visible *= smoothstep(-.4, .4, blocker * (1.-t) - distanceZ);
+        }
+        scattered += visible * transmittance * (1.-attenuation);
+        transmittance *= attenuation;
+    }
+    return source.z * phase * scattered;
+}
+
+// Inverse rigid camera transform. The rows contain R and -R * cameraPos.
+vec3 worldVector(vec3 v) {
+    return v.x*view[0].xyz + v.y*view[1].xyz + v.z*view[2].xyz;
+}
+
+// Interpolate the eight corners of a 3D value-noise lattice. The same
+// world coordinates are sampled across frames, even when turning in place.
+vec4 hash4(vec4 n) {
+    n = fract(n * .1031);
+    n *= n + 33.33;
+    return fract(n * (n + n));
+}
+
+float noise3(vec3 p) {
+    vec3 f = fract(p);
+    f = f*f*(3.-2.*f);
+    vec4 n = dot(floor(p), vec3(1.,157.,113.)) + vec4(0.,1.,157.,158.);
+    vec4 z = mix(hash4(n), hash4(n + 113.), f.z);
+    vec2 y = mix(z.xy, z.zw, f.y);
+    return mix(y.x,y.y,f.x);
+}
+
+// A moving cloud deck. Integrate transmittance and sunlight separately,
+// so edges can catch light even where dense bases are in shadow.
+float cloudDensity(vec3 cell, float h) {
+    float envelope = smoothstep(.0,.13,h)*(1.-smoothstep(.40,1.,h));
+    float broad = noise3(cell);
+    if (broad < .14 || envelope < .005) return 0.;
+    float billows = noise3(cell*2.83 + vec3(7.,13.,17.));
+    float wisps = noise3(cell*7.7 - 23. + billows*.65);
+    float shape = .51*broad + .31*billows + .18*wisps;
+    return envelope*smoothstep(.455,.67,shape);
+}
+
+// Both the view ray and the shadow ray traverse the same moving volume.
+// Daylight fades continuously at dawn and dusk, including with a locked clock.
+float daylight() {
+    return hour < 0. ? 1. : smoothstep(5.5,8.,hour)*(1.-smoothstep(17.,20.,hour));
+}
+
+vec3 sunDirection() {
+    if (sceneSun.w > .5) return normalize(sceneSun.xyz);
+    float angle = ((hour < 0. ? 15. : clamp(hour,6.,19.))-12.)*.20;
+    return normalize(vec3(sin(angle),max(.29,cos(angle)), -.52));
+}
+
+vec2 cloudLayer(vec3 eye, vec3 ray, float jitter, bool shadowRay) {
+    if (ray.y <= .015) return vec2(0.);
+    const float base = 760., thickness = 180.;
+    float start = max(0., (base-eye.y)/ray.y);
+    float end = min(18000., (base+thickness-eye.y)/ray.y);
+    if (end <= start) return vec2(0.);
+    int steps = shadowRay ? 8 : 16;
+    float stepLen = (end-start)/float(steps);
+    // Start near the leading edge of the first cloud bank over Midtown.
+    vec3 wind = (seconds + 15.) * vec3(13., 0., 3.5);
+    vec3 sun = sunDirection();
+    float glow = pow(max(dot(ray,sun),0.),6.);
+    float trans = 1., scatter = 0.;
+    const vec3 scale = vec3(.0048,.006,.0048);
+    for (int i=0; i<steps; ++i) {
+        vec3 p = eye + ray*(start+(float(i)+.5+.55*(jitter-.5))*stepLen);
+        float h = (p.y-base)/thickness;
+        vec3 cell = (p+wind)*scale;
+        float density = cloudDensity(cell,h);
+        if (density < .005) continue;
+        if (shadowRay) {
+            trans *= exp(-.026*stepLen*density);
+            if (trans < .025) break;
+            continue;
+        }
+        // Look up through the deck towards the sun. Direct illumination
+        // survives at the thin rim but falls off under a deep column.
+        float shadow = cloudDensity(cell+sun*scale*46.,h+sun.y*46./thickness);
+        float lit = exp(-2.3*shadow-1.6*density);
+        float alpha = 1.-exp(-.026*stepLen*density);
+        scatter += trans*alpha*(lit*(1.+.32*glow)+.21*h);
+        trans *= 1.-alpha;
+        if (trans < .025) break;
+    }
+    return vec2(scatter,1.-trans)*smoothstep(.035,.145,ray.y);
+}
+
+// Integrate extinction through a low, heterogeneous layer up to the
+// visible surface. Heights are relative to the game's sea level.
+float cityFog(vec3 eye, vec3 ray, float distanceToSurface, float jitter) {
+    float path = min(distanceToSurface, 520.);
+    if (path <= 9.) return 0.;
+    float stepLen = (path-9.)/6.;
+    float tau = 0.;
+    for (int i=0; i<6; ++i) {
+        vec3 p = eye + ray*(9.+(float(i)+jitter)*stepLen);
+        float layer = exp(-.017*max(0.,p.y));
+        float mist = noise3((p+vec3(seconds*1.6,0.,seconds*.4))*vec3(.012,.036,.012));
+        tau += layer*(.32+1.45*smoothstep(.18,.82,mist));
+    }
+    return 1.-exp(-.0078*stepLen*tau);
+}
+
+#ifdef CITY_RT
+// The entire static city is resident, including occluders outside the screen.
+// Leave contact shadows to the game's detailed cascades: low-detail roofs
+// and walls can be offset from their rendered counterparts by metres.
+bool clearSun(vec3 origin, vec3 sun, float bias, uint mask) {
+    rayQueryEXT shadow;
+    rayQueryInitializeEXT(shadow, city, gl_RayFlagsOpaqueEXT |
+        gl_RayFlagsTerminateOnFirstHitEXT, mask, origin, bias, sun, 1900.);
+    while (rayQueryProceedEXT(shadow)) {}
+    return rayQueryGetIntersectionTypeEXT(shadow,true) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+// Stratify the apparent solar disk. Angular offsets produce contact-hardening
+// shadows: the projected penumbra grows with blocker-to-receiver distance.
+float sunVisibility(vec3 origin, vec3 normal, vec3 sun, float jitter, out float actorShade) {
+    actorShade = 0.;
+    if ((flags & RT_SHADOWS) == 0u)
+        return clearSun(origin,sun,2.5,1u) ? 1. : 0.;
+    // City proxies need a metre-scale bias. The skinned mesh is accurate
+    // enough to cast shadows from shoes and fingers with centimetre bias.
+    vec3 receiver = origin - normal*.225;
+    vec3 offset = actor.xyz-receiver;
+    float along = max(dot(offset,sun),0.);
+    float radiusBound = sqrt(actor.w)+.009*along;
+    bool nearActor = actor.w>0. && length(offset-along*sun)<radiusBound;
+    vec3 t = normalize(cross(abs(sun.y)<.98 ? vec3(0,1,0) : vec3(1,0,0),sun));
+    vec3 b = cross(sun,t);
+    float visible = 0.;
+    for (int i=0; i<4; ++i) {
+        float phi = 2.*PI*(jitter+float(i)*.618034);
+        float radius = .008*sqrt((float(i)+.5)*.25);
+        vec3 dir = normalize(sun + radius*(cos(phi)*t+sin(phi)*b));
+        if (clearSun(origin,dir,2.5,1u)) {
+            if (nearActor && !clearSun(receiver,dir,.008,2u)) actorShade += .25;
+            else visible += .25;
+        }
+    }
+    return visible;
+}
+
+// Reuse the four long diffuse queries for AO. Four interleaved short rays
+// reach closer to the receiver, where the city LOD needs a self-hit test.
+// AO stays active at night and without either sunlight or diffuse lighting.
+vec3 cityLight(vec3 pos, vec3 normal, float jitter, float cloud,
+               out float sunGain, out float ambient) {
+    sunGain = 0.;
+    ambient = 0.;
+    float day = daylight();
+    bool diffuse = (flags & RT) != 0u && pos.z < 170. && day > .001;
+    bool shadows = (flags & RT_SHADOWS) != 0u;
+    bool sunlight = (flags & (RT|RT_SHADOWS)) != 0u && pos.z < 600. && day > .001;
+    bool local = (flags & RTAO) != 0u && pos.z < 210.;
+    if ((!local && !sunlight) || !(dot(normal,normal) > .5)) return vec3(0);
+    vec3 n = normalize(worldVector(normal));
+    vec3 origin = worldVector(pos - vec3(view[0].w,view[1].w,view[2].w)) + n*.24;
+    vec3 sun = sunDirection();
+    float facing = max(dot(n,sun),0.);
+    if (sunlight && facing > 0.) {
+        float actorShade;
+        float visible = sunVisibility(origin,n,sun,jitter,actorShade);
+        float lit = (flags & RT) != 0u ? .31*visible : 0.;
+        float shade = shadows ? .62*(1.-visible-actorShade) : 0.;
+        float fade = day*(1.-smoothstep(330.,600.,pos.z));
+        sunGain = (lit-shade)*facing*fade*(1.-.85*cloud);
+        // Keep contact visible on surfaces already shaded by the native cascades.
+        ambient = .46*actorShade*sqrt(facing)*fade*(1.-.75*cloud);
+    }
+    if (!local && !diffuse) return vec3(0.);
+    vec3 t = normalize(cross(abs(n.y)<.96 ? vec3(0,1,0) : vec3(1,0,0),n));
+    vec3 b = cross(n,t);
+    vec3 radiance = vec3(0);
+    float obstruction = 0.;
+    const float aoRadius = 26.;
+    int count = local ? 8 : 4;
+    for (int i=0; i<count; ++i) {
+        bool bounce = diffuse && i<4;
+        float phi = 2.*PI*(float(i)*.618034+jitter);
+        float r2 = (float(i%4)+fract(jitter*5.73+(i>=4 ? .5 : 0.)))*.25;
+        vec3 dir = sqrt(r2)*(cos(phi)*t+sin(phi)*b) + sqrt(1.-r2)*n;
+        rayQueryEXT ray;
+        rayQueryInitializeEXT(ray,city,gl_RayFlagsOpaqueEXT,1,origin,
+                              i<4 ? 2.5 : .35,dir,bounce ? 145. : aoRadius);
+        while (rayQueryProceedEXT(ray)) {}
+        if (rayQueryGetIntersectionTypeEXT(ray,true)==gl_RayQueryCommittedIntersectionNoneEXT) {
+            if (bounce) radiance += vec3(.022,.035,.057)*max(dir.y,0.);
+            continue;
+        }
+        float dist = rayQueryGetIntersectionTEXT(ray,true);
+        vec3 hitN = faces[rayQueryGetIntersectionPrimitiveIndexEXT(ray,true)].xyz;
+        if (local && dist < aoRadius) {
+            // Reject nearby parallel proxy surfaces offset from the actual roof.
+            float parallel = smoothstep(.86,.99,abs(dot(hitN,n)));
+            float self = parallel*(1.-smoothstep(1.,3.5,dist*dot(n,dir)));
+            obstruction += (1.-self)*(1.-smoothstep(1.,aoRadius,dist));
+        }
+        if (!bounce) continue;
+        if (dot(hitN,dir)>0.) hitN = -hitN;
+        float cosine = max(dot(hitN,sun),0.);
+        vec3 hit = origin + dir*dist + hitN*.15;
+        if (cosine > .001 && clearSun(hit,sun,.18,1u)) {
+            radiance += vec3(.20,.137,.075) * cosine * (1.-.62*cloud)
+                       * (1.-smoothstep(45.,145.,dist));
+        }
+    }
+    ambient += (1.-.70*ambient)*min(.68,obstruction/8.)*(1.-smoothstep(120.,210.,pos.z));
+    return radiance * (.25*day*(1.-smoothstep(100.,170.,pos.z)));
+}
+#endif
+
+void main() {
+    if(stage==0u) { meter(); return; }
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    ivec2 halfSize=(size+1)/2;
+    if(stage==1u) {
+        if(any(greaterThanEqual(p,halfSize))) return;
+        ivec2 q=min(p*2+1,size-1);
+        vec3 pos=position(q);
+        float jitter=fract(52.982*fract(dot(vec2(p),vec2(.06711056,.00583715))));
+        vec3 normal = (flags&(SSGI|GTAO|CITY_EFFECTS))!=0u ? surfaceNormal(q,pos) : vec3(0);
+        float ao=(flags&GTAO)!=0u?occlusion(q,pos,normal,jitter):0.;
+        float cloudShade = 0.;
+        float ray=(flags&SUN)!=0u?shafts((vec2(q)+.5)/vec2(size),pos.z,jitter):0.;
+        // The fourth channel is shared. Only clear sky receives clouds,
+        // only opaque geometry receives depth-limited fog.
+        float air = 0.;
+        if ((flags & (CLOUDS|FOG|CLOUD_SHADOWS)) != 0u) {
+            vec3 eye = -worldVector(vec3(view[0].w,view[1].w,view[2].w));
+            vec3 dir = normalize(worldVector(pos));
+            if (depthAt(q) >= .999995) {
+                if ((flags & CLOUDS) != 0u) {
+                    // Sky never needs AO. Reuse its channel for sunlight.
+                    vec2 cloud = cloudLayer(eye,dir,jitter,false);
+                    ao = cloud.x;
+                    air = cloud.y;
+                }
+            } else {
+                if ((flags & FOG) != 0u) air = cityFog(eye,dir,length(pos),jitter);
+                if ((flags & CLOUD_SHADOWS) != 0u && pos.z < 850. && daylight() > .001) {
+                    vec3 world = eye + worldVector(pos);
+                    float cover = cloudLayer(world,sunDirection(),.5,true).y;
+                    // Reconstruct a direct-light fraction. The game's scene
+                    // before tonemapping is quite dark even on sunlit roads.
+                    // Keep the black floor and feather out distant casters.
+                    float y = dot(imageLoad(scene,q).rgb,vec3(.2126,.7152,.0722));
+                    float direct = smoothstep(.015,.14,y)*(.55+.45*smoothstep(.10,.40,y));
+                    float shade = smoothstep(.05,.88,cover)*daylight()
+                                  *(1.-smoothstep(560.,850.,pos.z));
+                    // Pack multiplicative visibility alongside GTAO. The
+                    // composite applies 1 - .70*ao before adding fog.
+                    cloudShade = shade;
+                    ao += (1./.70-ao)*(.48*shade*direct);
+                    ray *= 1.-shade*.78;
+                }
+            }
+        }
+        vec3 bounce = (flags & SSGI) != 0u ? indirectLight(q,pos,normal,jitter) : vec3(0);
+        float gain = 0.;
+#ifdef CITY_RT
+        if (depthAt(q) < .999995) {
+            float ambient;
+            bounce += cityLight(pos,normal,jitter,cloudShade,gain,ambient);
+            // Multiply cloud and ambient visibility without stacking GTAO.
+            ao += (1.-.70*ao)*ambient;
+        }
+#endif
+        if ((flags & (SSGI|RT|RT_SHADOWS)) != 0u) {
+            imageStore(lighting,p+ivec2(halfSize.x,0),vec4(bounce,gain));
+        }
+        imageStore(lighting,p,vec4(ao,ray,pos.z,air));
+        return;
+    }
+    if(any(greaterThanEqual(p,size))) return;
+    vec4 c=imageLoad(scene,p);
+    if((flags&(SUN|GTAO|SSGI|CLOUDS|FOG|CLOUD_SHADOWS|CITY_EFFECTS))!=0u) {
+        float depth=depthAt(p), z=viewZ(depth), air=0.;
+        vec3 result=vec3(0);
+        vec4 bounce=vec4(0);
+        // A wider depth-aware reconstruction for the sparse diffuse rays.
+        // Keep the original sharper filter for GTAO, clouds and fog.
+#ifdef CITY_RT
+        const int radius=2;
+#else
+        const int radius=1;
+#endif
+        float lightWeight=0.;
+#ifdef CITY_RT
+        vec2 ambientSum=vec2(0);
+#endif
+        for(int y=-radius;y<=radius;y++) for(int x=-radius;x<=radius;x++) {
+            ivec2 q=clamp(p/2+ivec2(x,y),ivec2(0),halfSize-1);
+            vec4 s=imageLoad(lighting,q);
+            vec2 d=vec2(2*q+1-p);
+            float dz=(s.z-z)/(.06*z+.08);
+            float w=exp2(-.28*dot(d,d)-dz*dz);
+            if (abs(x)<=1 && abs(y)<=1) {
+                result+=vec3(s.xy,1)*w;
+                air+=s.w*w;
+            }
+#ifdef CITY_RT
+            float wide = exp2(-.085*dot(d,d)-2.*dz*dz);
+            if ((flags & RTAO) != 0u) ambientSum += vec2(s.x,1.)*wide;
+            if ((flags & (RT|RT_SHADOWS)) != 0u) w=wide;
+#endif
+            if ((flags & (SSGI|RT|RT_SHADOWS)) != 0u) {
+                bounce += imageLoad(lighting,q+ivec2(halfSize.x,0)) * w;
+                lightWeight+=w;
+            }
+        }
+        vec2 fx=result.xy/max(result.z,.001);
+#ifdef CITY_RT
+        if ((flags & RTAO) != 0u && depth < .999995)
+            fx.x=ambientSum.x/max(ambientSum.y,.001);
+#endif
+        if ((flags & (SSGI|RT|RT_SHADOWS)) != 0u) {
+            // Estimate surface reflectance from scene colour. Keep deep
+            // blacks dark and roll off the bounce on already bright pixels.
+            vec3 albedo = clamp(c.rgb * 1.65, .025, 1.);
+            bounce /= max(lightWeight,.001);
+            vec3 diffuse = albedo * bounce.rgb;
+#ifdef CITY_RT
+            float y = dot(c.rgb,vec3(.2126,.7152,.0722));
+            float direct = smoothstep(.025,.26,y);
+            if (bounce.a>0.) direct *= 1.-smoothstep(.48,.94,y);
+            c.rgb *= 1.+bounce.a*direct*vec3(1.,.87,.66);
+#endif
+            // Compress unusually bright bounces without washing out shadows.
+            vec3 energy = 1.65*diffuse/(1.+2.*diffuse);
+            c.rgb = sqrt(c.rgb*c.rgb + energy*(1.-c.rgb));
+        }
+        if (depth < .999995) c.rgb*=1.-.70*fx.x;
+        air /= max(result.z,.001);
+        if (depth >= .999995) {
+            if ((flags & CLOUDS) != 0u) {
+                // Modulate the existing sky to retain its night/day palette.
+                float altitude = normalize(worldVector(position(p))).y;
+                float above = smoothstep(.015,.33,altitude);
+                vec3 clearSky = mix(vec3(1.),vec3(.61,.74,.91),above);
+                vec3 cloud = vec3(.42,.46,.54)*air + vec3(.95,.88,.79)*fx.x;
+                c.rgb *= clearSky*(1.-air)+cloud;
+            }
+        } else if ((flags & FOG) != 0u) {
+            vec4 meterData = imageLoad(history,ivec2(0));
+            float day = smoothstep(.10,.34,.31/pow(meterData.w,1./.36));
+            vec3 haze = mix(vec3(.18,.20,.25),vec3(.84,.81,.76),day);
+            haze += vec3(.12,.09,.055)*meterData.z;
+            c.rgb = mix(c.rgb,haze,clamp(air,0.,.80));
+        }
+        c.rgb+=vec3(1.,.87,.67)*.32*fx.y*(1.-c.rgb);
+    }
+    if((flags&EYE)!=0u) {
+        float gain=imageLoad(history,ivec2(0)).w;
+        c.rgb*=gain/(1.+(gain-1.)*c.rgb);
+    }
+    imageStore(scene,p,c);
+}

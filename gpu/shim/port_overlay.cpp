@@ -1577,7 +1577,11 @@ void TrophyToast() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float s = base_scale, margin = 40.0f * s, pad = 14.0f * s;
     const ImVec2 size(470.0f * s, 96.0f * s);
-    const ImVec2 pos(viewport->WorkPos.x + margin - (1.0f - ease) * (size.x + margin),
+    // Keep Alpha's health and EP visible during an unlock.
+    const char* hud = std::getenv("THEORDER_ALPHA_HUD");
+    const bool right_side = hud && hud[0] == '1';
+    const float slide = (1.0f - ease) * (size.x + margin);
+    const ImVec2 pos(viewport->WorkPos.x + (right_side ? viewport->WorkSize.x - margin - size.x + slide : margin - slide),
                      viewport->WorkPos.y + margin);
     const ImVec2 end(pos.x + size.x, pos.y + size.y);
     ImDrawList* dl = ImGui::GetForegroundDrawList();

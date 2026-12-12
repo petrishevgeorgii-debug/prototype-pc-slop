@@ -37,7 +37,7 @@ import zlib
 HUD = Path('p1') / 'art' / 'hud'
 OVERLAY = 'protooptionsoverlay.gfx'
 ROWS = 12          # toggles placed for the port's rows (the port uses as many as it has rows)
-VERSION = 79        # of this script's output (part of the cache key)
+VERSION = 98        # of this script's output (part of the cache key)
 
 
 class Page:
@@ -1583,9 +1583,9 @@ def generate(game, out, log=print, base_roots=(), language=None, beta_hud=False,
     if alpha_hud:
         import proto_alpha
         log(('Alpha: the HUD is the alpha\'s: the map in a star of four arms in the corner, '
-             + ('the health bar in the same hand' if proto_alpha.has_bar(patched[BETA_HUD]) else
+             + ('the hood portrait and crimson health gauge' if proto_alpha.has_bar(patched[BETA_HUD]) else
                 'the game\'s own health bar (it is not laid out as expected)')
-             + ('; the power wheel and the quick select on its plates' if proto_alpha.has_wheel(patched[BETA_HUD]) else
+             + ('; the radial ability wheel and quick select' if proto_alpha.has_wheel(patched[BETA_HUD]) else
                 '; the game\'s own power wheel (it is not laid out as expected)')) if BETA_HUD in patched else
             'Alpha: the HUD stays (protohud.gfx not found or not recognised)')
         if BETA_HUD in patched:

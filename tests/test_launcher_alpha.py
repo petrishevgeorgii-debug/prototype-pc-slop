@@ -16,6 +16,26 @@ def asked(**values):
 
 
 class AlphaTests(unittest.TestCase):
+    def test_lighting_switches_are_independent_and_require_alpha_picture(self):
+        names = ('sunrays', 'eye_adaptation', 'gtao', 'ssgi', 'clouds', 'fog', 'cloud_shadows', 'detail_distance', 'shadow_distance', 'shadow_4k', 'rt', 'rt_shadows', 'rtao')
+        def switches(**values):
+            env = L.game_environment({**L.DEFAULTS, 'per_game': L.GAME_DEFAULTS, **values})
+            return tuple(env['THEORDER_ALPHA_'+n.upper()] for n in names)
+        self.assertEqual(switches(), ('0',)*len(names))
+        self.assertEqual(switches(alpha_picture=True, remaster_look=True), ('0',)*len(names))
+        self.assertEqual(switches(alpha_picture=True), ('1',)*len(names))
+        for name in names:
+            self.assertEqual(switches(alpha_picture=True, **{'alpha_'+name:False}),
+                             tuple('0' if n == name else '1' for n in names))
+
+    def test_rt_shadows_request_player_material_tags_in_release_builds(self):
+        from unittest.mock import patch
+        with patch.object(L, 'BETA', 0), patch.dict('os.environ', {}, clear=True):
+            values = {**L.DEFAULTS, 'per_game': L.GAME_DEFAULTS, 'alpha_picture': True}
+            self.assertEqual(L.game_environment(values)['THEORDER_RENDER_MAP'], '1')
+            values['alpha_rt_shadows'] = False
+            self.assertNotIn('THEORDER_RENDER_MAP', L.game_environment(values))
+
     def test_all_of_it_is_off_at_first(self):
         self.assertEqual(asked(), ('0', 'unzipped', '0', '', None))
         for key in ('alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface', 'alpha_camera'):

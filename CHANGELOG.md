@@ -3,6 +3,15 @@
 All releases of the PROTOTYPE native PC port. Each version's full notes are in
 [docs/releases](docs/releases) and on the [Releases page](https://github.com/petrishevgeorgii-debug/prototype-pc-slop/releases).
 
+## 2.1.0 — December 12, 2026 ([notes](docs/releases/v2.1.0.md))
+
+- **Alpha lighting.** In Extras → Mods → Alpha, enable the picture option to use sun shafts, eye adaptation, screen-space global illumination, clouds, cloud shadows and fog. The native launcher has separate controls for these effects, distant detail, shadow distance and 4K shadow maps.
+- **Ray tracing.** Compatible Vulkan GPUs can trace lighting, soft sun shadows and ambient occlusion against Manhattan geometry. The shadow pass can also include the player model. RTAO replaces GTAO when available.
+- **HUD and camera.** A new portrait and health gauge, a revised ability wheel, clearer map symbols and enemy chevrons on the minimap. The Alpha camera has also been adjusted.
+- **Main menu.** The logo stays visible when returning from the difficulty screen.
+- **Stability.** Changed how the game writes video frames to address a crash during playback.
+- **Extras.** Sandbox controls in the trainer and optional HD texture generation using Real-ESRGAN. HD textures are off by default. Enabling them downloads the upscaler on first use and requires extra time, disk space and video memory.
+
 ## 2.0.0 — December 2, 2026 ([notes](docs/releases/v2.0.0.md))
 
 PROJECT ZEUS: the port has a name. 1.2.0 (November 28) was prepared but never published: everything in it is part of 2.0.0.

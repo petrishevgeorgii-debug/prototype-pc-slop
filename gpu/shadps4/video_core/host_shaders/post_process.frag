@@ -83,21 +83,21 @@ vec3 look(vec3 c) {
         luma = dot(c, weights);
     }
     if (pp.alpha > 0.0) {
-        // The footage's picture, worked out beside its frames set straight (b81; b80's was one
-        // cast over a lifted picture: a flat orange wash). The brightness: more contrast about
-        // the middle with the dark parts left deep, a little lighter above. The colour: a cast
-        // that follows the brightness, a strong orange in the dark and middle tones (the
-        // footage's ground and walls) going to a pale yellow in the lights (its sky, its
-        // paint); a colour keeps half of its own hue under it. Both casts leave the brightness
-        // as it is. At 1 this makes the footage's evening of the game's noon; over the engine's
-        // own evening light (game/p1/console.cpp, THEORDER_BETA with e) it is laid on thinner.
+        // GamePro daylight: cool charcoal shade, dusty midtones and pearl sky.
+        // Ease the highlights into white while retaining the red of the HUD.
         vec3 k = clamp(c, 0.0, 1.0);
         float l = dot(k, weights);
-        float y = mix(l, l * l * (3.0 - 2.0 * l), 0.75);
-        y = 1.0 - pow(1.0 - y, 1.25);
-        vec3 hue = mix(vec3(1.0), k / max(l, 1e-4), 0.5 * smoothstep(0.0, 0.02, l));
-        vec3 warm = mix(vec3(1.62, 0.83, 0.34), vec3(1.20, 0.98, 0.60), smoothstep(0.45, 1.0, y));
-        c = mix(c, y * hue * warm, pp.alpha);
+        float sun = smoothstep(0.17, 0.64, l);
+        float sky = smoothstep(0.30, 0.68, l) * smoothstep(0.025, 0.16, k.b - k.r);
+        float chroma = max(k.r, max(k.g, k.b)) - min(k.r, min(k.g, k.b));
+        float y = l * (1.16 - 0.16 * l) + 0.033 * (1.0 - l);
+        vec3 light = mix(vec3(0.99, 0.985, 1.05), vec3(1.13, 1.025, 0.855), sun);
+        light = mix(light, vec3(1.035, 1.02, 0.94), smoothstep(0.64, 0.98, l));
+        float pigment = smoothstep(0.27, 0.74, chroma);
+        vec3 g = (vec3(y) + (k - l) * mix(0.63, 0.96, pigment)) * light;
+        g = mix(g, vec3(1.0, 0.985, 0.926) * (0.50 + 0.50 * y), sky);
+        g = mix(g, k, smoothstep(0.84, 0.99, min(k.r, min(k.g, k.b))));
+        c = mix(c, g, pp.alpha);
         luma = dot(c, weights);
     }
     if (pp.curve > 0.0) {
@@ -149,16 +149,19 @@ vec3 shown(vec2 at) {
 vec3 glow() {
     const int taps = 24;
     vec2 size = vec2(textureSize(texSampler, 0));
-    vec2 reach = 0.040 * vec2(size.y / size.x, 1.0);
+    vec2 reach = (pp.alpha > 0.0 ? 0.056 : 0.040) * vec2(size.y / size.x, 1.0);
     float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     vec3 sum = vec3(0.0);
     float total = 0.0;
     for (int i = 0; i < taps; ++i) {
         float t = (float(i) + 0.5) / float(taps);
         float angle = float(i) * 2.39996323 + turn;
-        vec3 s = shown(uv + vec2(cos(angle), sin(angle)) * sqrt(t) * reach);
+        vec3 s = shown(uv + vec2(cos(angle), sin(angle)) * (pp.alpha > 0.0 ? t * (0.25 + 0.75 * t) : sqrt(t)) * reach);
         float w = 1.0 - 0.6 * t;
-        sum += s * smoothstep(0.70, 1.0, max(s.r, max(s.g, s.b))) * w;
+        // Concentrate alpha taps near the source. Weight by brightness so
+        // saturated signs and damage flashes do not fog the entire street.
+        float energy = pp.alpha > 0.0 ? 1.20 * dot(s, weights) : max(s.r, max(s.g, s.b));
+        sum += s * smoothstep(0.70, 1.0, energy) * w;
         total += w;
     }
     return sum / total;
@@ -183,11 +186,33 @@ void main() {
             }
             c += pp.sharp * (c - near * 0.25);
         }
+        if (pp.alpha > 0.0) {
+            // Blend along diagonal edges only. Opposite samples of similar
+            // brightness describe thin strokes and should stay sharp.
+            vec2 px = 1.0 / vec2(textureSize(texSampler, 0));
+            vec3 e = texture(texSampler, uv + vec2(px.x, 0)).rgb;
+            vec3 w = texture(texSampler, uv - vec2(px.x, 0)).rgb;
+            vec3 n = texture(texSampler, uv - vec2(0, px.y)).rgb;
+            vec3 s = texture(texSampler, uv + vec2(0, px.y)).rgb;
+            vec2 grad = abs(vec2(dot(e-w, weights), dot(n-s, weights)));
+            float diagonal = smoothstep(0.045, 0.32, min(grad.x, grad.y));
+            vec3 mean = (e + w + n + s) * 0.25;
+            if (pp.srgb_input) mean = degamma(mean);
+            c = mix(c, gamma(mean), (0.09 + 0.30 * diagonal) * pp.alpha);
+        }
         c = look(c);
         // The glow lights only what is darker than it: the light of a bright part spills on to
         // its darker surroundings, and a bright surface is not made brighter by itself (b63-b66
         // laid the glow over everything as a screen, which washed a bright scene out to white).
-        if (pp.bloom > 0.0) c += pp.bloom * max(glow() - clamp(c, 0.0, 1.0), vec3(0.0));
+        if (pp.bloom > 0.0) {
+            vec3 halo = glow();
+            vec3 base = clamp(c, 0.0, 1.0);
+            // Soft light from the bright sky reaches midtones too.
+            vec3 spill = max(halo - base, vec3(0.0));
+            if (pp.alpha > 0.0)
+                spill = mix(spill, halo * (1.0 - base), 0.70 * pp.alpha);
+            c += pp.bloom * spill;
+        }
         if (pp.vignette > 0.0) {
             float far = clamp(length((uv - 0.5) * vec2(1.0, 0.9)) - 0.25, 0.0, 1.0);
             c *= 1.0 - pp.vignette * far * sqrt(far);

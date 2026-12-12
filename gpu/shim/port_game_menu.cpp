@@ -368,6 +368,10 @@ const char* TrainerLabel(int row) {
     case THEORDER_TRAINER_UNLOCK: return T("ALL POWERS AND UPGRADES", "ВСЕ СПОСОБНОСТИ");
     case THEORDER_TRAINER_SLOW: return T("SLOW MOTION", "ЗАМЕДЛЕНИЕ ВРЕМЕНИ");
     case THEORDER_TRAINER_HOUR: return T("TIME OF DAY", "ВРЕМЯ СУТОК");
+    case THEORDER_TRAINER_ARMY: return T("ARMY", "АРМИЯ");
+    case THEORDER_TRAINER_SPAWN_WHO: return T("SPAWN: WHOM", "СОЗДАТЬ: КОГО");
+    case THEORDER_TRAINER_SPAWN_COUNT: return T("SPAWN: HOW MANY", "СОЗДАТЬ: СКОЛЬКО");
+    case THEORDER_TRAINER_SPAWN_CLEAR: return T("SPAWNED ONES", "СОЗДАННЫЕ");
     default: return "";
     }
 }
@@ -386,6 +390,20 @@ const char* TrainerChoice(int row, int index) {
         static const char* const ru[] = {"КАК В ИГРЕ", "УТРО", "ПОЛДЕНЬ", "ВЕЧЕР", "НОЧЬ"};
         return index >= 0 && index < 5 ? T(en[index], ru[index]) : "";
     }
+    case THEORDER_TRAINER_ARMY: return index ? T("ALLIES", "СОЮЗНИКИ") : T("AS THE GAME", "КАК В ИГРЕ");
+    case THEORDER_TRAINER_SPAWN_WHO: {  // (the order of game/p1/trainer.cpp's table)
+        static const char* const en[] = {"HUNTER", "LEADER HUNTER", "HYDRA", "SUPERSOLDIER", "INFECTED",
+                                         "MARINE", "TANK", "APC", "HELICOPTER", "GUNSHIP"};
+        static const char* const ru[] = {"ОХОТНИК", "ВОЖАК ОХОТНИКОВ", "ГИДРА", "СУПЕРСОЛДАТ", "ЗАРАЖЁННЫЙ",
+                                         "МОРПЕХ", "ТАНК", "БТР", "ВЕРТОЛЁТ", "УДАРНЫЙ ВЕРТОЛЁТ"};
+        return index >= 0 && index < THEORDER_TRAINER_SPAWN_KINDS ? T(en[index], ru[index]) : "";
+    }
+    case THEORDER_TRAINER_SPAWN_COUNT: {  // made when the screen is left for the game
+        static const char* const en[] = {"NONE", "1 ON CLOSING", "2 ON CLOSING", "3 ON CLOSING", "5 ON CLOSING"};
+        static const char* const ru[] = {"НИКОГО", "1 ПРИ ЗАКРЫТИИ", "2 ПРИ ЗАКРЫТИИ", "3 ПРИ ЗАКРЫТИИ", "5 ПРИ ЗАКРЫТИИ"};
+        return index >= 0 && index < THEORDER_TRAINER_SPAWN_COUNTS ? T(en[index], ru[index]) : "";
+    }
+    case THEORDER_TRAINER_SPAWN_CLEAR: return index ? T("REMOVED", "УБРАНЫ") : T("REMOVE", "УБРАТЬ");
     default: return OnOff(index);
     }
 }
@@ -394,6 +412,8 @@ int TrainerChoices(int row) {
     switch (row) {
     case THEORDER_TRAINER_SLOW: return 3;
     case THEORDER_TRAINER_HOUR: return 5;
+    case THEORDER_TRAINER_SPAWN_WHO: return THEORDER_TRAINER_SPAWN_KINDS;
+    case THEORDER_TRAINER_SPAWN_COUNT: return THEORDER_TRAINER_SPAWN_COUNTS;
     default: return 2;
     }
 }

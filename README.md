@@ -32,9 +32,10 @@ Vulkan. Built on [The Order: 1886 port](https://github.com/mateussmeneses/theord
 
 *ZEUS is Alex Mercer's codename in Gentek's files.*
 
-**Version 2.0.0 — December 2, 2026** ([notes](docs/releases/v2.0.0.md), [changelog](CHANGELOG.md)):
-the port has a name, and the **Alpha mod**: PROTOTYPE as its earliest footage shows it. With the
-Beta 2008 and Remaster mods, a much bigger launcher, trophies and file mods.
+**Version 2.1.0 — December 12, 2026** ([release notes](docs/releases/v2.1.0.md), [changelog](CHANGELOG.md))
+
+New Alpha lighting, optional ray tracing, a revised HUD and clearer map icons for PROTOTYPE.
+The main menu logo now stays visible after returning from difficulty selection.
 
 ## At a glance
 
@@ -113,16 +114,19 @@ when your RAM is short); with 8 GB the Windows page file makes up the rest.
 - **Mouse in the menus** — point and click in the game's own menus with the PC version's cursor; right click goes back, left click skips movies.
 - **Quit to desktop** from the game's own menus, **F3** hides the HUD.
 - **Discord status** — "Playing PROTOTYPE" with the story mission and the time played.
-- **Trainer** — F1 (or hold the touchpad) opens a trainer screen in the game's pause menu: god mode, infinite critical mass, evolution points, all powers, slow motion, the time of day.
+- **Trainer** — F1 (or hold the touchpad) opens a trainer screen in the game's pause menu: god mode, infinite critical mass, evolution points, all powers, slow motion, the time of day, and a sandbox: the army on Alex's side, and hunters, tanks, helicopters and more spawned on request.
 - **Lua console** — the key under Esc runs commands in the game's own Lua.
 
 **Mods** (Extras › Mods in the launcher, each part off until switched on)
 
 - **Beta 2008** — the game as GameSpot's April 2008 build showed it: its HUD, menus as grainy
   black and white film, camera, overcast picture, glow and font.
-- **Alpha** — the game as its earliest footage shows it: the golden evening picture with the
-  day running, the footage's HUD and camera, and Alex's alpha models (from model mods for the PC
-  version that you keep in an `alpha-models` folder beside the launcher).
+- **Alpha** — an alternate camera and HUD with an illustrated health gauge, a radial ability wheel
+  and enemy chevrons. The picture options include sun shafts, eye adaptation, SSGI, clouds, fog
+  and extended draw distances. Ray-traced lighting, soft shadows and ambient occlusion require
+  Vulkan ray queries and loose Manhattan geometry. See the [limitations](docs/releases/v2.1.0.md#performance-and-limitations).
+  Optional character models come from PC mods you place in `alpha-models` beside the launcher.
+- **HD textures** — optional local upscaling for city textures. Off by default.
 - **Remaster** — the game with more contrast, deeper blacks, fuller colour and more fine detail.
 - **File mods** — folders in `mods\<name>\p1` laid over the game's files.
 - **Graphics modding** — replace any of the game's shaders with your own GLSL ([docs/SHADER_MODS.md](docs/SHADER_MODS.md)),

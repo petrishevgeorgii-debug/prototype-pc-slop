@@ -676,9 +676,10 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                 late = (8.0f - hour) / 2.0f;
             }
             evening += (late - evening) * 0.04f;
-            pp_settings.alpha = mix * (1.0f - 0.40f * evening);
-            pp_settings.tone = 1.0f - 0.24f * mix * evening;
-            pp_settings.bloom = mix < 0.01f ? 0.0f : 0.5f * mix;
+            pp_settings.alpha = mix * (1.0f - 0.42f * evening);
+            pp_settings.tone = 1.0f - 0.085f * mix * evening;
+            pp_settings.bloom = mix < 0.01f ? 0.0f : 0.58f * mix;
+            pp_settings.vignette = 0.53f * mix;
         }
         if (menus_alpha) {
             static float menu = 0.0f;

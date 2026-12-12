@@ -417,7 +417,7 @@ class Backend:
                 'extra_vibration', 'haptics', 'haptics_sound', 'discord', 'ui_language', 'minimize_on_play', 'live_wallpaper', 'menu_music',
                 'menu_track', 'music_volume', 'ui_sounds', 'player_name', 'splash', 'playlist', 'launcher_fullscreen',
                 'beta_hud', 'beta_camera', 'beta_look', 'beta_menu_films', 'beta_bloom', 'beta_light', 'beta_font', 'remaster_look',
-                'alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface', 'alpha_font', 'alpha_camera', 'alpha_daynight', 'alpha_hunters')
+                'alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_sunrays', 'alpha_eye_adaptation', 'alpha_gtao', 'alpha_ssgi', 'alpha_clouds', 'alpha_fog', 'alpha_cloud_shadows', 'alpha_detail_distance', 'alpha_shadow_distance', 'alpha_shadow_4k', 'alpha_rt', 'alpha_rt_shadows', 'alpha_rtao', 'alpha_interface', 'alpha_font', 'alpha_camera', 'alpha_daynight', 'alpha_hunters', 'hd_textures', 'hd_scale_2x')
         return {
             'version': self.L.VERSION, 'beta': self.L.BETA, 'lang': self.lang, 'game': self.game,
             'gameDir': v.get('game_dir', ''), 'values': {k: v.get(k) for k in keys}, 'perGame': v['per_game'],
@@ -543,7 +543,7 @@ class Backend:
                            'minimize_on_play', 'live_wallpaper', 'menu_music', 'menu_track', 'music_volume', 'ui_sounds',
                            'player_name', 'splash', 'playlist', 'launcher_fullscreen',
                            'beta_hud', 'beta_camera', 'beta_look', 'beta_menu_films', 'beta_bloom', 'beta_light', 'beta_font', 'remaster_look',
-                'alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_interface', 'alpha_font', 'alpha_camera', 'alpha_daynight', 'alpha_hunters'):
+                'alpha_models', 'alpha_zipped', 'alpha_picture', 'alpha_sunrays', 'alpha_eye_adaptation', 'alpha_gtao', 'alpha_ssgi', 'alpha_clouds', 'alpha_fog', 'alpha_cloud_shadows', 'alpha_detail_distance', 'alpha_shadow_distance', 'alpha_shadow_4k', 'alpha_rt', 'alpha_rt_shadows', 'alpha_rtao', 'alpha_interface', 'alpha_font', 'alpha_camera', 'alpha_daynight', 'alpha_hunters', 'hd_textures', 'hd_scale_2x'):
                 raise ValueError(f'unknown setting {key}')
             if key == 'player_name':
                 value = ' '.join(str(value).split())[:16]

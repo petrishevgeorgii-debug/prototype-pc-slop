@@ -2,44 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The alpha mod's HUD: the game's HUD as the earliest footage of the game shows it.
 
-That footage (filmed off a screen, a year and more before the game) has one thing on the screen:
-a small map in the bottom left corner, in a pale skin stretched out to four thorns, its streets a
-white grid on dark. It is too soft to show more than that, and three tries at reading its shapes
-off it were each found wrong by the mod's player (b81, b85, b86). What he sent instead is a
-picture of a minimap someone drew after the same footage, and said to go by it: so the minimap
-here is that picture's (b87), overlaid on it point for point:
-
-  - the map's window is round, as the game's own, and a tenth wider to the left, as the
-    picture's, with a thin dark ring;
-  - round it a skin with a soft lighter edge: a star of four arms with hollow sides that come
-    in to the window between them. The arm up and a little to the left and the one to the right
-    and a little down end in points; the arm to the left and the stem straight down are cut off
-    square. From the top arm the edge runs down and flattens over the window to a corner past
-    its top right (b88: the edge read off the picture enlarged under a grid and drawn back over
-    it; b86's and b87's, read by eye, were a kite with spikes);
-  - the whole star is on the screen.
-
-From the footage stay the map itself (white streets a third as wide as their pitch on dark
-blocks, five or six streets down the window when Alex stands, more as he runs: the engine's
-zoom) and the corner it sits in.
-
-The footage has no health bar. The mod keeps the game's, in the same hand (asked for: "keep the
-health bar, but in the alpha's style"): a small star of the same skin with the game's own
-hooded head on its plate, and out of its right thorn the bar, a dark plate between two pale
-lines with a white fill, cut slanting at its end.
-
-protohud.gfx (patch_hud): the minimap smaller and in the corner; the map cut to the plate's own
-outline (the game's round mask redrawn as that outline); a dark plate under the map (where the
-island ends the game's map is clear); the overlay's picture larger for the thorns; the
-disguise's and the awareness's discs off the screen; the overlay tinted by the alert as the
-2008 mod's ring is; the health bar (patch_health). Its pictures in fe_ingame (ALPHA_PICTURES,
-ALPHA_FILTERS): the overlay is the skin, its line and the plate's rim; the N is clear; the map is white streets on dark; the health bar's emblem is
-the small star. In fe_permanent (PERMANENT_PICTURES) the zones' colours over the map are clear.
-
-The map's zoom is the engine's (game/p1/minimap.cpp: 220, 160 and 75 hundredths by Alex's speed
-become ALPHA_ZOOM); the red opening is the picture's (post_process.frag, the health sent by
-game/p1/console.cpp, THEORDER_BETA with h). The game folder is only read; scripts/proto_menu.py
-writes the overrides, for a loose dump and for one in archives alike."""
+The radar contour follows the GamePro street sequence. The street grid,
+marks and compass stay live inside the fixed outline. Health uses a hood emblem
+and a swept gauge with the game's own damage, healing and critical mass masks.
+"""
 import math
 import random
 import struct
@@ -48,14 +14,15 @@ import proto_beta as pb
 import proto_menu as pm
 
 # The minimap in the footage, in the HUD's 1280 x 720.
-MINIMAP_CENTRE = (120.0, 588.0)    # the plate's middle: the whole star on the screen (the game's ring: 178, 589)
+MINIMAP_CENTRE = (138.0, 595.0)    # the plate's middle: the whole star on the screen (the game's ring: 178, 589)
 MINIMAP_SCALE = 0.84               # the minimap's size: the game's round window (72.5 units) is the picture's 61, its marks on the rim
+RADAR_SCALE = 1.0                 # scale the complete sprite, including its rotating marks and mask
 MINIMAP_ORIGIN = (6.0, -4.0)       # what the map and its marks turn about, from the minimap's own origin
-OVERLAY_SCALE = 1.2                # the overlay's picture drawn this much larger: room for the thorns
+OVERLAY_SCALE = 1.36                # the overlay's picture drawn this much larger: room for the thorns
 OVERLAY_HALF = 128                 # half the overlay's shape, in the HUD's units (its picture is 512 across)
 OFF = (-4000, -4000)               # where the parts the footage does not have are put
 GONE = (b'perceptionHUD', b'awarenessHUD')
-# The plate: the picture's window, round about the map's middle (the game's own round window,
+# Health emblem template: the old window, round about the map's middle (the game's own round window,
 # its marks on the rim) and a tenth wider to the left and the top left, where the picture's is
 # (b85 and b86 had a tall hexagon read off the footage, b87 a circle, which left a wide band of
 # skin on that side). WINDOW: its radius every 15 degrees, clockwise on the screen from the right.
@@ -85,14 +52,14 @@ SKIN = (('top', ((-49, -103), (-43, -93), (-33, -84), (-23, -77.5), (-8, -72), (
                       (-51, -87), (-53.5, -98))))
 TIPS = {name: CORNERS[name] for name in ('top', 'right')}    # the two arms that end in a point
 SHOULDER = CORNERS['shoulder']
-LINE = (236, 230, 210)             # the skin's edge: a lighter band along it, soft ...
-LINE_WIDTH = 3.0                   # ... its width ...
-LINE_ALPHA = 170                   # ... and alpha, over the skin's own
-VEIL = ((196, 190, 170), 150)      # the skin: its colour and alpha
-RING = ((30, 24, 21), 235)         # the plate's ring: thin and dark, as the picture's
-MAP_STREET, MAP_BLOCK = (246, 246, 241), (50, 48, 46)
-MAP_ALPHA = (168, 120)             # the blocks' alpha and the water's (the plate under them is see-through too)
-PLATE_DARK = ((18, 17, 16), 129)   # the plate under the map: its colour and alpha (of 256)
+LINE = (241, 240, 235)             # the skin's edge: a lighter band along it, soft ...
+LINE_WIDTH = 2.5                   # ... its width ...
+LINE_ALPHA = 165                   # ... and alpha, over the skin's own
+VEIL = ((147, 151, 158), 86)      # the skin: its colour and alpha
+RING = ((21, 22, 23), 242)         # the plate's ring: thin and dark, as the picture's
+MAP_STREET, MAP_BLOCK = (226, 231, 236), (28, 29, 34)
+MAP_ALPHA = (112, 72)             # the blocks' alpha and the water's (the plate under them is see-through too)
+PLATE_DARK = ((17, 18, 19), 108)   # the plate under the map: its colour and alpha (of 256)
 PLATE_SIZE = 0.975                 # ... its outline: inside the rim's, under the map's mask's edge
 BEHIND = 'protohud__I1C3.dds'      # the picture behind the game's map (its red lines): not shown
 OVERLAY = 'protohud__I1D0.dds'     # the game's ring
@@ -100,7 +67,7 @@ EMBLEM = 'protohud__IF0.dds'       # the health bar's emblem (the hooded head)
 # The map's zoom in hundredths, standing, running and at speed (the game's: 220, 160, 75): the
 # streets' pitch on the plate about 25, 19 and 12 units (the footage's standing frames have 24
 # to 25, its running ones 17).
-ALPHA_ZOOM = (120, 90, 56)
+ALPHA_ZOOM = (107, 78, 51)
 
 
 def outline(scale=1.0):
@@ -129,6 +96,33 @@ def _through(points, steps=10):
             out.append(tuple(0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t
                                     + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t ** 3) for k in (0, 1)))
     return out
+
+
+# GamePro 00:39. Measure relative to the playable viewport, excluding
+# the captured black border. One common path for artwork and SWF masks.
+def _radar_coords(points):
+    return [((x - 320) * 0.433, (y - 310) * 0.433) for x, y in points]
+
+
+RADAR_WINDOW = _radar_coords([(147,293),(162,248),(185,207),(215,168),(245,156),
+    (292,163),(352,179),(411,204),(443,230),(463,276),(486,336),(492,381),
+    (471,416),(414,442),(351,460),(301,455),(257,433),(203,384),(159,339)])
+RADAR_TIPS = _radar_coords([(193,70),(606,462),(23,298)])
+
+
+def radar_window(scale=1.0):
+    loop = RADAR_WINDOW
+    curve = _through([loop[-1], *loop, loop[0], loop[1]], steps=4)[4:-4]
+    return [(x * scale, y * scale) for x,y in curve]
+
+
+def radar_edge():
+    return _radar_coords(
+        _through([(193,70),(228,111),(286,139),(362,166),(426,184),(469,189)])
+        + _through([(469,189),(473,230),(497,298),(523,371),(555,417),(606,462)])
+        + _through([(606,462),(558,435),(507,426),(439,450),(367,482),(334,516),(325,579)])
+        + [(325,579)] + _through([(282,579),(283,533),(265,490),(211,437),(136,366),(86,336),(23,334)])
+        + [(23,334)] + _through([(23,298),(82,284),(125,258),(167,206),(198,146),(193,70)]))
 
 
 def skin(scale=1.0, turn=0.0):
@@ -280,7 +274,7 @@ def has_bar(data):
     sprite = pb._sprite_placing(data, b'normHealth')
     places = pb._places(data, sprite) if sprite is not None else []
     lines = [f for f in places or [] if f['depth'] in (5, 7, 9) and 'char' in f and not f['move']]
-    return len(lines) == 3 and len({f['char'] for f in lines}) == 1
+    return len(lines) == 3 and len({f['char'] for f in lines}) == 3
 
 
 def alpha_hud(data):
@@ -313,8 +307,17 @@ def patch_hud(data):
         sx, sy, r0, r1, tx, ty = f['matrix']
         if f.get('name') == b'minimapHUD':
             root['minimap'] = f.get('char')
-            x, y = MINIMAP_CENTRE[0] - k * ox, MINIMAP_CENTRE[1] - k * oy
-            f['matrix'] = (round(sx * k), round(sy * k), r0, r1, round(x * 20), round(y * 20))
+            display = k * RADAR_SCALE
+            x, y = MINIMAP_CENTRE[0] - display * ox, MINIMAP_CENTRE[1] - display * oy
+            f['matrix'] = (round(sx * display), round(sy * display), r0, r1, round(x * 20), round(y * 20))
+            return True
+        if f.get('name') == b'epHUD':
+            # Keep the animated points readout tucked against the gauge.
+            f['matrix'] = (round(sx * 0.84), round(sy * 0.84), r0, r1, 4250, 1790)
+            return True
+        if f.get('name') == b'healthHUD':
+            # Keep the health masks and critical mass aligned as one unit.
+            f['matrix'] = (sx, sy, r0, r1, 840, 620)
             return True
         if f.get('name') in GONE:
             f['matrix'] = (sx, sy, r0, r1, OFF[0] * 20, OFF[1] * 20)
@@ -334,7 +337,7 @@ def patch_hud(data):
         return data
     # The map's mask: the plate's outline (in the minimap's own units) about the map's middle.
     mask = masks[0]['char']
-    data = replace_shape(data, mask, polygon_shape(mask, [(x / k * 20, y / k * 20) for x, y in outline(CLIP)]))
+    data = replace_shape(data, mask, polygon_shape(mask, [(x / k * 20, y / k * 20) for x, y in radar_window(CLIP)]))
     lines = {f['char'] for f in inside
              if 'char' in f and behind & {g.get('char') for g in (pb._places(data, f['char']) or [])}}
 
@@ -367,7 +370,7 @@ def patch_hud(data):
     depth = max((f['depth'] for f in inside if f['depth'] < masks[0]['depth']), default=0) + 1
     if depth < masks[0]['depth']:
         plate = max(pb._char_ids(data)) + 1
-        made = pb._define_at(data, minimap, pm.tag(2, polygon_shape(plate, [(x / k * 20, y / k * 20) for x, y in outline(PLATE_SIZE)])))
+        made = pb._define_at(data, minimap, pm.tag(2, polygon_shape(plate, [(x / k * 20, y / k * 20) for x, y in radar_window(PLATE_SIZE)])))
         if made is not data:
             data = pb.add_place(made, minimap, {'move': 0, 'depth': depth, 'char': plate, 'cx': _tint(*PLATE_DARK),
                                                 'matrix': (65536, 65536, 0, 0, round(ox * 20), round(oy * 20))})
@@ -392,14 +395,11 @@ def patch_hud(data):
 # red fill by normHPMask (the health he has), and others for what was lost, gained and the
 # critical mass. Under it lie a thin strip and a bracket, behind it red scan lines; left of it the
 # emblem, the hooded head.
-BAR_PLATE = 16.0        # the bar's plate: its height (the fill keeps the game's 10)
-BAR_LINE = 1.4          # the pale lines along the plate's top and bottom: their width
-BAR_SLANT = 7.0         # how far the bar's end leans over the plate's height
-BAR_FILL = (244, 242, 234)
-BAR_PLATE_ALPHA = 226
-EMBLEM_GROW = 1.25      # the emblem's picture drawn this much larger: room for its thorns
-EMBLEM_SCALE = 0.31     # the emblem's star: the minimap's this much smaller ...
-EMBLEM_TURN = -30.8     # ... and turned, so that its right arm runs into the bar
+BAR_PLATE = 18.0        # the bar's plate: its height (the fill keeps the game's 10)
+BAR_SLANT = 19.0         # how far the bar's end leans over the plate's height
+BAR_FILL = (220, 32, 45)
+EMBLEM_GROW = 1.25
+EMBLEM_RADIUS = 23.5    # HUD units before the portrait animation scale
 
 
 def _tint(colour, alpha=256):
@@ -407,10 +407,43 @@ def _tint(colour, alpha=256):
     return (tuple(round(c * 256 / 255) for c in colour) + (alpha,), None)
 
 
+def _hood_sprite(first, backdrop):
+    """Vector portrait and circular bezel, local to the animated emblem."""
+    ivory, shade, ink = (247,244,232), (157,165,170), (13,16,21)
+    # The outer hood flares into the collar. The brow and chin are separate
+    # so the shaded face stays legible at the smallest HUD resolution.
+    hood = _through([(-13,10),(-11,3),(-10,-6),(-6,-13),(0,-15),
+                     (6,-13),(10,-6),(11,3),(13,10)]) + [(13,10),(7,8),
+                     (4,13),(0,15),(-4,13),(-7,8)]
+    opening = _through([(-9,6),(-7,-3),(-2,-7),(3,-7),(7,-4),(9,6)])
+    # Draw the bezel as vectors so its fine rim stays clean even at 4K.
+    radius = EMBLEM_RADIUS
+    layers = [
+        ((11,14,18), _circle(radius+1.6,96)),
+        ((190,192,185), _circle(radius,96)),
+        ((56,61,65), _circle(radius-1.6,96)),
+        ((17,20,24), _circle(radius-3.1,96)),
+        (ivory, hood),
+        (shade, [(0,-15),(6,-12),(10,-6),(11,3),(13,10),(9,6),(6,-6)]),
+        (ink, opening + [(9,6),(6,4),(4,10),(0,14),(-5,9),(-7,3)]),
+        (shade, [(-6,-1),(-1,1),(5,0),(3,6),(0,9),(-3,6)]),
+        (ivory, [(-6,-1),(-2,1),(-1,4),(2,5),(0,9),(-4,5)]),
+        (ink, [(-3,5),(2,5),(0,6)]),
+        (ink, [(-9,-5),(-6,-10),(0,-12),(-5,-9)]),
+        (ink, [(-12,9),(-9,3),(-7,6),(-9,5)]),
+        (ink, [(12,9),(9,3),(7,6),(9,5)])]
+    tags = bytearray()
+    frame = bytearray(_place(1, backdrop))
+    for i, (colour, points) in enumerate(layers):
+        tags += pm.tag(2, polygon_shape(first+i, _twips(points, 1/EMBLEM_GROW)))
+        frame += _place(i+2, first+i, cx=_tint(colour))
+    sprite = first + len(layers)
+    tags += pm.tag(39, struct.pack('<HH',sprite,1) + frame + pm.tag(1,b'') + pm.tag(0,b''))
+    return bytes(tags), sprite
+
+
 def patch_health(data):
-    """protohud.gfx with the health bar in the alpha's hand: a dark plate between two pale
-    lines, a white fill, every mask's end slanting, the strip, the bracket and the scan lines
-    not shown, the emblem's picture larger; unchanged if the bar is not laid out as the game's."""
+    """Draw the crimson gauge while retaining the original animation and health masks."""
     sprite = pb._sprite_placing(data, b'normHealth')
     if sprite is None:
         return data
@@ -422,7 +455,7 @@ def patch_health(data):
     mask = next((f for f in first if f.get('name') == b'BGMask' and 'clip' in f and 'matrix' in f), None)
     fill_mask = next((f for f in first if f.get('name') == b'normHPMask' and 'clip' in f), None)
     if not backing or not mask or not fill_mask or not mask['depth'] < 5 < 9 < mask['clip'] \
-            or any(f['depth'] in (5, 7, 9) for f in places):
+            or any(f['depth'] in (2, 3, 5, 7, 9) for f in places):
         return data
     fills = {f['char'] for f in first if fill_mask['depth'] < f['depth'] <= fill_mask['clip']
              and f.get('cx') == ((256, 256, 256, 230), None)}
@@ -437,11 +470,16 @@ def patch_health(data):
     strip_chars = {f['char'] for f in first if f['depth'] == 8}
     bar_x, bar_y = backing['matrix'][4:]
     grow = BAR_PLATE / 10
-    top = bar_y / 20 - (BAR_PLATE - 10) / 2          # the plate's top, in normHealth
 
     def bar(f):
         if 'char' not in f or f['move']:
             return False
+        if f.get('name') == b'critMassIndicator' and 'matrix' in f:
+            # Thin the reserve stripe while retaining its threshold and flash animation.
+            sx, sy, rx, ry, tx, ty = f['matrix']
+            f['matrix'] = (sx, round(sy*0.56), rx, ry, tx, ty+42)
+            f['cx'] = _tint((211,221,225),208)
+            return True
         if f.get('char') == backing['char'] and f['depth'] == 6:   # the game's pale backing: the plate is there now
             mul, add = f.get('cx') or ((256, 256, 256, 256), None)
             f['cx'] = ((mul[0], mul[1], mul[2], 0), add)
@@ -474,31 +512,57 @@ def patch_health(data):
         for char in {f['char'] for f in first if f['depth'] == depth}:
             data = pb.hide_char(data, char)
 
-    def white(f):                                       # the fill and its light: white for the game's reds
-        add = (f.get('cx') or (None, None))[1]
-        if f['move'] or not add:
+    # All three layers follow normHPMask. Keep the specular streak
+    # inside the fill so it disappears as the player's health drains.
+    ribbon = max(pb._char_ids(data)) + 1
+    def shape(idx, pts):
+        return pm.tag(2, polygon_shape(idx, [(x*20, y*20) for x,y in pts]))
+    data = pb._define_at(data, fill,
+        shape(ribbon, [(0,0),(600,0),(588,10),(0,10)]) +
+        shape(ribbon+1, [(0,0),(600,0),(597,1.3),(58,2.1),(0,4)]) +
+        shape(ribbon+2, [(0,4),(48,7.2),(600,5.6),(592,10),(0,10)]))
+
+    def paint(f):
+        if f['move'] or 'char' not in f or f['depth'] not in (1,3):
             return False
-        f['cx'] = (f['cx'][0], (BAR_FILL if add[1] < 40 else (255, 255, 252)) + (add[3],))
+        highlight = f['depth'] == 3
+        f['char'] = ribbon + int(highlight)
+        f['matrix'] = (65536,65536,0,0,0,0)
+        f['cx'] = _tint((255,131,119) if highlight else BAR_FILL)
         return True
-    data = pb.edit_places(data, fill, white)
+    data = pb.edit_places(data, fill, paint)
+    data = pb.add_place(data, fill, {'move':0, 'depth':2, 'char':ribbon+2,
+        'matrix':(65536,65536,0,0,0,0), 'cx':_tint((95,4,19),148)})
     # Every mask's end slants (the game slides them: the end keeps its lean wherever it is).
     lean = BAR_SLANT * (bounds[3] * inner[0]['matrix'][1] / 65536) / BAR_PLATE / (mask['matrix'][0] / 65536)
     x1, y1 = bounds[1] * 20, bounds[3] * 20
     data = replace_shape(data, mask_shape, polygon_shape(mask_shape, [(0, 0), (x1, 0), (x1 - lean * 20, y1), (0, y1)]))
-    # The plate and the two pale lines along it, in the backing's mask (which cuts them to the
-    # health Alex can have): one white bar a unit high, placed three times.
-    white_bar = max(pb._char_ids(data)) + 1
-    length = 600 * 20
-    made = pb._define_at(data, sprite, pm.tag(2, polygon_shape(white_bar, [(0, 0), (length, 0), (length, 20), (0, 20)])))
-    if made is data:
-        return data
-    data = made
-    for depth, y, tall, tint in ((5, top, BAR_PLATE, _tint(PLATE_DARK[0], BAR_PLATE_ALPHA)),
-                                 (7, top - BAR_LINE / 2, BAR_LINE, _tint(LINE, 240)),
-                                 (9, top + BAR_PLATE - BAR_LINE / 2, BAR_LINE, _tint(LINE, 240))):
-        data = pb.add_place(data, sprite, {'move': 0, 'depth': depth, 'char': white_bar, 'cx': tint,
-                                           'matrix': (65536, round(tall * 65536), 0, 0, bar_x, round(y * 20))})
-    # The emblem's picture larger, about its own middle (its shape is).
+    # The collar meets the hood at the left. Keep only the collar outside
+    # BGMask so the frame still grows as the player earns health upgrades.
+    base = max(pb._char_ids(data)) + 1
+    layers = [
+        (2, (14,17,21), 230, [(-15,-4),(-6,-4),(-6,14),(-15,14),(-11,5)]),
+        (3, LINE, 194, [(-15,-4),(-6,-4),(-6,-2),(-14,-2.5),(-11,5),
+                          (-14,12.5),(-6,12.4),(-6,14),(-15,14),(-12,5)]),
+        (5, (14,17,21), 230, [(-6,-4),(600,-4),(582,14),(-6,14)]),
+        (7, LINE, 206, [(-6,-4),(600,-4),(598,-2.8),(22,-2.8),(-6,-2)]),
+        (9, (156,162,165), 190, [(-6,12.4),(580,12.4),(600,-4),(582,14),(-6,14)])]
+    data = pb._define_at(data, sprite, b''.join(shape(base+i, pts) for i,(_,_,_,pts) in enumerate(layers)))
+    for i,(depth,colour,alpha,_) in enumerate(layers):
+        data = pb.add_place(data, sprite, {'move':0,'depth':depth,'char':base+i,
+            'cx':_tint(colour,alpha),'matrix':(65536,65536,0,0,bar_x,bar_y)})
+    # Thicken the gauge as a unit so the damage and gain masks track it.
+    owner = pb._sprite_placing(data, b'healthHUD')
+
+    def gauge(f):
+        if f.get('name') != b'normHealth' or 'matrix' not in f or f['move']:
+            return False
+        sx, sy, r0, r1, tx, ty = f['matrix']
+        f['matrix'] = (sx, round(1.60 * sy), r0, r1, tx, ty + 136)
+        return True
+    if owner is not None:
+        data = pb.edit_places(data, owner, gauge)
+    # Swap the hood inside the game's disguise animation, leaving the other frames alone.
     ids = pb.image_ids(data)
     heads = set(pb._shapes_with(data, ids[EMBLEM])) if EMBLEM in ids else set()
 
@@ -506,46 +570,42 @@ def patch_health(data):
         if f['move'] or f.get('char') not in heads or 'matrix' not in f:
             return False
         sx, sy, r0, r1, tx, ty = f['matrix']
-        f['matrix'] = (round(sx * EMBLEM_GROW), round(sy * EMBLEM_GROW), r0, r1, tx, ty)
+        f['char'] = portrait
+        f['matrix'] = (round(sx * EMBLEM_GROW * 1.16), round(sy * EMBLEM_GROW * 1.16), r0, r1, tx, ty)
         return True
-    owners = set()
+    owners = {}
 
     def find(pos, end, owner):
         for code, _, body, tag_end in pm.tags(data, pos, end):
             if code == 39:
                 find(body + 4, tag_end, struct.unpack_from('<H', data, body)[0])
             elif code in (26, 70) and owner is not None and pb._parse_place(data, body, code, tag_end).get('char') in heads:
-                owners.add(owner)
-    if heads:
+                owners[owner] = True
+    if len(heads) == 1:
         find(pm.movie_start(data), len(data), None)
-    for owner in sorted(owners):
+    if not owners:
+        return data
+    tags, portrait = _hood_sprite(max(pb._char_ids(data))+1, next(iter(heads)))
+    data = pb._define_at(data, next(iter(owners)), tags)
+    for owner in owners:
         data = pb.edit_places(data, owner, larger)
     return data
 
 
 # ---- the power wheel and the quick select
 #
-# The game's wheel is eleven dark red discs with orange scan lines, the powers' figures black on
-# them, the pointed one on an orange disc; the quick select (the four slots on the keys 1 to 4, or
-# the pad's cross) is four wedges that flash white and fade through red. The alpha's are plates
-# of the HUD's, as the maps' marks: a square with four points to its corners and hollow sides,
-# dark with a pale edge, drawn in the movie itself (two filled outlines, the pale one under the
-# dark one: sharp at any size), the powers' figures in bone on them (ALPHA_FILTERS); the pointed
-# power's plate lies on a larger white one; a thin pale ring runs through the eleven; the power in
-# use keeps the game's turning ring, in gold. The four slots are the same plates.
-WHEEL_POWER = 0.8           # the plate (as MARK_POWER; a little fuller: a power's figure is large)
-WHEEL_BODY = 46.0           # the dark plate's points from its middle, in the wheel's units ...
-WHEEL_EDGE = 50.0           # ... the pale edge's under it ...
-WHEEL_CHOSEN = 58.0         # ... and the white plate's under the pointed power
-WHEEL_RING = (197.0, 1.6)   # the ring through the powers: its radius (theirs) and its line's width
-WHEEL_RING_ALPHA = 110
-WHEEL_PLATE_ALPHA = 240
-WHEEL_WHITE = (250, 248, 242)
+# Centre the wheel on the original node positions and keep the original selection angles.
+WHEEL_BODY = 34.0           # the dark plate's points from its middle, in the wheel's units ...
+WHEEL_EDGE = 35.2           # ... the pale edge's under it ...
+WHEEL_CHOSEN = 40.0         # ... and the white plate's under the pointed power
+WHEEL_RING = (97.0, 6.0)    # hollow selection outline in slot coordinates
+WHEEL_PLATE_ALPHA = 175
+WHEEL_WHITE = (251, 251, 248)
 WHEEL_UNIT = 100.0          # the plate's outline is drawn this large (a twentieth of a unit is the finest step), and placed smaller
-WHEEL_GOLD = (245, 190, 70)  # the power in use: its outline and its turning ring
+WHEEL_ACTIVE = (190, 213, 214)  # the power in use: its outline and its turning ring
 
 
-def _plate_points(tip, power=WHEEL_POWER):
+def _plate_points(tip, power=0.8):
     """The plate's outline in twips: its points `tip` units from its middle, to the corners."""
     points = []
     for i in range(96):
@@ -555,6 +615,41 @@ def _plate_points(tip, power=WHEEL_POWER):
         y = math.copysign(abs(s) ** (2 / power), s) * tip
         points.append(((x - y) * math.sqrt(0.5) * 20, (x + y) * math.sqrt(0.5) * 20))
     return points
+
+
+def _wheel_socket(tip):
+    """Rounded sockets with four short tips echoing the radar frame."""
+    points = []
+    for i in range(96):
+        a = math.tau*i/96
+        r = 20*tip*(0.88 + 0.12*math.cos(2*a)**8)
+        points.append((r*math.cos(a),r*math.sin(a)))
+    return points
+
+
+def _selection_outline(radius, width):
+    outer = _wheel_socket(radius + width/2)
+    inner = _wheel_socket(radius - width/2)
+    return outer + outer[:1] + inner[:1] + inner[::-1]
+
+
+def _wheel_bands(nodes):
+    """Split the smoked rim midway between neighbouring power icons."""
+    angles = sorted(math.atan2(y,x) for x,y in nodes)
+    for i, angle in enumerate(angles):
+        start = (angle + (angles[i-1] if i else angles[-1]-math.tau))/2
+        end = (angle + (angles[i+1] if i+1 < len(angles) else angles[0]+math.tau))/2
+
+        def band(inner, outer, gap):
+            arc = [start+gap+(end-start-2*gap)*j/18 for j in range(19)]
+            return [(20*r*math.cos(a),20*r*math.sin(a))
+                    for r, steps in ((outer,arc),(inner,reversed(arc))) for a in steps]
+
+        yield band(154,239,0.010), _tint((14,18,22),155)
+        yield band(228,239,0.010), _tint((5,8,11),79)
+        yield band(232,234,0.042), _tint(LINE,140)
+    yield _ring_points(240,1.4), _tint(LINE,165)
+    yield _ring_points(153,1.3), _tint(LINE,154)
 
 
 def _ring_points(radius, width):
@@ -601,7 +696,18 @@ def patch_powers(data):
     # one plate, WHEEL_UNIT to a point: every plate is it at its own size, in its own colour
     plate = max(pb._char_ids(data)) + 1
     ring = plate + 1
-    tags = pm.tag(2, polygon_shape(plate, _plate_points(WHEEL_UNIT))) + pm.tag(2, polygon_shape(ring, _ring_points(*WHEEL_RING)))
+    tags = pm.tag(2, polygon_shape(plate, _wheel_socket(WHEEL_UNIT))) + pm.tag(2, polygon_shape(ring, _selection_outline(*WHEEL_RING)))
+    nodes = [f['matrix'][4:] for f in pb._places(data,wheel)
+             if not f['move'] and (f.get('name') or b'').startswith(b'Node') and 'matrix' in f]
+    if not nodes:
+        return data
+    rim = plate + 2
+    layers = bytearray()
+    for depth, (points, tint) in enumerate(_wheel_bands(nodes), 1):
+        tags += pm.tag(2, polygon_shape(rim+depth, points))
+        layers += pm.tag(26, pb._build_place({'move':0, 'depth':depth, 'char':rim+depth,
+                                               'matrix':_scaled(1.0), 'cx':tint}))
+    tags += pm.tag(39, struct.pack('<HH',rim,1) + layers + pm.tag(1,b'') + pm.tag(0,b''))
     made = _define_first(data, tags)
     if made is data:
         return data
@@ -611,13 +717,18 @@ def patch_powers(data):
     # (orange scan lines and outline) and pointed at (a dark red disc and a glow come in). The
     # plate is there from the first frame (two places added to it: the pale edge under the dark
     # plate); the disc's and the glow's own places, later, only change them: the pointed power's
-    # edge is white. In use the edge is gold.
+    # edge is white. In use the edge is cool grey.
     def a_node(f):
+        if f['depth'] in (icon, chosen) and 'matrix' in f:
+            sx, sy, rx, ry, x, y = f['matrix']
+            f['matrix'] = (round(sx*0.96),round(sy*0.96),rx,ry,x,y)
+            if not (f.get('cx') and f['cx'][1]):
+                return True
         if f.get('char') in discs and not f['move']:                # pointed at: the edge white
             f['move'] = 1
             del f['char']
             f.pop('matrix', None)
-            f['cx'] = _tint(WHEEL_WHITE)
+            f['cx'] = _tint(WHEEL_WHITE, 112)
             return True
         if f.get('char') in glows and not f['move']:                # ... the plate as it is
             f['move'] = 1
@@ -633,32 +744,31 @@ def patch_powers(data):
         if f['depth'] == icon and f.get('cx') and f['cx'][1]:       # the pointed power's figure: white for cream
             f['cx'] = (f['cx'][0], WHEEL_WHITE + (f['cx'][1][3],))
             return True
-        if f['depth'] == chosen and f.get('cx') and f['cx'][1]:     # the power in use: its outline gold for orange
-            f['cx'] = (f['cx'][0], WHEEL_GOLD + (f['cx'][1][3],))
+        if f['depth'] == chosen and f.get('cx') and f['cx'][1]:     # the power in use: its outline in cool grey
+            f['cx'] = (f['cx'][0], WHEEL_ACTIVE + (f['cx'][1][3],))
             return True
         return False
     data = pb.edit_places(data, node, a_node)
     data = pb.add_frames(data, node, {
-        0: [{'move': 0, 'depth': disc['depth'], 'char': plate, 'matrix': _scaled(WHEEL_EDGE / WHEEL_UNIT), 'cx': _tint(LINE, 235)},
+        0: [{'move': 0, 'depth': disc['depth'], 'char': plate, 'matrix': _scaled(WHEEL_EDGE / WHEEL_UNIT), 'cx': _tint(LINE, 100)},
             {'move': 0, 'depth': glow['depth'], 'char': plate, 'matrix': _scaled(WHEEL_BODY / WHEEL_UNIT), 'cx': _tint(MARK_DARK, WHEEL_PLATE_ALPHA)}],
-        labels['ACTIVATED']: [{'move': 1, 'depth': disc['depth'], 'cx': _tint(WHEEL_GOLD)}]})
-    # the pointed power's disc: a larger white plate under its own
+        labels['ACTIVATED']: [{'move': 1, 'depth': disc['depth'], 'cx': _tint(WHEEL_ACTIVE)}]})
+    # The current selection gets a bright halo behind its socket.
     for owner in {f['char'] for f in pb._places(data, wheel) if (f.get('name') or b'').startswith(b'selectWedge') and 'char' in f}:
         def a_wedge(f):
             if f.get('char') in wedges and not f['move']:
-                f['char'], f['matrix'] = plate, _scaled(WHEEL_CHOSEN / WHEEL_UNIT)
+                f['char'], f['matrix'] = ring, _scaled(WHEEL_CHOSEN / WHEEL_UNIT)
                 return True
             return False
         data = pb.edit_places(data, owner, a_wedge)
 
-    def white(f):
+    def highlight(f):
         if (f.get('name') or b'').startswith(b'selectWedge') and f.get('cx') and f['cx'][1]:
             f['cx'] = (f['cx'][0], WHEEL_WHITE + (f['cx'][1][3],))
             return True
         return False
-    data = pb.edit_places(data, wheel, white)
-    data = pb.add_place(data, wheel, {'move': 0, 'depth': 2, 'char': ring, 'matrix': _scaled(1.0),
-                                      'cx': _tint(LINE, WHEEL_RING_ALPHA)})
+    data = pb.edit_places(data, wheel, highlight)
+    data = pb.add_place(data, wheel, {'move': 0, 'depth': 2, 'char': rim, 'matrix': _scaled(1.0)})
     return patch_quick(data, slot, plate)
 
 
@@ -1421,6 +1531,27 @@ def lead_tags(first_id, rows):
     return b''.join(tags), lead
 
 
+def _logo_on_first_frame(data):
+    """Returning from a submenu can stop before MAIN_INTRO (frame 43).
+    Move the logo's self-contained definition and initial placement together.
+    Keep the intro's later movement, opacity and glow keyframes where they are.
+    """
+    tags = list(pm.tags(data, pm.movie_start(data), len(data)))
+    first = next((head for code, head, _, _ in tags if code == 1), len(data))
+    for i, (code, head, body, end) in enumerate(tags):
+        if code != 1001 or head < first or data[body + 10:end] != b'protomainmenu__I22.dds':
+            continue
+        block = tags[i:i + 4]
+        if [t[0] for t in block] != [1001, 2, 39, 26]:
+            continue
+        _, _, pos, stop = block[-1]
+        place = pb._parse_place(data, pos, 26, stop)
+        sprite = struct.unpack_from('<H', data, block[2][2])[0]
+        if place['depth'] == MAIN_LOGO_DEPTH and place.get('char') == sprite and not place['move']:
+            return data[:first] + data[head:stop] + data[first:head] + data[stop:]
+    return data
+
+
 def patch_main_menu(data, map_movie=None):
     """protomainmenu.gfx as the alpha's (see above); raises ValueError when the movie is not laid
     out as the game's. `map_movie`: protomap.gfx, for the city's streets in the star's window."""
@@ -1447,6 +1578,7 @@ def patch_main_menu(data, map_movie=None):
         targets[MAIN_GLOW_DEPTH] = pb._compose(pb._compose(logo, pb._inverse(rest[MAIN_LOGO_DEPTH])), rest[MAIN_GLOW_DEPTH])
     gone = tuple(d for d in (*MAIN_COLUMN_DEPTHS, names['mcMenu']) if d in rest)
     data = pb.relayout_root(data, targets, opaque_last=(MAIN_LOGO_DEPTH,), clear=gone)
+    data = _logo_on_first_frame(data)
     # the screen's title: not shown
     for _ in range(4):
         try:
@@ -1673,11 +1805,11 @@ def patch_pause(data):
 # the districts' names white with a dark rim. The streets are not white as the minimap's: the
 # map's pointer and every mark on it are pale, and are lost on white.
 MAP = 'protomap.gfx'
-MAP_STREETS = (132, 129, 118)
+MAP_STREETS = (149, 149, 145)
 MAP_PARK = (44, 43, 40)
 MAP_FILLS = {(46, 41, 31): MAP_STREETS, (34, 30, 24): MAP_PARK}    # the game's fills: the streets and bridges, the park
 MAP_EDGES = {(112, 101, 71): LINE}                                 # the game's line along the streets
-MAP_ZONES = {b'mcInfectedLayer': ((186, 164, 60), 141), b'mcMilitaryLayer': ((70, 82, 100), 154)}   # a ground's colour, its alpha of 256
+MAP_ZONES = {b'mcInfectedLayer': ((193, 170, 72), 110), b'mcMilitaryLayer': ((75, 96, 114), 121)}   # a ground's colour, its alpha of 256
 MAP_NAMES = WHEEL_WHITE
 MAP_RIM = (3.0, 10.0)       # the names' dark rim: the glow's blur and its strength (the game's: 2, 1)
 
@@ -2236,15 +2368,16 @@ def _skin_picture(size, k, scale=1.0, turn=0.0, window=None):
     up = 3
     W, H = size[0] * up, size[1] * up
     k = k * up
-    edge = skin(scale, turn)
-    plate_points = _turned(outline(scale), turn)
-    inside = _turned(outline(scale * (1 - RIM / PLATE_HALF)), turn)
+    edge = skin(scale, turn) if window is not None else radar_edge()
+    contour = outline if window is not None else radar_window
+    plate_points = _turned(contour(scale), turn)
+    inside = _turned(contour(scale * (1 - RIM / PLATE_HALF)), turn)
     soft = ImageFilter.GaussianBlur(up * 0.45)
     star = _mask((W, H), (k, k), edge).filter(soft)
     plate = _mask((W, H), (k, k), plate_points).filter(soft)
     hole = _mask((W, H), (k, k), inside).filter(soft)
     # the edge: a line of even width that thins toward each thorn's tip, kept inside the skin
-    tips = _turned([(x * scale, y * scale) for x, y in TIPS.values()], turn)
+    tips = _turned([(x * scale, y * scale) for x, y in (TIPS.values() if window else RADAR_TIPS)], turn)
     line = Image.new('L', (W, H), 0)
     draw = ImageDraw.Draw(line)
     full = 2 * LINE_WIDTH * math.sqrt(scale) * k        # (the half of it outside the skin is cut off)
@@ -2260,7 +2393,7 @@ def _skin_picture(size, k, scale=1.0, turn=0.0, window=None):
     veil = Image.new('RGBA', (W, H), VEIL[0] + (0,))
     veil.putalpha(ImageChops.subtract(star, plate).point(lambda v: v * VEIL[1] // 255))
     out.alpha_composite(veil)
-    pale = Image.new('RGBA', (W, H), LINE + (0,))
+    pale = Image.new('RGBA', (W, H), (LINE if window else (214, 214, 214)) + (0,))
     pale.putalpha(ImageChops.subtract(line, plate).point(lambda v: v * LINE_ALPHA // 255))
     out.alpha_composite(pale)                           # the skin's lighter edge
     ring = Image.new('RGBA', (W, H), RING[0] + (0,))
@@ -2270,8 +2403,21 @@ def _skin_picture(size, k, scale=1.0, turn=0.0, window=None):
         dark = Image.new('RGBA', (W, H), window[0] + (0,))
         dark.putalpha(hole.point(lambda v: v * window[1] // 255))
         out.alpha_composite(dark)
-    else:                                               # the map is seen through the plate
-        out.putalpha(ImageChops.multiply(out.getchannel('A'), hole.point(lambda v: 255 - v)))
+    else:
+        # Use the contour itself for both shadows. Offset without wrapping
+        # at the texture boundary, and keep the centre free of shadow.
+        inv = ImageChops.invert
+        cast = Image.new('L', star.size)
+        cast.paste(star, (round(k * 1.4), round(k * 3.6)))
+        broad = cast.filter(ImageFilter.GaussianBlur(k * 4.4))
+        contact = star.filter(ImageFilter.GaussianBlur(k * 1.5))
+        shade = ImageChops.lighter(broad.point(lambda v: v * 212 // 255), contact)
+        shade = ImageChops.multiply(shade, inv(star))
+        inset = ImageChops.multiply(hole, inv(hole.filter(ImageFilter.GaussianBlur(k * 6.5))))
+        shadow = Image.new('RGBA', star.size, (9, 10, 14, 0))
+        shadow.putalpha(ImageChops.lighter(shade, inset))
+        shadow.alpha_composite(out)
+        out = shadow
     return out.resize(size, Image.LANCZOS)
 
 
@@ -2299,40 +2445,25 @@ def _map(original):
         road = Image.merge('RGB', [ImageChops.add(Image.new('L', (w, h), c), grain, 1, -128) for c in MAP_STREET])
         out = Image.composite(road, Image.new('RGB', (w, h), MAP_BLOCK), street)
         blocks = land.point(lambda v: MAP_ALPHA[0] if v else MAP_ALPHA[1])
-        out.putalpha(ImageChops.lighter(blocks, street))
+        out.putalpha(ImageChops.lighter(blocks, street.point(lambda v: v * 177 // 255)))
         return out
     return f
 
 
 def _emblem(original):
-    """The health bar's emblem: a small star of the minimap's skin, turned so that its right
-    thorn runs into the bar, and on its plate the game's own hooded head in the line's pale
-    bone (its red lines dark)."""
+    """Only the soft cast shadow is rasterized. The bezel and face are vector art."""
     def f(image):
-        from PIL import Image, ImageChops
-        w, h = original.size
-        k = w / (64 * EMBLEM_GROW)                      # the picture is 64 units across, drawn larger
-        out = _skin_picture((w, h), k, EMBLEM_SCALE, EMBLEM_TURN, (PLATE_DARK[0], 238))
-        box = original.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
-        if not box:
-            return out
-        head = original.crop(box)
-        tall = 2 * PLATE_HALF * EMBLEM_SCALE * k * 0.66  # the head well inside the plate's ring
-        size = (max(1, round(head.width * tall / head.height)), max(1, round(tall)))
-        head = head.resize(size, Image.LANCZOS)
-        r, g, b, a = head.split()
-        red = ImageChops.subtract(r, g).point(lambda v: 0 if v < 60 else min(255, (v - 60) * 4))   # the game's red lines
-        ink = Image.new('RGB', size, PLATE_DARK[0])
-        drawn = Image.composite(ink, Image.new('RGB', size, LINE), red).convert('RGBA')
-        drawn.putalpha(a)
-        out.alpha_composite(drawn, ((w - size[0]) // 2, (h - size[1]) // 2))
-        return out
+        from PIL import Image, ImageFilter
+        k = original.width / (64 * EMBLEM_GROW)
+        mask = _mask(original.size, (k,k), _circle(EMBLEM_RADIUS+2, 96, y=2))
+        shade = Image.new('RGBA', original.size, (6,8,11,0))
+        shade.putalpha(mask.filter(ImageFilter.GaussianBlur(2.6*k)).point(lambda a: a*165//255))
+        return shade
     return f
 
 
 ALPHA_PICTURES = {
     OVERLAY: _frame,                    # the minimap's overlay (the game's ring)
-    'protohud__I1D3.dds': pb._clear,    # the N
     'protohud__IF3.dds': pb._clear,     # the emblem's red glow
     'protohud__IF8.dds': pb._clear,     # the red scan lines of the emblem and the bar
 }
@@ -2350,170 +2481,181 @@ def _bone_figure(original):
     return f
 
 
-def _gold_ring(original):
-    """The turning ring round the power in use: the game's red one in gold."""
+def _active_ring(original):
+    """The turning ring round the power in use: tinted cool grey."""
     def f(image):
         from PIL import Image, ImageChops
         r, g, b, a = image.convert('RGBA').split()
         light = ImageChops.lighter(r, ImageChops.lighter(g, b))
-        out = Image.merge('RGB', [light.point(lambda v, c=c: v * c // 255) for c in WHEEL_GOLD]).convert('RGBA')
+        out = Image.merge('RGB', [light.point(lambda v, c=c: v * c // 255) for c in WHEEL_ACTIVE]).convert('RGBA')
         out.putalpha(a)
         return out
     return f
 
 
-ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem, 'protohud__I54.dds': _gold_ring}
+ALPHA_FILTERS = {'protohud__I1C7.dds': _map, EMBLEM: _emblem, 'protohud__I54.dds': _active_ring}
 # The events' meters' icons: white in a dark line.
 ALPHA_FILTERS.update({f'protohud__{name}.dds': _meter_icon for name in (
     'I145', 'I147', 'I149', 'I14B', 'I14D', 'I14F', 'I151', 'I154', 'I156', 'I158', 'I15A', 'I15C', 'I15E', 'I160', 'I162')})
 # The powers' figures (the wheel's and the quick select's): bone on the dark plate.
 ALPHA_FILTERS.update({f'protohud__{name}.dds': _bone_figure for name in (
     'I9', 'IB', 'ID', 'IF', 'I11', 'I13', 'I15', 'I17', 'I19', 'I21')})
-def _map_icon(original):
-    """A mark of the pause map in the HUD's colours: what is red, blue or cyan in the game's
-    picture in pale bone, as light as it was (the dark of an icon stays dark, its glow stays a
-    glow); gold, white and black stay. The picture's alpha is the game's."""
-    def f(image):
-        from PIL import Image, ImageChops
-        r, g, b, a = image.convert('RGBA').split()
-        most = ImageChops.lighter(r, ImageChops.lighter(g, b))
-        red = ImageChops.subtract(r, g).point(lambda v: 255 if v > 110 else 0)       # (gold: 60 apart)
-        cool = ImageChops.subtract(b, r).point(lambda v: 255 if v > 20 else 0)
-        which = ImageChops.lighter(red, cool)
-        bone = Image.merge('RGB', [most.point(lambda v, c=c: min(255, v * 23 // 20) * c // 255) for c in LINE])   # (a dark red is no dim grey)
-        out = Image.composite(bone, image.convert('RGB'), which).convert('RGBA')
-        out.putalpha(a)
-        return out
-    return f
+# Map textures are multiplied by the game's live marker colour. Draw both
+# sizes from the same shapes, with heavier strokes on the 32px radar.
+MARK_DARK = (20, 19, 18)
+THREAT = (255, 91, 62)
+MAP_GOLD = (255, 207, 100)
 
 
-# ---- the maps' marks, drawn anew
-#
-# The game's marks are a sign in a frame: a shield for an event, a hexagon for an objective, a ring
-# for a place. The alpha's are the game's own signs, pixel for pixel, on a plate of the HUD's: the
-# minimap's star made regular, four points to the picture's corners with hollow sides between
-# them (MARK_POWER), a dark plate with a pale edge for an event or a place, a pale plate with the
-# sign dark on it for an objective. The minimap's are white pictures the game draws in a colour
-# by their kind (game/p1/marks.cpp): their edge and sign stay white; the pause map's own are in
-# the colour of the game's frame (bone after _map_icon, the mission's gold).
-MARK_POWER = 0.75           # the plate: |x|^p + |y|^p = r^p, turned an eighth (1: a square; less: a star)
-MARK_DARK = (20, 19, 18)    # the plate's dark, and a sign's on a pale plate
-MARK_LINE = 0.09            # the pale edge's width, of the plate's reach to its sides
-MARK_RIM = 0.07             # the dark line round the plate (it is seen on the map's white streets)
-MARK_LEAST = 0.62           # the points' least distance from the middle, of the picture's size
-MARK_SIDE = 2 ** (0.5 - 1 / MARK_POWER)    # how far the plate's sides are from its middle, of its points
+def _chevron(g, y, width, height, thickness):
+    g.poly([(-width, y), (0, y + height), (width, y), (width, y + thickness),
+            (0, y + height + thickness), (-width, y + thickness)])
 
 
-def _mark_tip(reach, size, least=None):
-    """How far the plate's points are from the picture's middle (pixels) for a sign that reaches
-    `reach` pixels: the sign lies inside the plate's pale edge with half a pixel to spare, the
-    plate is no smaller than MARK_LEAST (the marks are of a size, as the game's frames are), and
-    the points and their rim stay in the picture."""
-    return min(max((reach + 0.5) / ((1 - 2 * MARK_LINE) * MARK_SIDE), (MARK_LEAST if least is None else least) * size),
-               0.92 * size / 2 * math.sqrt(2))
+def _threat(kind, size):
+    """Leave a deep notch and dark separators visible even over light streets."""
+    from PIL import Image, ImageFilter
+    g = pb._Glyph(192)
+    if kind == 'enemysmall':
+        _chevron(g, -.34, .42, .32, .33)
+    elif kind == 'enemylarge':
+        for y in (-.63, -.02):
+            _chevron(g, y, .57, .33, .32)
+    elif kind == 'enemyhelicopter':
+        # Front view. Leave daylight between the rotor and the two skids.
+        g.line([(-.72, -.51), (.72, -.51)], .15)
+        g.line([(0, -.5), (0, -.25)], .16)
+        g.poly([(-.24, -.33), (.24, -.33), (.38, .08), (.21, .31),
+                (-.21, .31), (-.38, .08)])
+        g.line([(-.17, -.09), (.17, -.09)], .13, cut=True)
+        for side in (-1, 1):
+            g.line([(.27 * side, .25), (.43 * side, .51), (.6 * side, .51)], .14)
+    elif kind == 'enemystriketeam':
+        g.poly([(.03, -.72), (.48, -.72), (.13, -.15), (.48, -.15),
+                (-.31, .75), (-.1, .14), (-.52, .14)])
+        for side in (-1, 1):
+            g.poly([(side * .52, -.34), (side * .8, 0), (side * .52, .34)])
+    else:
+        raise ValueError(kind)
+    ink = g.mask()
+    out = Image.new('RGBA', ink.size, MARK_DARK)
+    out.paste(THREAT, mask=ink)
+    out.putalpha(ink.filter(ImageFilter.MaxFilter(21)))
+    return out.resize(size, Image.LANCZOS)
 
 
-def _mark_plate(size, tip):
-    """The plate's three masks (rim, plate, inside) on a picture `size` across: the points `tip`
-    pixels from its middle, toward the corners."""
+def _sign(kind, g):
+    if kind == 'event_glide':
+        # Three swept feathers with gaps sized for a ten-pixel glyph.
+        g.poly([(-.8, .53), (-.48, -.21), (-.09, -.54), (.85, -.54),
+                (.42, -.21), (-.08, -.21), (-.36, .12)])
+        g.poly([(-.46, .52), (-.04, -.04), (.61, -.04), (.26, .21), (.04, .21)])
+        g.poly([(-.26, .66), (.06, .36), (.34, .36)])
+    elif kind == 'event_locomotion':
+        # A boot with a split heel and speed lines.
+        g.poly([(-.32, -.68), (.28, -.68), (.06, -.06), (.68, .18), (.74, .41),
+                (.46, .52), (-.62, .52), (-.57, .21), (-.28, .02)])
+        g.line([(-.78, -.39), (-.47, -.39)], .13)
+        g.line([(-.9, -.1), (-.52, -.1)], .13)
+    elif kind in ('objective_goto', 'event_goto'):
+        g.poly([(-.2, -.7), (.2, -.7), (.2, -.03), (.63, -.21),
+                (0, .66), (-.63, -.21), (-.2, -.03)])
+    elif kind in ('objective_consume', 'event_consume'):
+        for side in (-1, 1):
+            g.line([(side * x, y) for x, y in [(-.4, -.74), (-.27, -.38),
+                    (.27, .38), (.4, .74)]], .2)
+        for y in (-.58, .58):
+            g.line([(-.3, y), (.3, y)], .14)
+    elif kind.startswith('base'):
+        g.poly(pb._star_points(0, -.13, .57, .27))
+        _chevron(g, .36, .5, .2, .19)
+    elif kind.startswith('hive'):
+        for x, y in ((0, -.38), (-.4, .29), (.4, .29)):
+            g.poly(pb._hexagon(x, y, .42, 30))
+            g.poly(pb._hexagon(x, y, .2, 30), cut=True)
+    elif kind == 'radio':
+        pb._g_radio(g)
+    elif kind == 'objective_kill':
+        g.poly([(-.71, -.54), (.71, -.54), (0, .74)])
+        g.poly([(-.29, -.31), (.29, -.31), (0, .22)], cut=True)
+    else:
+        # Shared vocabulary (skull, shield, helmet, star, etc.). No distressed
+        # edge filter here. The Alpha HUD uses clean, high-contrast cutouts.
+        pb.MINIMAP_ICONS[kind](g)
+
+
+def _badge(kind, size):
     from PIL import Image, ImageDraw
-    up = 8
-    def shape(r):
-        mask = Image.new('L', (size * up, size * up), 0)
-        points = []
-        for i in range(240):
-            a = 2 * math.pi * i / 240
-            c, s = math.cos(a), math.sin(a)
-            x = math.copysign(abs(c) ** (2 / MARK_POWER), c) * r
-            y = math.copysign(abs(s) ** (2 / MARK_POWER), s) * r
-            x, y = (x - y) * math.sqrt(0.5), (x + y) * math.sqrt(0.5)      # the points to the corners
-            points.append(((size / 2 + x) * up, (size / 2 + y) * up))
-        ImageDraw.Draw(mask).polygon(points, fill=255)
-        return mask.resize((size, size), Image.LANCZOS)
-    return shape(tip * (1 + MARK_RIM)), shape(tip), shape(tip * (1 - 2 * MARK_LINE))
+    n = 256
+    objective = kind.startswith('objective_')
+    site = kind.startswith(('base', 'hive'))
+    upgrade = kind.endswith('_upgrades')
+    mini = min(size) <= 32
+    # Sliced corners on missions, a shallow saddle and two swept tips on
+    # events. Site shields remain distinct when there are no colour cues.
+    if objective:
+        frame = [(-.14, -.96), (.14, -.96), (.94, -.16), (.94, .16),
+                 (.14, .96), (-.14, .96), (-.94, .16), (-.94, -.16)]
+    elif site:
+        frame = [(-.81, -.88), (.81, -.88), (.74, .48), (0, .99), (-.74, .48)]
+    else:
+        frame = [(-.94, -.9), (0, -.74), (.94, -.9), (.78, 0),
+                 (.9, .8), (.34, .73), (0, .97), (-.34, .73), (-.9, .8), (-.78, 0)]
+    paper = MAP_GOLD if objective else LINE
+    if kind in ('objective_kill', 'objective_kill_large', 'radio'):
+        paper = THREAT
+    out = Image.new('RGBA', (n, n), MARK_DARK + (0,))
+    pen = ImageDraw.Draw(out)
+
+    def layer(scale, colour):
+        pen.polygon([((1 + x * scale) * n / 2, (1 + y * scale) * n / 2)
+                     for x, y in frame], fill=colour)
+
+    layer(1, MARK_DARK)
+    layer(.85 if mini else .89, paper)
+    if not objective:
+        layer(.73 if mini else .80, MARK_DARK)
+    g = pb._Glyph(n)
+    _sign(kind, g)
+    span = .54 if objective else .51
+    if site:
+        span = .56
+    if kind == 'objective_kill_large':
+        span = .41
+    ink = pb._centred(g.mask(), span)
+    out.paste(MARK_DARK if objective else paper, mask=ink)
+    if upgrade:
+        # Outboard tab keeps the plus separate from the star or hive.
+        pen.rectangle((148, 0, 255, 107), fill=MARK_DARK)
+        pen.rectangle((160, 12, 243, 95), fill=MAP_GOLD)
+        pen.rectangle((187, 21, 216, 86), fill=MARK_DARK)
+        pen.rectangle((169, 39, 234, 68), fill=MARK_DARK)
+    return out.resize(size, Image.LANCZOS)
 
 
-def _mark(style, reach, sign='light', least=None):
-    """A mark drawn anew from the game's picture: its sign (what is light within `reach` of the
-    picture's half from its middle, or with sign='dark' what is dark there) on the alpha's
-    plate; style 'event': a dark plate with a pale edge and the sign pale; 'objective': a pale
-    plate with the sign dark. The pale is the game's own frame's colour. `least`: the plate's
-    least size, where it is not MARK_LEAST."""
-    def made(original):
-        def f(image):
-            from PIL import Image, ImageChops, ImageDraw
-            image = image.convert('RGBA')
-            size = min(image.size)
-            r, g, b, a = image.split()
-            value = ImageChops.lighter(r, ImageChops.lighter(g, b))
-            # the frame's colour: the mean of the picture's lightest tenth
-            raw = image.tobytes()
-            seen = sorted(((max(raw[i:i + 3]), tuple(raw[i:i + 3])) for i in range(0, len(raw), 4) if raw[i + 3] > 200), reverse=True)
-            top = [c for _, c in seen[:max(1, len(seen) // 10)]]
-            pale = tuple(sum(c[k] for c in top) // len(top) for k in range(3)) if top else (255, 255, 255)
-            # the sign: within its reach of the middle, soft at the edge
-            up = 8
-            disc = Image.new('L', (size * up, size * up), 0)
-            rr = reach * size / 2 * up
-            ImageDraw.Draw(disc).ellipse((size * up / 2 - rr, size * up / 2 - rr, size * up / 2 + rr, size * up / 2 + rr), fill=255)
-            disc = disc.resize((size, size), Image.LANCZOS)
-            ink = value if sign == 'light' else value.point(lambda v: 255 - v)
-            ink = ImageChops.multiply(ImageChops.multiply(ink.point(lambda v: 0 if v < 70 else min(255, (v - 70) * 255 // 110)), disc), a)
-            rim, plate, inside = _mark_plate(size, _mark_tip(reach * size / 2, size, least))
-            out = Image.new('RGBA', image.size, MARK_DARK + (0,))
-            out.paste(MARK_DARK + (235,), (0, 0), rim)
-            out.paste(pale + (255,), (0, 0), plate)
-            if style == 'event':
-                out.paste(MARK_DARK + (255,), (0, 0), inside)
-                colours = image.convert('RGB') if sign == 'light' else Image.new('RGB', image.size, pale)
-                out.paste(colours, (0, 0), ink)                 # the game's own sign, as it is
-            else:
-                out.paste(MARK_DARK + (255,), (0, 0), ink)
-            return out
-        return f
-    return made
+def _map_filter(kind):
+    def make(original):
+        draw = _threat if kind.startswith('enemy') else _badge
+        return lambda image: draw(kind, image.size)
+    return make
 
 
-def _after(first, then):
-    """Two filters as one: `then` on what `first` made."""
-    return lambda original: (lambda image: then(original)(first(original)(image)))
-
-
-# The minimap's marks (fe_permanent, hud_minimap_<name>_diffuse): the events, the strike team and
-# the objectives on the plate; the enemies' dots are small plates. (The frameless ones stay: the
-# large kill's skull, the triangle, the base's badge, the hive.)
-def _dot(reach):
-    """An enemy's dot as a small pale plate with its dark rim."""
-    def draw(size, box):
-        from PIL import Image
-        n = min(size)
-        rim, plate, _ = _mark_plate(n, reach * n / 2 * math.sqrt(2))
-        out = Image.new('RGBA', size, MARK_DARK + (0,))
-        out.paste(MARK_DARK + (235,), (0, 0), rim)
-        out.paste((255, 255, 255, 255), (0, 0), plate)
-        return out
-    return draw
-
-
-MINIMAP_MARKS = {**{f'hud_minimap_{name}_diffuse.dds': _mark('event', 0.53) for name in (
-                     'event_consume', 'event_glide', 'event_goto', 'event_infected', 'event_kill', 'event_locomotion',
-                     'event_military', 'event_war', 'event_woi')},
-                 'hud_minimap_enemystriketeam_diffuse.dds': _mark('event', 0.47),
-                 **{f'hud_minimap_{name}_diffuse.dds': _mark('objective', 0.47) for name in (
-                     'objective_consume', 'objective_goto', 'objective_mission', 'objective_protect')}}
-MINIMAP_DOTS = {'hud_minimap_enemylarge_diffuse.dds': _dot(0.52), 'hud_minimap_enemysmall_diffuse.dds': _dot(0.32)}
-# The pause map's own marks (fe_pause): those the game drew in a colour are bone first (the
-# white ones the game tints itself: game/p1/marks.cpp), then each framed one is on the plate.
-PAUSE_FILTERS = {f'protomap__{name}.dds': _map_icon for name in ('I45', 'I48', 'I4C')}
-PAUSE_FILTERS.update({f'protomap__{name}.dds': _mark('event', 0.40) for name in ('I27', 'I2B', 'I2F', 'I33', 'I41')})
-PAUSE_FILTERS.update({f'protomap__{name}.dds': _mark('event', 0.53, 'dark') for name in ('I16', 'I37', 'I3B')})
-PAUSE_FILTERS['protomap__I24.dds'] = _after(_map_icon, _mark('event', 0.52))
-PAUSE_FILTERS['protomap__I13.dds'] = _mark('objective', 0.34, least=0.50)       # (a small sign: a smaller plate)
-PAUSE_FILTERS.update({f'protomap__{name}.dds': _after(_map_icon, _mark('objective', 0.34, least=0.50)) for name in ('I10', 'IA', 'ID')})
+# Each movie has its own texture IDs. Preserve the map's own player marker,
+# route, area overlays and animations. Only the glyph artwork changes.
+PAUSE_MARKS = {
+    'I7': 'objective_kill', 'IA': 'objective_protect', 'ID': 'objective_consume',
+    'I10': 'objective_goto', 'I13': 'objective_mission', 'I16': 'event_woi',
+    'I24': 'radio', 'I27': 'event_locomotion', 'I2B': 'event_glide', 'I2F': 'event_war',
+    'I33': 'event_kill', 'I37': 'event_military', 'I3B': 'event_infected',
+    'I41': 'event_goto', 'I45': 'hive', 'I48': 'base', 'I4C': 'objective_kill_large',
+}
+PAUSE_FILTERS = {f'protomap__{name}.dds': _map_filter(kind) for name, kind in PAUSE_MARKS.items()}
+MINIMAP_MARKS = {f'hud_minimap_{kind}_diffuse.dds': _map_filter(kind) for kind in (
+    *pb.MINIMAP_ICONS, 'enemyhelicopter', 'enemystriketeam', 'enemysmall', 'enemylarge',
+    'base', 'base_upgrades', 'hive', 'hive_upgrades')}
 # The zones' colours and the events' discs the minimap lays over its map: the footage's map is its
 # streets alone (as the 2008 mod's).
 PERMANENT_PICTURES = {f'hud_minimap_{name}_diffuse.dds': pb._clear for name in pb.MINIMAP_AREAS}
-PERMANENT_PICTURES.update(MINIMAP_DOTS)
 # ... and the red smears behind the game's popups, in the HUD and in the menus (fe_permanent too).
 POPUP_PANELS = {name: _dark_panel for name in ('protonewpopup__I38.dds', 'protopopup__I24.dds', 'protopopup__I29.dds')}
 PERMANENT_FILTERS = {**MINIMAP_MARKS, **POPUP_PANELS}

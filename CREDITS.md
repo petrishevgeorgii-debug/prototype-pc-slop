@@ -67,6 +67,12 @@ The DLLs in `bin/` are unmodified MSYS2 CLANG64 packages; their sources are avai
 [MSYS2](https://packages.msys2.org) (`mingw-w64-clang-x86_64-*`). The port's own source is this
 repository (GPL-2.0-or-later); each release is built from the tagged commit.
 
+## Downloaded on the player's computer, not in the package
+
+| Component | When | License |
+|---|---|---|
+| [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (Xintao Wang et al.): its portable Vulkan build [realesrgan-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) and the realesrgan-x4plus model, built on [ncnn](https://github.com/Tencent/ncnn) | the first start with HD textures on (Extras › Mods), the official v0.2.5.0 release into `out/realesrgan` | BSD-3-Clause |
+
 ## Game
 
 PROTOTYPE and PROTOTYPE 2 are trademarks of their respective owners (developed by Radical

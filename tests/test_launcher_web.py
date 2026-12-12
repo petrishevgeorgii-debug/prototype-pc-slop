@@ -65,6 +65,19 @@ class BackendTest(unittest.TestCase):
         p2, = saves['p2']
         self.assertEqual((p2['slot'], p2['title'], p2['number'], p2['auto']), ('B', 'MURDER YOUR MAKER (+)', 1, True))
 
+    def test_alpha_lighting_survives_launcher_restart(self):
+        self.backend.act('set', {'key':'alpha_picture', 'value':True})
+        keys = ('alpha_sunrays', 'alpha_eye_adaptation', 'alpha_gtao', 'alpha_ssgi', 'alpha_clouds', 'alpha_fog', 'alpha_cloud_shadows', 'alpha_detail_distance', 'alpha_shadow_distance', 'alpha_shadow_4k', 'alpha_rt', 'alpha_rt_shadows', 'alpha_rtao')
+        for enabled in keys:
+            for k in keys:
+                self.backend.act('set', {'key':k, 'value':k == enabled})
+            reopened = W.Backend(L)
+            values = reopened.state()['values']
+            env = L.game_environment(reopened.values)
+            for k in keys:
+                self.assertIs(values[k], k == enabled)
+                self.assertEqual(env['THEORDER_'+k.upper()], '1' if k == enabled else '0')
+
     def test_settings_are_checked_and_saved(self):
         state = self.backend.act('set', {'key': 'game.fps', 'value': 120})
         self.assertEqual(state['perGame']['p1']['fps'], 120)

@@ -72,6 +72,28 @@ Patches (`patches/Prototype2-Orbis.xml`, `AppElf="prototype2_ps4f.elf"`):
   "PS4 core" heap) and the render heap's Garlic part (`0x594ec7`, 683 MiB) grow by 512 / 1024 /
   1536 MiB. The game settings defaults at `0x114360` are not changed.
 
+## HD textures (b133)
+
+`scripts/proto_hd.py`, called by `run.py` (`prototype_hd`) when `THEORDER_HD_TEXTURES=1` (the
+launcher's Extras › Mods › HD textures); `THEORDER_HD_SCALE=2` for twice instead of four times,
+`THEORDER_HD_ENGINE=lanczos` a plain resize instead of the network (tests),
+`THEORDER_HD_ENGINE_DIR` a folder with realesrgan-ncnn-vulkan instead of the download.
+
+- Packages: `art/locations/manhattan/textures.p3d.rz` (194 textures, 69 MB unpacked: 142 BC3,
+  51 BC1, all mipmapped and 1D-thin tiled) and `props.p3d.rz` (55 textures). The districts'
+  packages (`manhattan_Cell_N`, about 11 MB of textures each, streamed) are not done yet.
+- A colour texture is one named `*_diffuse.dds` / `_dm` / `_color`, at most 512 a side, that
+  does not read as a normal map. Real-ESRGAN draws it 4x with 16 pixels of wrap-around on every
+  side (cropped after); at 2x the 4x picture is taken down with Lanczos.
+- BC3: the colour blocks come from the picture made opaque, the alpha blocks from the picture
+  (Pillow's encoder weighs colour by alpha and blackens what is under alpha 0; in the windows'
+  textures the alpha is a mask). Mip levels: colour and alpha resized each on its own.
+- The texture chunk is the original's with the new size (texture header, image header, levels)
+  and a GNF made by `proto_models.make_gnf` under the texture's own header.
+- Memory: the patch "HD Textures - Memory" (`add32`, 1 GiB) on the three sites the resolution
+  patches set (`0x419c` allocation, `0x41b8` mapping, `0x427b` "PS4 core" heap), and "Adds
+  1024 MB to DMEM".
+
 ## Frame structure (for temporal upscaling)
 
 From a RenderDoc capture of a gameplay frame: shadow cascades in a 2048×2048 D32S8 atlas; a depth

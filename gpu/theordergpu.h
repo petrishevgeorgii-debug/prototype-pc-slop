@@ -82,9 +82,15 @@ enum { THEORDER_MENU_VIDEO = 0, THEORDER_MENU_CONTROLLER = 1, THEORDER_MENU_DISP
        THEORDER_MENU_PAGES = 4 };
 /* PROTOTYPE's trainer (page 3, its own screen in the pause menu, F1 or holding the touchpad;
  * game/p1/trainer.cpp does what the rows say): two switches, two one-shot actions, the time's
- * pace (slow motion) and the hour (kept). */
+ * pace (slow motion) and the hour (kept), and the sandbox: the army on Alex's side (a switch),
+ * whom to make and how many of them (made when the screen is left for the game, and the count
+ * goes back to none), and a one-shot action that takes away what was made. */
 enum { THEORDER_TRAINER_GOD = 0, THEORDER_TRAINER_CRITICAL_MASS = 1, THEORDER_TRAINER_EP = 2,
-       THEORDER_TRAINER_UNLOCK = 3, THEORDER_TRAINER_SLOW = 4, THEORDER_TRAINER_HOUR = 5, THEORDER_TRAINER_ROWS = 6 };
+       THEORDER_TRAINER_UNLOCK = 3, THEORDER_TRAINER_SLOW = 4, THEORDER_TRAINER_HOUR = 5,
+       THEORDER_TRAINER_ARMY = 6, THEORDER_TRAINER_SPAWN_WHO = 7, THEORDER_TRAINER_SPAWN_COUNT = 8,
+       THEORDER_TRAINER_SPAWN_CLEAR = 9, THEORDER_TRAINER_ROWS = 10 };
+/* The sandbox's choices: whom (the order of game/p1/trainer.cpp's table) and how many. */
+enum { THEORDER_TRAINER_SPAWN_KINDS = 10, THEORDER_TRAINER_SPAWN_COUNTS = 5 };
 /* A request to open (or close) the trainer: F1 in the window, or the touchpad held (runtime_pad.c). */
 void theordergpu_trainer_request(void);
 /* The mouse as a pointer in the game's menus (gpu/shim/port_pointer.cpp, game/p1/menu_mouse.cpp):
@@ -144,7 +150,7 @@ typedef struct TheOrderGameMenu {
     void (*pointer_take)(TheOrderPointer *out);
     int (*pointer_clicks)(void);
     /* The trainer: requests to open it since the last call (F1, the touchpad held); the one-shot
-     * actions chosen since the last call (1 << THEORDER_TRAINER_EP, 1 << ..._UNLOCK); a press of
+     * actions chosen since the last call (1 << THEORDER_TRAINER_EP, ..._UNLOCK, ..._SPAWN_CLEAR); a press of
      * Options (in the pause menu: back to the game) and a click of the touchpad's right side (in
      * the game: the pause menu, which opens on its map) for the game. The switches are get(3, row). */
     int (*trainer_open)(void);

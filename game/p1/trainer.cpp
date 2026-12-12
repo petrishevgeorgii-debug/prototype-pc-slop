@@ -10,6 +10,7 @@
 // manager (0xca650): loadstring, then the chunk, through its own push and call helpers. It runs
 // in protomain's Advance (menu_mouse.cpp), on the thread that runs the game's Lua.
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -169,6 +170,244 @@ const char kHourHold[] = "local h=%.2f "
 const char kHourFree[] = "__port_tod_hold=nil if tod_SetSpeed and __port_tod_speed then pcall(tod_SetSpeed,__port_tod_speed) end "
                          "__port_tod_speed=nil";
 
+// ---- the sandbox: the army on Alex's side, and creatures made on request
+//
+// The army as Alex's ally: what the game's own missions do when the marines fight beside him
+// (e08m02 and e08m03, the bloodtox pumps): ai_SetDisableFriendlyFire(PLAYER_1, true),
+// ai_SetAllyWithMilitary(PLAYER_1, true) and the allies' target list
+// (go_OverrideAutoTargetPriorityList with 'MilitaryAllyAutoTargetPriorityList'); the same three
+// undone give the game's state back. Said again when the player is another object (a load) or
+// the game no longer says he is an ally (ai_IsAllyOfMilitary), at most every twelfth time.
+const char kArmyOn[] = "local p=PLAYER_1 if not (p and go_IsValid(p)) then return -1 end "
+                       "local is=ai_IsAllyOfMilitary and ai_IsAllyOfMilitary(p) "
+                       "__port_ally_n=(__port_ally_n or 0)+1 "
+                       "if __port_ally~=p or (not is and __port_ally_n%12==0) then "
+                       "if ai_SetDisableFriendlyFire then pcall(ai_SetDisableFriendlyFire,p,true) end "
+                       "if ai_SetAllyWithMilitary then pcall(ai_SetAllyWithMilitary,p,true) end "
+                       "if go_OverrideAutoTargetPriorityList then "
+                       "pcall(go_OverrideAutoTargetPriorityList,p,'MilitaryAllyAutoTargetPriorityList') end "
+                       "__port_ally=p is=ai_IsAllyOfMilitary and ai_IsAllyOfMilitary(p) end "
+                       "return is and 1 or 0";
+const char kArmyOff[] = "local p=PLAYER_1 if p and go_IsValid(p) then "
+                        "if ai_SetAllyWithMilitary then pcall(ai_SetAllyWithMilitary,p,false) end "
+                        "if ai_SetDisableFriendlyFire then pcall(ai_SetDisableFriendlyFire,p,false) end "
+                        "if go_OverrideAutoTargetPriorityList then pcall(go_OverrideAutoTargetPriorityList,p,nil) end end "
+                        "__port_ally=nil __port_ally_n=nil";
+
+// Creatures made on request, as the game's own scripts make theirs: ai_Spawn(name, template,
+// position, direction) gives a game object, or an invalid one when it could not be made (its
+// spawn_AtPosition checks go_IsValid); a template's models are in the package of the same name
+// (the game's constants: BRAWLER = 'Brawler', LEADER = 'LeaderHunter', MARINE = 'Soldier', TANK =
+// 'tank_ram_marine', HELICOPTER = 'heli_bh_marine'...), which the game asks for with
+// stream_PackageLoad(name, true) and waits on with stream_PackageReady(name) before it makes
+// anything of it (its mission scripts, its free-roam events). So here: asked, a creature is tried
+// at once (the game may have its package in memory; ai_Spawn gives an invalid object when the
+// template is not there), and otherwise waits until its package is ready (asked for once; from
+// ten seconds on a try every two all the same, should the game not say "ready" for a package it
+// has; given up after 240 ticks, a minute, with the rest of its kind), then is made ahead of Alex as the camera looks, on the walkers' map where there is a
+// place (ai_CheckNavmeshArea; the ones in the air 30 metres up), a few degrees apart. At most
+// twelve of them alive at a time. tick() says what it did: 16 * what + whom, less than nothing
+// when it could not: 1 made, 2 its package asked for, 3 waiting for it; -1 the package never came,
+// -2 the game made nothing, -3 no player, -4 twelve about already. clear() takes them all away
+// (go_DeleteObject, as the game's missions clean up). What happens is also said on the screen,
+// in the game's own hint popup (fe_ShowHint(false, text), as its scripts call it; plain ASCII):
+// that a creature's models are loading, that it came, or that it could not be made.
+// In free roam the hunter and the marine are in memory already; the others' packages are of the
+// streamer's dynamic kind, which it unloads by itself unless told not to (hold, below).
+const char kSandbox[] = R"LUA(
+if not __port_sb then
+  local S = { q = {}, about = {}, n = 0, held = {} }
+  __port_sb = S
+  -- the template (and its package), and how it stands: 0 on foot, 1 large or a vehicle, 2 in the air
+  local T = { { 'Brawler', 0, 'HUNTER' }, { 'LeaderHunter', 0, 'LEADER HUNTER' }, { 'Hydra', 1, 'HYDRA' },
+              { 'SuperSoldier', 0, 'SUPERSOLDIER' }, { 'infected_fat', 0, 'INFECTED' }, { 'Soldier', 0, 'MARINE' },
+              { 'tank_ram_marine', 1, 'TANK' }, { 'apc_m2_marine', 1, 'APC' }, { 'heli_bh_marine', 2, 'HELICOPTER' },
+              { 'heli_gunship_marine_core', 2, 'GUNSHIP' } }
+  local function alive(h)
+    local ok, valid = pcall(go_IsValid, h)
+    if not ok or not valid then return false end
+    if go_IsDead then
+      local ok2, dead = pcall(go_IsDead, h)
+      if ok2 and dead then return false end
+    end
+    return true
+  end
+  local function place(kind, k)
+    local p = go_GetPosition(PLAYER_1)
+    local fx, fz = 0, 1
+    if cm_GetCurrentInGameCameraPosition then
+      local ok, c = pcall(cm_GetCurrentInGameCameraPosition)
+      if ok and c then
+        local dx, dz = p.x - c.x, p.z - c.z
+        local n = math.sqrt(dx * dx + dz * dz)
+        if n > 0.5 then fx, fz = dx / n, dz / n end
+      end
+    end
+    local far = kind == 2 and 45 or kind == 1 and 24 or 14
+    local up = kind == 2 and 30 or 0
+    local first, face
+    for try = 0, 8 do
+      local a = math.rad(((k + try) % 5 - 2) * 16)
+      local x, z = fx * math.cos(a) - fz * math.sin(a), fx * math.sin(a) + fz * math.cos(a)
+      local d = far + 3 * (try % 3)
+      local v, f = Vector(p.x + x * d, p.y + up, p.z + z * d), Vector(-x, 0, -z)
+      if not first then first, face = v, f end
+      if kind == 2 or not ai_CheckNavmeshArea then return v, f end
+      local ok, on = pcall(ai_CheckNavmeshArea, v)
+      if ok and on then return v, f end
+    end
+    return first, face
+  end
+  function S.ask(i, n)
+    if not T[i] then return 0 end
+    for _ = 1, n do S.q[#S.q + 1] = { i = i, t = 0 } end
+    return #S.q
+  end
+  local function hint(text)                    -- the game's own hint popup, so that a wait is not silence
+    if fe_ShowHint then pcall(fe_ShowHint, false, text) end
+  end
+  -- A package loaded here is held as the game's free-roam events hold theirs
+  -- (fre_RequestPackageList): the streamer unloads a package of its dynamic kind by itself
+  -- unless a count for it is above nothing (b125 asked for a package without that, and it never
+  -- became ready). An event reserves a package slot (fre_ReservePackageSlots(event, how many):
+  -- false when none is free) and claims it for the package (fre_ClaimReservedPackageSlot(event,
+  -- package), which raises the count); without a free slot to reserve, the count is raised alone
+  -- (fre_SetAutoUnloadBlockState(package, true)). Given back when nothing made of the
+  -- package has been alive, and none is waiting, for 80 ticks: the reserved slot by
+  -- fre_ClearReservedPackageSlots(event, true), which lowers the count, the other by
+  -- fre_SetAutoUnloadBlockState(package, false).
+  local function uid(name)
+    if CreateUID then
+      local ok, u = pcall(CreateUID, name)
+      if ok and u then return u end
+    end
+    return name
+  end
+  local function hold(name)
+    if S.held[name] ~= nil then return end
+    if fre_ReservePackageSlots and fre_ClaimReservedPackageSlot and fre_ClearReservedPackageSlots then
+      local event = uid('port_sandbox_' .. name)     -- an event of its own for each package: given back one by one
+      local ok, got = pcall(fre_ReservePackageSlots, event, 1)
+      if ok and got and pcall(fre_ClaimReservedPackageSlot, event, uid(name)) then
+        S.held[name] = { how = 'slot', idle = 0 }
+        return
+      end
+    end
+    if fre_SetAutoUnloadBlockState and pcall(fre_SetAutoUnloadBlockState, name, true) then
+      S.held[name] = { how = 'block', idle = 0 }
+    end
+  end
+  local function let_go(name)
+    local held = S.held[name]
+    if not held then return end
+    if held.how == 'slot' then
+      pcall(fre_ClearReservedPackageSlots, uid('port_sandbox_' .. name), true)
+    else
+      pcall(fre_SetAutoUnloadBlockState, name, false)
+    end
+    S.held[name] = nil
+  end
+  local function release(about)
+    local used, of = {}, {}
+    for _, h in ipairs(about) do
+      local name = S.of and S.of[h]
+      if name then used[name] = true; of[h] = name end
+    end
+    S.of = of
+    for _, r in ipairs(S.q) do used[T[r.i][1]] = true end
+    local idle = {}
+    for name, held in pairs(S.held) do
+      if used[name] then
+        held.idle = 0
+      elseif held.idle >= 80 then
+        idle[#idle + 1] = name
+      else
+        held.idle = held.idle + 1
+      end
+    end
+    for _, name in ipairs(idle) do let_go(name) end
+  end
+  local function make(r, d, about)
+    local at, face = place(d[2], S.n)
+    local ok, h = pcall(ai_Spawn, 'port_spawn_' .. S.n, d[1], at, face)
+    if ok and h and alive(h) then
+      S.n = S.n + 1
+      about[#about + 1] = h
+      S.of = S.of or {}
+      S.of[h] = d[1]
+      return true
+    end
+    return false
+  end
+  function S.tick()
+    local about = {}
+    for _, h in ipairs(S.about) do
+      if alive(h) then about[#about + 1] = h end
+    end
+    S.about = about
+    release(about)
+    local r = S.q[1]
+    if not r then return 0 end
+    local d, what = T[r.i], 0
+    r.t = r.t + 1
+    if not (PLAYER_1 and ai_Spawn and go_GetPosition and Vector and go_IsValid and go_IsValid(PLAYER_1)) then
+      what = -3
+    elseif #about >= 12 then
+      what = -4
+    elseif not r.asked and make(r, d, about) then  -- the game has it in memory already: made at once
+      what = 1
+    else
+      local ready = true
+      if stream_PackageReady then
+        local ok, is = pcall(stream_PackageReady, d[1])
+        ready = ok and is and true or false
+      end
+      if not r.asked then
+        r.asked = true
+        if ready then
+          what = -2                               -- its package is there and the game made nothing
+        else
+          hold(d[1])
+          if stream_PackageLoad then pcall(stream_PackageLoad, d[1], true) end
+          hint('TRAINER: LOADING ' .. d[3] .. ', IT COMES IN A MOMENT')
+          return 2 * 16 + r.i
+        end
+      elseif ready or (r.t > 40 and r.t % 8 == 0) then  -- loaded; or, after ten seconds, a try every two all the same
+        if make(r, d, about) then what = 1 elseif ready then what = -2 end
+      end
+      if what == 0 then
+        if r.t <= 240 then return 3 * 16 + r.i end
+        what = -1
+      end
+    end
+    table.remove(S.q, 1)
+    if what < 0 then                            -- what could not be made takes the rest of its kind with it
+      while S.q[1] and S.q[1].i == r.i do table.remove(S.q, 1) end
+      hint('TRAINER: ' .. d[3] .. ' COULD NOT BE SPAWNED HERE')
+      return -(-what * 16 + r.i)
+    end
+    if not (S.q[1] and S.q[1].i == r.i) then hint('TRAINER: ' .. d[3] .. ' SPAWNED') end
+    return what * 16 + r.i
+  end
+  function S.clear()
+    local n = 0
+    for _, h in ipairs(S.about) do
+      local ok, valid = pcall(go_IsValid, h)
+      if ok and valid and go_DeleteObject and pcall(go_DeleteObject, h) then n = n + 1 end
+    end
+    S.about, S.q, S.of = {}, {}, {}
+    local names = {}
+    for name in pairs(S.held) do names[#names + 1] = name end
+    for _, name in ipairs(names) do let_go(name) end
+    return n
+  end
+end
+)LUA";
+constexpr const char* kSpawnNames[THEORDER_TRAINER_SPAWN_KINDS] = {"hunter", "leader hunter", "hydra", "supersoldier",
+                                                                   "infected", "marine", "tank", "APC",
+                                                                   "helicopter", "gunship"};
+constexpr int kSpawnCounts[THEORDER_TRAINER_SPAWN_COUNTS] = {0, 1, 2, 3, 5};
+
 void Actions(const TheOrderGameMenu* menu) {
     const unsigned actions = menu->trainer_actions ? menu->trainer_actions() : 0;
     char text[128];
@@ -186,6 +425,92 @@ void Actions(const TheOrderGameMenu* menu) {
                       missions);
         Log(text);
     }
+    if (actions & (1u << THEORDER_TRAINER_SPAWN_CLEAR)) {
+        float removed = 0.0f;
+        const bool ok = RunLua("return __port_sb and __port_sb.clear() or 0", &removed);
+        std::snprintf(text, sizeof(text), ok ? "sandbox: %.0f spawned taken away" : "sandbox: taking the spawned away failed",
+                      removed);
+        Log(text);
+    }
+}
+
+/// The sandbox's rows: the army's side at once; what was asked to be made, once the screen is
+/// left for the game (the count goes back to none), a tick of its Lua every quarter of a second
+/// in play. (By the clock: b124 ticked every ten frames, which at 240 frames a second gave a
+/// package under four seconds to load, and the first one asked for in play "did not come".)
+void Sandbox(const TheOrderGameMenu* menu, bool playing) {
+    using Clock = std::chrono::steady_clock;
+    static int army_was = 0, waiting_said = 0;
+    static bool pending = false;
+    static Clock::time_point ticked{};
+    const int army = menu->get(THEORDER_MENU_TRAINER, THEORDER_TRAINER_ARMY);
+    char text[160];
+    if (army != army_was) {
+        army_was = army;
+        float ally = -1.0f;
+        if (army) {
+            RunLua(kArmyOn, &ally);
+        } else {
+            RunLua(kArmyOff);
+        }
+        std::snprintf(text, sizeof(text),
+                      !army ? "sandbox: the army as the game has it"
+                            : ally > 0 ? "sandbox: the army is on Alex's side (the game says he is its ally)"
+                                       : "sandbox: the army asked to Alex's side (the game does not say he is its ally yet)");
+        Log(text);
+    }
+    if (!playing) return;
+    const int count = menu->get(THEORDER_MENU_TRAINER, THEORDER_TRAINER_SPAWN_COUNT);
+    if (count > 0 && count < THEORDER_TRAINER_SPAWN_COUNTS) {
+        const int who = menu->get(THEORDER_MENU_TRAINER, THEORDER_TRAINER_SPAWN_WHO);
+        menu->set(THEORDER_MENU_TRAINER, THEORDER_TRAINER_SPAWN_COUNT, 0);
+        if (who >= 0 && who < THEORDER_TRAINER_SPAWN_KINDS) {
+            char code[96];
+            std::snprintf(code, sizeof(code), "return __port_sb.ask(%d,%d)", who + 1, kSpawnCounts[count]);
+            float queued = 0.0f;
+            const bool ok = RunLua(kSandbox) && RunLua(code, &queued);
+            std::snprintf(text, sizeof(text), ok ? "sandbox: %d x %s asked for (%.0f waiting to be made)" : "sandbox: asking for %d x %s failed",
+                          kSpawnCounts[count], kSpawnNames[who], queued);
+            Log(text);
+            pending = ok;
+            waiting_said = 0;
+        }
+    }
+    const Clock::time_point now = Clock::now();
+    if (now - ticked < std::chrono::milliseconds(250)) return;
+    ticked = now;
+    if (army) RunLua(kArmyOn);
+    if (!pending) return;
+    float said = 0.0f;
+    if (!RunLua("return __port_sb and __port_sb.tick() or 0", &said)) {
+        Log("sandbox: its Lua failed (the game's log has the error)");
+        pending = false;
+        return;
+    }
+    const int value = static_cast<int>(said), what = value / 16, who = (value < 0 ? -value : value) % 16 - 1;
+    const char* name = who >= 0 && who < THEORDER_TRAINER_SPAWN_KINDS ? kSpawnNames[who] : "?";
+    switch (what) {
+    case 0: pending = false; return;
+    case 1: std::snprintf(text, sizeof(text), "sandbox: a %s made", name); break;
+    case 2: {
+        float slots = -1.0f; // the streamer's free slots for such packages, for the log
+        RunLua("return fre_GetNumFreeDynamicPackageSlots and fre_GetNumFreeDynamicPackageSlots() or -1", &slots);
+        std::snprintf(text, sizeof(text), "sandbox: the %s's package asked for (stream_PackageLoad; %.0f free package slots)",
+                      name, slots);
+        break;
+    }
+    case 3:
+        if (waiting_said++) return; // once per wait
+        std::snprintf(text, sizeof(text), "sandbox: waiting for the %s's package", name);
+        break;
+    case -1: std::snprintf(text, sizeof(text), "sandbox: the %s's package did not come in a minute: none made", name); break;
+    case -2: std::snprintf(text, sizeof(text), "sandbox: the game made no %s (ai_Spawn gave nothing)", name); break;
+    case -3: std::snprintf(text, sizeof(text), "sandbox: no player to make a %s by", name); break;
+    case -4: std::snprintf(text, sizeof(text), "sandbox: twelve spawned about already: no %s made", name); break;
+    default: return;
+    }
+    if (what == 1 || what < 0) waiting_said = 0;
+    Log(text);
 }
 
 void Switches(const TheOrderGameMenu* menu, bool playing) {
@@ -404,6 +729,7 @@ void TrainerFrame(void* movie, const char* screen) {
     }
     Actions(menu);
     Switches(menu, Is(screen, "IGHUD"));
+    Sandbox(menu, Is(screen, "IGHUD"));
 }
 
 } // namespace Native

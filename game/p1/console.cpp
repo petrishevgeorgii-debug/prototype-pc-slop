@@ -216,16 +216,22 @@ __port_beta = function(flags)
       end
       local target = math.min(speed / 30, 1)
       B.k = (B.k or 0) + (target - (B.k or 0)) * 0.04
-      -- The 2008 camera: a little farther, and farther still at speed. The alpha's: the
-      -- footage's Alex stands a third of the picture's height (0.34 on twelve frames), as tall
-      -- running as standing, in a wider picture seen from higher. The game's camera is 4.0 away
-      -- and 80 degrees across (b92's log), Alex half the picture's height, and comes back to a
-      -- pitch of 12 degrees: 90 degrees across, 1.21 times as far and 5 degrees more make the
-      -- footage's. Eased in over the first second.
       local far, pitch = 1.18 + 0.22 * B.k, 0
       if alpha then
-        B.far = (B.far or 1) + (1.21 - (B.far or 1)) * 0.05
-        far, pitch = B.far, 5
+        -- Ignore single-frame warps and standing animation. The longer
+        -- release holds the framing through short parkour interruptions.
+        local dt = t - (B.sampleTime or t)
+        B.sampleTime = t
+        if dt < 0 or dt > 0.25 then B.run, speed, dt = 0, 0, 0 end
+        local run = B.run or 0
+        local goal = math.max(0, math.min(1, (speed - 3) / 20))
+        if speed > 95 then goal = run end
+        local rate = goal > run and 5.5 or 2.4
+        run = run + (goal - run) * (1 - math.exp(-rate * dt))
+        B.run = run
+        local ease = run * run * (3 - 2 * run)
+        far, pitch = 1.14 + 0.28 * ease, 3.2 - 2.1 * ease
+        B.aimLift = 0.09 + 0.22 * ease
       end
       cam = string.format('cam %.4f %.2f', far, pitch)
       B.camOn = true
@@ -236,7 +242,7 @@ __port_beta = function(flags)
         end
         if alpha then
           -- Straight behind Alex: he stands in the middle of the footage's picture.
-          cm_SetCameraAvatarOffset(0, Vector(0, B.offset.y, B.offset.z))
+          cm_SetCameraAvatarOffset(0, Vector(0, B.offset.y + B.aimLift, B.offset.z))
         else
           -- As in the 2008 demo: a little to the side (over the right shoulder) and from above.
           cm_SetCameraAvatarOffset(0, Vector(B.offset.x + 0.65, B.offset.y + 0.45, B.offset.z))
@@ -286,7 +292,7 @@ __port_beta = function(flags)
       if cm_SetCameraMinHeight then cm_SetCameraMinHeight(3.4) end
       if B.fovSet and B.fov and cm_SetChaseCamFOV then cm_SetChaseCamFOV(B.fov, 1.0) end
     end)
-    B.camOn, B.far, B.fovSet = nil, nil, nil
+    B.camOn, B.run, B.fovSet, B.sampleTime, B.last = nil, nil, nil, nil, nil
   end
   -- The engine's light (l): the game's own second day profile (tod_BlendTo("default[0]",
   -- "day[1]", seconds); the game plays in "day[0]" and its scripts name no other use of the
@@ -387,7 +393,7 @@ __port_beta = function(flags)
   if #errors > 0 then say = table.concat(errors, '; ')
   elseif B.say then say = B.say; B.say = nil
   elseif B.cameraSay then say = B.cameraSay; B.cameraSay = nil end
-  -- the values for the port first ("cam 1.2100 5.00 tod 16.00"), then any message after a bar
+  -- the values for the port first ("cam 1.1400 3.20 tod 16.00"), then any message after a bar
   local values = cam
   if tod then values = (values and (values .. ' ') or '') .. string.format('tod %.2f', tod) end
   if values then return say and (values .. '|' .. say) or values end
@@ -523,7 +529,7 @@ void BetaRun(const char* flags) {
     Guest::Call<void>(kPushString, manager, flags);
     if (Guest::Call<std::uint8_t>(kCall, manager, 1) && Guest::Call<int>(kType, manager) == kLuaString) {
         const char* text = Guest::Call<const char*>(kToLString, lua, -1, nullptr);
-        // The game's values come first ("cam 1.2100 5.00 tod 16.00": the cameras' settings, the
+        // The game's values come first ("cam 1.1400 3.20 tod 16.00": the cameras' settings, the
         // hour for the presenter), then any message after a bar.
         const TheOrderGameMenu* menu = Native::Menu();
         bool values = false;

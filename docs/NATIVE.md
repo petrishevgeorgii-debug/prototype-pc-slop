@@ -188,6 +188,62 @@ set again whenever something moves it; `__port_tod_hold` tells the mods' script 
 read the hour and not keep its own (the alpha's evening). The signatures (one float each, nothing
 back) are those the game gives its Lua.
 
+The sandbox (b124). The army on Alex's side is what the game's own missions do when the marines
+fight beside him (e08m02 and e08m03, the bloodtox pumps; their Lua is in
+`art/missions/<mission>/<mission>_fig.p3d.rz`): `ai_SetDisableFriendlyFire(PLAYER_1, true)`,
+`ai_SetAllyWithMilitary(PLAYER_1, true)` (a game object and a flag: a message of type `0x2a`,
+kind `0x37` to the object; `ai_IsAllyOfMilitary` asks with kind `0x36`) and
+`go_OverrideAutoTargetPriorityList(PLAYER_1, 'MilitaryAllyAutoTargetPriorityList')`; the three
+undone (false, false, nil) give the game's state back.
+
+Spawning is the game's `ai_Spawn(name, template, position, direction)` (`0x737720`: exactly four
+arguments; it gives a game object, or an invalid one when the template is not found or nothing
+was made, which the game's own `spawn_AtPosition` checks with `go_IsValid`). The templates are the
+game's own (the constants of its start-up scripts, `art/startup_fig.p3d.rz`: `BRAWLER = 'Brawler'`,
+`LEADER = 'LeaderHunter'`, `HYDRA = 'Hydra'`, `SUPERSOLDIER = 'SuperSoldier'`, `INFECTED2 =
+'infected_fat'`, `MARINE = 'Soldier'`, `TANK = 'tank_ram_marine'`, `APC = 'apc_m2_marine'`,
+`HELICOPTER = 'heli_bh_marine'`, `GUNSHIP = 'heli_gunship_marine_core'`), and each is a package of
+the same name (`art/packages/missions/<name>`) that the game asks for with
+`stream_PackageLoad(name, true)` (`0x6955b0`: the package found by its name's hash, then the
+streamer's request) and waits on with `stream_PackageReady(name)` (`0x695670`: its state 5) before
+making anything of it, in its missions (`gameflow_RequestLoadPackageList`) and its free-roam
+events (`fre_RequestPackageList`). The trainer does the same: asked for when not ready, waited on
+for 240 ticks of a quarter of a second (by the clock, not by frames), then made. The packages that are not always in memory are of the streamer's dynamic kind (a table of 36 at
+`0x13511c0`: LeaderHunter, Hydra, SuperSoldier, the infected, the tanks, the helicopters...), which
+it unloads by itself unless their count there is above nothing: the free-roam events raise it with
+`fre_ClaimReservedPackageSlot` and lower it with `fre_SetAutoUnloadBlockState(name, false)`
+(`0x5ca550`: the count up or down). The trainer does as the events do before it asks for a package (`fre_ReservePackageSlots(event,
+1)`, which is refused when the free slots less the reservations are fewer; then
+`fre_ClaimReservedPackageSlot(event, package)`; an event of its own for each package), or raises
+the count alone when no slot is free to reserve, and gives it back 20 seconds after the last
+creature of that package is gone (`fre_ClearReservedPackageSlots(event, true)`, which lowers the
+count of what the event claimed). A package waits in the loader's state 1 ("WaitForPrerequisites", `0xe50a0`) for
+its own prerequisites and a free slot of its group, then loads (3) and is ready (5). A creature is
+tried once before its package is asked for (the game may have it in memory), and what happens is
+said in the game's own hint popup (`fe_ShowHint(false, text)`, as its scripts call it). What it loads it leaves to the game's streamer.
+
+## The film decoder's block writers (`game/p1/films.cpp`)
+
+The game decodes its films on its render thread straight into the textures' memory. The port
+write-protects a texture's pages once the GPU has read them, to hear of the game's next write
+(a fault, taken in `src/probe.c`'s handler and the write goes on). On Windows a fault's record is
+laid on the faulting thread's own stack, directly under the stack pointer; the PS4's calling
+convention lets a leaf function keep data there, in its red zone, and Windows has none. So a leaf
+function of the game that writes to tracked memory and reads its red zone afterwards reads what
+Windows left.
+
+Three of the decoder's block writers are such functions: `0xc16300` (an 8x8 block drawn 16x16:
+the place it writes is saved at `[rsp-0x70]`, the next row's at `[rsp-0x58]` and read back at
+`0xc16669` after each row's writes), `0xc15fc0` (an 8x8 block; called by way of `0xc162e0`) and
+`0xc16690` (8x8 added to a block of the frame before). A report of a crash "every time" as the
+first story film starts showed the first: a write to -12 at `0xc16647` on the render thread, with
+the row pointer zero. Each of their calls from the decoder (`0xc13d3c`, `0xc13460`, `0xc135ea`,
+the only ones) goes to a function of the port that has the game's writer fill a block on that
+function's stack, reading the frame before from a copy, and then copies the rows to the texture
+itself: a function with calls keeps nothing under the stack pointer. `THEORDER_NATIVE=-films`
+leaves the game's own calls. The rest of the decoder writes from functions with frames of their
+own.
+
 ## The frame's last submit (`game/p1/frame_submit.cpp`)
 
 `ProtoMidgroundZPass` kicks the frame so far (the shadow maps and the depth pre-pass) to the GPU

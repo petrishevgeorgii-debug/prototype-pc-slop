@@ -55,7 +55,7 @@ import prototype_lang as lang  # noqa: E402  (the launcher's languages: English,
 T = lang.tr
 
 APP_NAME = 'PROJECT ZEUS'
-VERSION = '2.0.0'
+VERSION = '2.1.0'
 # A test build: BETA = 1 makes 1.0.5 b1 (the launcher's title, the release zip's name:
 # PROJECT-ZEUS-v1.0.5-b1.zip); 0 for the release itself (Publish Release.bat).
 BETA = 0
@@ -171,9 +171,16 @@ DEFAULTS = {
     # that nothing a player left on then comes on by itself.)
     'alpha_models': False, 'alpha_zipped': False, 'alpha_picture': False, 'alpha_interface': False,
     'alpha_font': True,  # (the alpha's font, as the 2008 one: with the alpha HUD unless switched off)
+    'alpha_sunrays': True, 'alpha_eye_adaptation': True, 'alpha_gtao': True, 'alpha_ssgi': True,
+    'alpha_clouds': True, 'alpha_fog': True, 'alpha_cloud_shadows': True,
+    'alpha_detail_distance': True, 'alpha_shadow_distance': True, 'alpha_shadow_4k': True, 'alpha_rt': True,
+    'alpha_rt_shadows': True, 'alpha_rtao': True,
     'alpha_camera': False,  # (the footage's camera: THEORDER_BETA a)
     'alpha_daynight': True,  # (with the alpha picture: the game's clock runs; off, the hour is kept at 16.0)
     'alpha_hunters': True,   # (with the alpha models: the hunters from their mod too, when it is there)
+    # HD textures (Extras > Mods): the city's colour textures redrawn by Real-ESRGAN on the player's
+    # GPU (scripts/proto_hd.py; downloaded once), at 4x or 2x.
+    'hd_textures': False, 'hd_scale_2x': False,
 }
 # The two games of the bundle: name, the executable run.py starts (THEORDER_EBOOT), the data
 # folder, the line under the name on its tab, and the part of the bundle's key art (pic0) it shows.
@@ -325,9 +332,13 @@ def game_environment(values):
     # 16.0), its HUD (scripts/proto_alpha.py), its camera (a: it comes before the 2008 one).
     alpha = bool(values.get('alpha_picture')) and not remaster
     own_look = remaster or alpha
+    for effect in ('sunrays', 'eye_adaptation', 'gtao', 'ssgi', 'clouds', 'fog', 'cloud_shadows', 'detail_distance', 'shadow_distance', 'shadow_4k', 'rt', 'rt_shadows', 'rtao'):
+        env['THEORDER_ALPHA_' + effect.upper()] = '1' if alpha and values.get('alpha_' + effect, True) else '0'
     env['THEORDER_BETA'] = ('a' if values.get('alpha_camera') else '') + ('c' if values.get('beta_camera') else '') + \
         ('l' if values.get('beta_light') and not own_look else '') + \
         ((ALPHA_CLOCK if values.get('alpha_daynight', True) else ALPHA_EVENING) if alpha else '')
+    env['THEORDER_HD_TEXTURES'] = '1' if values.get('hd_textures') else '0'
+    env['THEORDER_HD_SCALE'] = '2' if values.get('hd_scale_2x') else '4'
     env['THEORDER_ALPHA_HUD'] = '1' if values.get('alpha_interface') else '0'
     env['THEORDER_ALPHA_MODELS'] = '1' if values.get('alpha_models') else '0'
     env['THEORDER_ALPHA_SWEATER'] = 'zipped' if values.get('alpha_zipped') else 'unzipped'
@@ -349,7 +360,8 @@ def game_environment(values):
     if str(values.get('player_name') or '').strip():
         env['THEORDER_USER_NAME'] = str(values['player_name']).strip()
     # Test builds map the renderer's passes into the log (game/p1/render_map.cpp).
-    if BETA and 'THEORDER_RENDER_MAP' not in env:
+    # RT shadows use material tags to identify the animated player model.
+    if (BETA or env['THEORDER_ALPHA_RT_SHADOWS']=='1') and 'THEORDER_RENDER_MAP' not in env:
         env['THEORDER_RENDER_MAP'] = '1'
     return env
 

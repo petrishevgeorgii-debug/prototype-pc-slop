@@ -232,6 +232,29 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(patch_requirements(notes, ['Fast'], '01.02'), (None, 120))
         self.assertEqual(patch_requirements(notes, [], '01.02'), (None, None))
 
+    def test_alpha_shadow_atlas_and_memory_are_one_patch(self):
+        xml = ROOT / 'patches/Prototype-Orbis.xml'
+        name = 'Alpha - 4096 sun shadows'
+        lines = ET.parse(xml).find(f".//Metadata[@Name='{name}']/PatchList")
+        image = bytearray(0x2cc000)
+        for line in lines:
+            start = int(line.get('Address'), 0) - int(line.get('At'))
+            data = bytes.fromhex(line.get('Pattern'))
+            image[start:start+len(data)] = data
+        writes = compile_patches(xml, [name], '01.00', SEGMENTS, image=image)
+        result = bytearray(image)
+        for pos, data in writes:
+            result[pos:pos+len(data)] = data
+        for offset in (0x419d, 0x41b9, 0x427f):
+            self.assertEqual(int.from_bytes(result[offset:offset+4], 'little'), 0x6bc00000 + (64 << 20))
+        for offset in (0x2cac24, 0x2cad0b, 0x2cb1f6, 0x2cb501, 0x2cb731, 0x2cb7f5):
+            self.assertEqual(int.from_bytes(result[offset:offset+4], 'little'), 4096)
+        self.assertEqual(patch_requirements(xml, [name], '01.00'), (5056 + 64, None))
+        image[0x2cac24] ^= 1
+        skipped = {}
+        self.assertEqual(compile_patches(xml, [name], '01.00', SEGMENTS, image=image, skipped=skipped), [])
+        self.assertIn(name, skipped)
+
     def test_the_order_patches_compile(self):
         names = [m.get('Name') for m in ET.parse(ORDER).getroot().iter('Metadata')]
         self.assertTrue(compile_patches(ORDER, names, '01.02', [(0, 0x1800000)]))

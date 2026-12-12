@@ -65,6 +65,8 @@ public:
         return physical_device;
     }
 
+    bool RayQueryEnabled() const { return ray_query; }
+
     /// Returns the Vulkan device
     vk::Device GetDevice() const {
         return *device;
@@ -612,6 +614,7 @@ private:
     bool amd_shader_info{};                // port: with it, VK_AMD_shader_info when present
     bool compute_shader_derivatives{};
     bool mixed_float_dot_product{}; // port: VK_VALVE_shader_mixed_float_dot_product (FSR 4.1.1)
+    bool ray_query{};
     bool supports_memory_budget{};
     bool supports_block_texel_view{};
     u64 total_memory_budget{};

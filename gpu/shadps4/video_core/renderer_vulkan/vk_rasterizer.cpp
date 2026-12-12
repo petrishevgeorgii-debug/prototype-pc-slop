@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <xxhash.h>
 #include "port_shader_mods.h"
+#include "port_render_map.h"
 #include "video_core/renderer_vulkan/ui_composition.h"
 #include "port_toggles.h"
 #include "video_core/renderer_vulkan/vk_frame_capture.h"
@@ -25,6 +26,7 @@
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_depth_stencil_state.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_city_rays.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
@@ -412,6 +414,13 @@ void Rasterizer::PrepareRenderState(const GraphicsPipeline* pipeline) {
             const auto& depth = texture_cache.GetImage(db_desc.first);
             if (depth.info.props.is_depth && depth.info.size.width == depth.info.size.height &&
                 depth.info.size.width >= 512) {
+                if (depth.info.size.width == 4096) {
+                    static const bool logged = [] {
+                        std::printf("PROTOTYPE: 4096x4096 shadow depth target bound before scene\n");
+                        return true;
+                    }();
+                    (void)logged;
+                }
                 proto_post_phase = false;
             }
         }
@@ -531,22 +540,27 @@ bool Rasterizer::ShaderBrowserSkips(const GraphicsPipeline* pipeline) {
 }
 
 void Rasterizer::ReflectionsBeforeDraw(const GraphicsPipeline* pipeline) {
-    if (!screen_reflections || !screen_reflections->Enabled() || scene_targets->Reduced()) {
-        return;
+    if (!screen_reflections) return;
+    const bool water = screen_reflections->Enabled() && !scene_targets->Reduced();
+    const bool lighting = screen_reflections->LightingEnabled();
+    if (!water && !lighting) return;
+    if (water) {
+        const auto* fs = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
+        const auto* vs = pipeline->GetStages()[u32(Shader::SwStage::Vertex)];
+        const u64 vs_hash = vs ? vs->pgm_hash : 0, fs_hash = fs ? fs->pgm_hash : 0;
+        if (fs && proto_scene_draw &&
+            std::any_of(fs->images.begin(), fs->images.end(),
+                        [](const auto& image) { return image.cube_coords; })) {
+            screen_reflections->NoteCubeDraw(vs_hash, fs_hash);
+        }
+        screen_reflections->OnDraw(vs_hash, fs_hash, cb_descs[0].first);
     }
-    const auto* fs = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
-    const auto* vs = pipeline->GetStages()[u32(Shader::SwStage::Vertex)];
-    const u64 vs_hash = vs ? vs->pgm_hash : 0, fs_hash = fs ? fs->pgm_hash : 0;
-    if (fs && proto_scene_draw &&
-        std::any_of(fs->images.begin(), fs->images.end(),
-                    [](const auto& image) { return image.cube_coords; })) {
-        screen_reflections->NoteCubeDraw(vs_hash, fs_hash);
-    }
-    screen_reflections->OnDraw(vs_hash, fs_hash, cb_descs[0].first);
     // Before post-processing (and FSR, which then resolves the reflections too).
     if (proto_post_trigger && proto_main_color && proto_scene_depth) {
         camera_motion->FinalizeFrame();
-        screen_reflections->Apply(proto_main_color, proto_scene_depth, *camera_motion);
+        // Finish the water mask before lighting changes any pixels in the scene.
+        if (water) screen_reflections->Apply(proto_main_color, proto_scene_depth, *camera_motion);
+        if (lighting) screen_reflections->ApplyLighting(proto_main_color, proto_scene_depth, *camera_motion);
     }
 }
 
@@ -600,6 +614,7 @@ struct TaskPacket {
 };
 struct DrawPacket {
     PacketKind kind;
+    bool alex;
     const Pipeline* pipeline;
     const PreparedDraw* prepared;
     u32 index_offset;
@@ -871,6 +886,9 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
     packet.prepared = used_prepared;
     packet.index_offset = index_offset;
     packet.is_indexed = is_indexed;
+    // The material tag is only valid on the producer thread.
+    packet.alex = is_indexed && screen_reflections && screen_reflections->TraceAlex() &&
+                  PortRenderMap::AlexDraw();
     packet.regs_reset = dirty.reset;
     packet.num_blocks = static_cast<u16>(num_blocks);
     packet.num_stages = num_stages;
@@ -1076,7 +1094,7 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
                                 packet.is_indexed, *indirect);
     } else {
         self.DrawRecord(static_cast<const GraphicsPipeline*>(packet.pipeline), packet.prepared,
-                        packet.is_indexed, packet.index_offset);
+                        packet.is_indexed, packet.index_offset, packet.alex);
     }
     Shader::Info::num_ud_snapshots = 0;
     self.num_ring_stages = 0;
@@ -1198,7 +1216,9 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* pre
         PostDraw(pipeline, used_prepared, is_indexed, index_offset);
         return;
     }
-    DrawRecord(pipeline, used_prepared, is_indexed, index_offset);
+    DrawRecord(pipeline, used_prepared, is_indexed, index_offset,
+               is_indexed && screen_reflections && screen_reflections->TraceAlex() &&
+               PortRenderMap::AlexDraw());
 }
 
 // port diagnostics: a recorded frame notes the user data registers each stage reads, for
@@ -1272,7 +1292,7 @@ void Rasterizer::DiagPassBoundary(bool force) {
 }
 
 void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw* used_prepared,
-                            bool is_indexed, u32 index_offset) {
+                            bool is_indexed, u32 index_offset, bool alex) {
     if (DrawPipe::OnStageB()) {
         FrameCapture::Poll();
         scheduler.PopPendingOperations();
@@ -1348,12 +1368,13 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     const PreparedDraw* draw_prepared = bind_prepared;
     // port: vertex and index buffers are resolved while the helper binds textures (their
     // commands are recorded after BeginRendering, as before).
-    draw_inputs = {pipeline, draw_prepared, index_offset, is_indexed, true, false};
+    draw_inputs = {pipeline, draw_prepared, index_offset, is_indexed, true, false, alex};
     const bool bound = BindResources(pipeline);
     bind_prepared = nullptr; // indirect draws and dispatches bind without prepared sharps
     const bool inputs_resolved = draw_inputs.resolved;
     draw_inputs.pending = false;
     if (!bound) {
+        draw_inputs = {};
         return;
     }
     const auto state = BeginRendering(pipeline);
@@ -1364,6 +1385,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             ResolveIndexBuffer(index_offset);
         }
     }
+    draw_inputs = {};
     EmitVertexBuffers();
     if (is_indexed) {
         EmitIndexBuffer();
@@ -2200,6 +2222,56 @@ void Rasterizer::ResolveVertexBuffers(const GraphicsPipeline* pipeline,
     if (bindings.empty()) {
         // If there are no bindings, there is nothing further to do.
         return;
+    }
+    // Some outfit parts use a shared skin shader. Collect candidates only
+    // for direct indexed draws, then match their transform to a tagged part.
+    if (proto_scene_draw && draw_inputs.pipeline == pipeline && draw_inputs.is_indexed &&
+        !guest_buffers.empty() && screen_reflections && screen_reflections->TraceAlex() &&
+        (draw_inputs.alex || pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash == 0x49a557c4) &&
+        guest_buffers[0].GetStride() == 48 && regs.num_instances.NumInstances() == 1 &&
+        regs.index_buffer_type.index_type == AmdGpu::IndexType::Index16 &&
+        pipeline->GetGraphicsKey().prim_type == AmdGpu::PrimitiveType::TriangleList) {
+        const auto& vs = pipeline->GetStage(Shader::SwStage::Vertex);
+        const auto& ps = pipeline->GetStage(Shader::SwStage::Fragment);
+        const auto [base, first] = GetDrawOffsets(regs, vs, fetch);
+        const auto& vb = guest_buffers[0];
+        const VAddr addr = vb.base_address;
+        const VAddr ib =
+            regs.index_base_address.Address<VAddr>() + u64(draw_inputs.index_offset) * 2;
+        auto readable = [&](VAddr a, u64 size) {
+            return a && size && memory->IsValidGpuMapping(a, 0) &&
+                   memory->ClampRangeSize(a, size) == size;
+        };
+        // Use the exact constant-ring snapshot consumed by the draw, even
+        // when the game has already started writing next frame's constants.
+        auto constants = [&](const Shader::Info& stage, u32 size) -> const float* {
+            for (u32 i = 0; i < stage.buffers.size(); ++i) {
+                if (stage.buffers[i].IsSpecial()) continue;
+                if (const auto* ring = FindRingBinding(stage, i)) {
+                    if (ring->size == size)
+                        return reinterpret_cast<const float*>(constant_ring->Data(ring->offset));
+                } else {
+                    const auto desc = stage.buffers[i].GetSharp(stage);
+                    if (desc.GetSize() == size && readable(desc.base_address, size))
+                        return reinterpret_cast<const float*>(desc.base_address);
+                }
+            }
+            return nullptr;
+        };
+        const u32 count = u32(vb.GetSize() / 48);
+        if (!first && base < count && count <= 65536 && regs.num_indices <= 98304 && !(addr % 4) &&
+            !(ib % 2) && readable(addr, count * 48) && readable(ib, u64(regs.num_indices) * 2)) {
+            const float* world = constants(vs, 352);
+            if (!world) {
+                if (const auto* material = constants(vs, 496)) world = material + 16;
+            }
+            if (world && world[3] == 0 && world[7] == 0 && world[11] == 0 && world[15] == 1) {
+                screen_reflections->TraceAlex()->AddAlex(
+                    reinterpret_cast<const float*>(addr) + base * 12, count - base,
+                    reinterpret_cast<const u16*>(ib), regs.num_indices, world, constants(ps, 448),
+                    draw_inputs.alex);
+            }
+        }
     }
     if (motion_draw && !guest_buffers.empty()) {
         // Include every stream: identical position buffers can be paired with different

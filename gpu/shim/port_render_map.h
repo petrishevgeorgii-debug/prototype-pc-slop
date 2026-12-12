@@ -8,6 +8,8 @@
 namespace PortRenderMap {
 /// THEORDER_RENDER_MAP=1.
 bool Enabled();
+/// Single Alex material draw, sampled on the command processor thread.
+bool AlexDraw();
 /// A pass begins (the game's push marker) / ends (pop), a draw (its pixel shader's address), a
 /// frame (a flip).
 void Push(std::string_view name);

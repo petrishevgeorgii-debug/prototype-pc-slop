@@ -132,6 +132,8 @@ add_host_shader(depth_resample.frag depth_stencil_bits_frag STENCIL_BITS=1)
 add_host_shader(camera_motion.comp camera_motion_debug_comp DEBUG_OVERLAY=1)
 add_host_shader(proto_water_mask.comp proto_water_mask_comp)
 add_host_shader(proto_ssr.comp proto_ssr_comp)
+add_host_shader(proto_alpha_light.comp proto_alpha_light_comp)
+add_host_shader(proto_alpha_light.comp proto_alpha_rt_comp CITY_RT=1)
 foreach(BPP IN ITEMS 8 16 32 64 96 128)
     add_host_shader(tiling.comp tiling_micro_${BPP}_comp BITS_PER_PIXEL=${BPP} IS_MACRO_TILED=0)
     add_host_shader(tiling.comp tiling_macro_${BPP}_comp BITS_PER_PIXEL=${BPP} IS_MACRO_TILED=1)
@@ -157,7 +159,7 @@ if (WIN32)
 else()
     set(THEORDERGPU_KIND SHARED)
 endif()
-add_library(theordergpu ${THEORDERGPU_KIND} ${VIDEO_CORE} ${RECOMPILER} ${COMMON} ${SHIM_SOURCES}
+add_library(theordergpu ${THEORDERGPU_KIND} ../engine/src/p3d.cpp ${VIDEO_CORE} ${RECOMPILER} ${COMMON} ${SHIM_SOURCES}
     shadps4/core/libraries/gnmdriver/gnmdriver.cpp
     shadps4/core/libraries/videoout/driver.cpp shadps4/core/libraries/videoout/video_out.cpp
     shadps4/core/libraries/kernel/equeue.cpp ${AVPLAYER}

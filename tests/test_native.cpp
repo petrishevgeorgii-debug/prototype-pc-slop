@@ -108,8 +108,43 @@ int LuaCalls() {
     return n;
 }
 
+// The film decoder's block writers (game/p1/films.cpp): the decoder's three calls, their bytes as
+// in the game, to stand-ins that note where they were told to write and from where to read. Each
+// writes a pattern of its own: 16x16 or 8x8 bytes at `pitch`, or the frame before plus one.
+constexpr std::uint64_t kFilmCalls[3] = {0xc13d3c, 0xc13460, 0xc135ea}, kFilmWriters[3] = {0xc16300, 0xc162e0, 0xc16690};
+std::uint8_t* g_film_dest[3] = {};
+const std::uint8_t* g_film_source = nullptr;
+std::int32_t g_film_pitch[3] = {}, g_film_source_pitch = 0;
+GUEST_ABI void FilmPutScaled(std::uint8_t* dest, std::int32_t pitch, void*, std::int32_t table) {
+    g_film_dest[0] = dest, g_film_pitch[0] = pitch;
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) dest[y * pitch + x] = std::uint8_t(table + 16 * y + x);
+}
+GUEST_ABI void FilmPut(std::uint8_t* dest, std::int32_t pitch, void*, std::int32_t table) {
+    g_film_dest[1] = dest, g_film_pitch[1] = pitch;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x) dest[y * pitch + x] = std::uint8_t(table + 8 * y + x);
+}
+GUEST_ABI void FilmAdd(std::uint8_t* dest, std::int32_t pitch, void*, std::int32_t table, const std::uint8_t* source,
+                       std::int32_t source_pitch) {
+    g_film_dest[2] = dest, g_film_pitch[2] = pitch, g_film_source = source, g_film_source_pitch = source_pitch;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x) dest[y * pitch + x] = std::uint8_t(source[y * source_pitch + x] + table);
+}
+
 void BuildGame() {
     std::memset(g_base, 0xcc, kImage);
+    {
+        Put(kFilmCalls[0], {0xe8, 0xbf, 0x25, 0x00, 0x00, 0xe9, 0xd6, 0x00, 0x00, 0x00, 0x48, 0x8b});
+        Put(kFilmCalls[1], {0xe8, 0x7b, 0x2e, 0x00, 0x00, 0x41, 0x89, 0xdb, 0xe9, 0x13, 0x05, 0x00});
+        Put(kFilmCalls[2], {0xe8, 0xa1, 0x30, 0x00, 0x00, 0x45, 0x89, 0xfb, 0xe9, 0x89, 0x03, 0x00});
+        const void* writers[3] = {reinterpret_cast<void*>(&FilmPutScaled), reinterpret_cast<void*>(&FilmPut),
+                                  reinterpret_cast<void*>(&FilmAdd)};
+        for (int i = 0; i < 3; ++i) { // movabs rax, writer; jmp rax
+            Put(kFilmWriters[i], {0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xe0});
+            std::memcpy(g_base + kFilmWriters[i] + 2, &writers[i], 8);
+        }
+    }
     Put(kCallee, {0xc6, 0x07, 0x01, 0xc3});                     // mov byte [rdi], 1; ret
     Put(kSite, {0xe8, 0xfb, 0xef, 0xff, 0xff, 0x90, 0x90});     // call kCallee
     // The ExternalInterface handler's tail call to PlaceLuaCall, which here marks its result
@@ -524,6 +559,76 @@ int main() {
         CHECK(close(distance(other, 0), 4.84f) && close(pitch(other, 0), 17 * degree));
         CHECK(close(distance(camera, 0), 4.5f));
     }
+
+    // The film decoder's block writers: the game's writer never gets the frame's own memory (a
+    // texture's page may fault under it, and Windows then writes over what it keeps under the
+    // stack pointer): it fills a block here, and the rows are copied to the frame at its pitch.
+    BuildGame();
+    native_game_install(&host);
+    {
+        const auto target = [](std::uint64_t site) {
+            std::int32_t rel;
+            std::memcpy(&rel, g_base + site + 1, 4);
+            return g_base + site + 5 + rel;
+        };
+        for (std::uint64_t site : kFilmCalls) CHECK(target(site) >= g_base + kImage); // each goes to a native thunk
+        constexpr int kPitch = 40;
+        std::uint8_t frame[20 * kPitch], before[12 * 24];
+        using Put = void(GUEST_ABI*)(std::uint8_t*, std::int32_t, void*, std::int32_t);
+        using Add = void(GUEST_ABI*)(std::uint8_t*, std::int32_t, void*, std::int32_t, const std::uint8_t*, std::int32_t);
+        const auto outside = [&](int size) { // nothing but the block's own bytes was written
+            for (int y = 0; y < 20; ++y)
+                for (int x = 0; x < kPitch; ++x)
+                    if ((y < 2 || y >= 2 + size || x < 3 || x >= 3 + size) && frame[y * kPitch + x] != 0xee) return false;
+            return true;
+        };
+        // a block drawn 16x16
+        std::memset(frame, 0xee, sizeof(frame));
+        reinterpret_cast<Put>(target(kFilmCalls[0]))(frame + 2 * kPitch + 3, kPitch, nullptr, 5);
+        CHECK(g_film_dest[0] && (g_film_dest[0] < frame || g_film_dest[0] >= frame + sizeof(frame)) && g_film_pitch[0] == 16);
+        bool same = true;
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) same = same && frame[(2 + y) * kPitch + 3 + x] == std::uint8_t(5 + 16 * y + x);
+        CHECK(same && outside(16));
+        // a block of 8x8
+        std::memset(frame, 0xee, sizeof(frame));
+        reinterpret_cast<Put>(target(kFilmCalls[1]))(frame + 2 * kPitch + 3, kPitch, nullptr, 9);
+        CHECK(g_film_dest[1] && (g_film_dest[1] < frame || g_film_dest[1] >= frame + sizeof(frame)) && g_film_pitch[1] == 8);
+        same = true;
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x) same = same && frame[(2 + y) * kPitch + 3 + x] == std::uint8_t(9 + 8 * y + x);
+        CHECK(same && outside(8));
+        // 8x8 added to the frame before: read from a copy made here, at the copy's pitch
+        std::memset(frame, 0xee, sizeof(frame));
+        for (std::size_t i = 0; i < sizeof(before); ++i) before[i] = std::uint8_t(3 * i);
+        reinterpret_cast<Add>(target(kFilmCalls[2]))(frame + 2 * kPitch + 3, kPitch, nullptr, 7, before + 24 + 5, 24);
+        CHECK(g_film_dest[2] && (g_film_dest[2] < frame || g_film_dest[2] >= frame + sizeof(frame)) && g_film_pitch[2] == 8);
+        CHECK(g_film_source && (g_film_source < before || g_film_source >= before + sizeof(before)) && g_film_source_pitch == 8);
+        same = true;
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+                same = same && frame[(2 + y) * kPitch + 3 + x] == std::uint8_t(before[(1 + y) * 24 + 5 + x] + 7);
+        CHECK(same && outside(8));
+        // in place (the frame before is the frame written): read whole before any of it is written
+        std::memset(frame, 0xee, sizeof(frame));
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x) frame[(2 + y) * kPitch + 3 + x] = std::uint8_t(10 * y + x);
+        reinterpret_cast<Add>(target(kFilmCalls[2]))(frame + 2 * kPitch + 3, kPitch, nullptr, 1, frame + 2 * kPitch + 3, kPitch);
+        same = true;
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x) same = same && frame[(2 + y) * kPitch + 3 + x] == std::uint8_t(10 * y + x + 1);
+        CHECK(same && outside(8));
+    }
+    // Left out by its group: the decoder's calls are the game's own again.
+    BuildGame();
+    setenv("THEORDER_NATIVE", "-films", 1);
+    native_game_install(&host);
+    {
+        std::int32_t rel;
+        std::memcpy(&rel, g_base + kFilmCalls[0] + 1, 4);
+        CHECK(g_base + kFilmCalls[0] + 5 + rel == g_base + kFilmWriters[0]);
+    }
+    unsetenv("THEORDER_NATIVE");
 
     if (failures) {
         std::fprintf(stderr, "native test: %d failures\n", failures);

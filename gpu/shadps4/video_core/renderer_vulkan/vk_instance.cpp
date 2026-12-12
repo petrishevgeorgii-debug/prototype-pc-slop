@@ -276,7 +276,8 @@ bool InitializePipelineBinaryCache(vk::Device device, bool supported,
 
 bool Instance::CreateDevice() {
     const vk::StructureChain feature_chain = physical_device.getFeatures2<
-        vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features,
+        vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceAccelerationStructureFeaturesKHR,
+        vk::PhysicalDeviceRayQueryFeaturesKHR, vk::PhysicalDeviceVulkan11Features,
         vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features,
         vk::PhysicalDeviceRobustness2FeaturesEXT,
         vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT,
@@ -528,6 +529,25 @@ bool Instance::CreateDevice() {
     const auto vk11_features = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
     vk13_features = feature_chain.get<vk::PhysicalDeviceVulkan13Features>();
+    const auto extensions_before_rt = enabled_extensions.size();
+    const auto env_is = [](const char* key, std::string_view value) {
+        const char* text = std::getenv(key);
+        return text && text == value;
+    };
+    if (env_is("THEORDER_GAME", "prototype") && env_is("THEORDER_LOOK", "alpha") &&
+        (env_is("THEORDER_ALPHA_RT", "1") || env_is("THEORDER_ALPHA_RT_SHADOWS", "1") ||
+         env_is("THEORDER_ALPHA_RTAO", "1"))) {
+        ray_query = vk12_features.bufferDeviceAddress &&
+            feature_chain.get<vk::PhysicalDeviceAccelerationStructureFeaturesKHR>().accelerationStructure &&
+            feature_chain.get<vk::PhysicalDeviceRayQueryFeaturesKHR>().rayQuery &&
+            add_extension(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME) &&
+            add_extension(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) &&
+            add_extension(VK_KHR_RAY_QUERY_EXTENSION_NAME);
+        if (!ray_query) {
+            enabled_extensions.resize(extensions_before_rt);
+            std::puts("Alpha RT: ray queries unavailable, using raster lighting");
+        }
+    }
     // port: DLSS (optional bridge DLL) needs its own device extensions on NVIDIA GPUs.
     const size_t extensions_before_dlss = enabled_extensions.size();
     std::vector<const char*> dlss_extensions;
@@ -612,6 +632,8 @@ bool Instance::CreateDevice() {
             .maintenance4 = vk13_features.maintenance4,
         },
         // Extensions
+        vk::PhysicalDeviceAccelerationStructureFeaturesKHR{.accelerationStructure = true},
+        vk::PhysicalDeviceRayQueryFeaturesKHR{.rayQuery = true},
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
             .customBorderColors = true,
             .customBorderColorWithoutFormat = true,
@@ -776,6 +798,11 @@ bool Instance::CreateDevice() {
         device_chain.unlink<vk::PhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE>();
     }
 
+    const auto unlink_rt = [&] {
+        device_chain.unlink<vk::PhysicalDeviceRayQueryFeaturesKHR>();
+        device_chain.unlink<vk::PhysicalDeviceAccelerationStructureFeaturesKHR>();
+    };
+    if (!ray_query) unlink_rt();
     auto [device_result, dev] = physical_device.createDeviceUnique(device_chain.get());
     if (device_result != vk::Result::eSuccess &&
         enabled_extensions.size() > extensions_before_dlss) {
@@ -791,6 +818,16 @@ bool Instance::CreateDevice() {
         auto [retry_result, retry_dev] = physical_device.createDeviceUnique(device_chain.get());
         device_result = retry_result;
         dev = std::move(retry_dev);
+    }
+    if (device_result != vk::Result::eSuccess && ray_query) {
+        std::puts("Alpha RT: device creation failed, retrying without ray queries");
+        ray_query = false;
+        unlink_rt();
+        enabled_extensions.resize(extensions_before_rt);
+        device_chain.get<vk::DeviceCreateInfo>().enabledExtensionCount = u32(enabled_extensions.size());
+        auto [result, retry] = physical_device.createDeviceUnique(device_chain.get());
+        device_result = result;
+        dev = std::move(retry);
     }
     if (device_result != vk::Result::eSuccess) {
         LOG_CRITICAL(Render_Vulkan, "Failed to create device: {}", vk::to_string(device_result));

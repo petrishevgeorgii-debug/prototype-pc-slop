@@ -11,6 +11,8 @@
 #pragma once
 
 #include <array>
+#include <chrono>
+#include <memory>
 
 #include "common/types.h"
 #include "video_core/renderer_vulkan/vk_common.h"
@@ -26,6 +28,7 @@ class Instance;
 class Scheduler;
 class Runtime;
 class CameraMotion;
+class CityRays;
 
 class ScreenReflections {
 public:
@@ -55,7 +58,21 @@ public:
     /// Before post-processing: reflections into `color` (the scene colour) from `depth`.
     void Apply(VideoCore::ImageId color, VideoCore::ImageId depth, const CameraMotion& camera);
 
+    CityRays* TraceAlex() const noexcept;
+    bool LightingEnabled() const noexcept { return light_flags != 0; }
+    void ApplyLighting(VideoCore::ImageId color, VideoCore::ImageId depth, const CameraMotion& camera);
+
 private:
+    u32 light_flags{}, light_width{}, light_height{}, light_skipped{};
+    std::chrono::steady_clock::time_point light_time{};
+    float sun_hour{-1.f};
+    std::unique_ptr<CityRays> city_rays;
+    vk::UniqueDescriptorSetLayout light_layout;
+    vk::UniquePipelineLayout light_pipeline_layout;
+    vk::UniquePipeline light_pipeline;
+    VideoCore::UniqueImage light_image, meter_image;
+    vk::UniqueImageView light_view, meter_view;
+
     bool EnsureImages(u32 width, u32 height);
     void BuildMask();
     vk::ImageView View(const VideoCore::Image& image, vk::Format format,

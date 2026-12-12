@@ -247,6 +247,10 @@ void Tag(std::uint32_t slot, std::uint32_t caller, std::uint64_t shader, std::ui
     c.classes.emplace_back(shader_class, 1);
 }
 
+bool AlexDraw() {
+    return tag.on && tag.slot == 4 && KindOf(tag.slot, tag.template_name) == kAlex;
+}
+
 void TagEnd() {
     tag.on = false;
 }

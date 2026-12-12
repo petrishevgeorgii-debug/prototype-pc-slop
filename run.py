@@ -373,6 +373,33 @@ def prototype_models(env, game, out, derived):
         derived.append('THEORDER_FILE_OVERRIDES')
 
 
+def prototype_hd(env, game, out, derived):
+    """PROTOTYPE, HD textures (THEORDER_HD_TEXTURES=1): the city's colour textures redrawn at four
+    (THEORDER_HD_SCALE=2: twice) their size by Real-ESRGAN on the player's own GPU, downloaded once
+    into out/realesrgan (scripts/proto_hd.py). With them the game gets the memory patch "HD Textures -
+    Memory" (THEORDER_HD_ACTIVE, read where the patches are chosen)."""
+    env.pop('THEORDER_HD_ACTIVE', None)
+    if get_env(env, 'HD_TEXTURES') != '1':
+        return
+    import proto_hd
+    roots = [r for r in env.get('THEORDER_FILE_OVERRIDES', '').split(';') if r]
+    own = str((out / 'hd').resolve())
+    others = [r for r in roots if r != own]
+    try:
+        root = proto_hd.generate(game, out / 'hd', base_roots=others, log=lambda m: print(m, flush=True))
+    except (OSError, ValueError, ImportError) as error:
+        print(f'HD textures: the game\'s own textures ({error})', flush=True)
+        return
+    if not root:
+        return
+    # First: its packages are the other overrides' with the textures redrawn.
+    env['THEORDER_FILE_OVERRIDES'] = ';'.join([own, *others])
+    env['THEORDER_HD_ACTIVE'] = '1'
+    for key in ('THEORDER_FILE_OVERRIDES', 'THEORDER_HD_ACTIVE'):
+        if key not in derived:
+            derived.append(key)
+
+
 def prototype_font(env, game, out, derived):
     """PROTOTYPE, a mod's font: the 2008 beta mod's (THEORDER_BETA_FONT=1: a wide, heavy
     grotesque) or the alpha mod's (THEORDER_ALPHA_FONT=1: a narrow, heavy one; it comes first, as
@@ -672,6 +699,7 @@ def main():
                 prototype_films(env, game, out, derived)
                 prototype_font(env, game, out, derived)
                 prototype_models(env, game, out, derived)
+                prototype_hd(env, game, out, derived)
                 prototype_discord(env, game, out, derived)
         elif get_env(env, 'EXPERIMENTAL_UPSCALER') != '1':
             env.setdefault('THEORDER_UPSCALER', 'none')
@@ -684,7 +712,7 @@ def main():
             # whose old resolution would otherwise stay (or come twice).
             patches_val = ';'.join(n for n in (n.strip() for n in patches_val.split(';'))
                                    if n and not n.startswith('Render Resolution - ')
-                                   and n not in ('Prototype 60 FPS', 'Prototype 2 60 FPS'))
+                                   and n not in ('Prototype 60 FPS', 'Prototype 2 60 FPS', 'Alpha - 4096 sun shadows'))
         if profile and patch_xml:
             names = selected_patches(patch_xml, profile[2], patches_val, patches_only)
             names = graphics_options.patch_names(names, graphics)
@@ -710,6 +738,13 @@ def main():
             if is_prototype and not is_prototype2 and get_env(env, 'LOOK', '') in ('beta2008', 'alpha') and \
                     'Beta 2008 - No Zone Colour' not in names:
                 names.append('Beta 2008 - No Zone Colour')
+            if (is_prototype and not is_prototype2 and get_env(env, 'LOOK') == 'alpha'
+                    and get_env(env, 'ALPHA_SHADOW_4K') == '1' and 'Alpha - 4096 sun shadows' not in names):
+                names.append('Alpha - 4096 sun shadows')
+            # HD textures (prototype_hd): the game's video memory 1 GiB larger for them.
+            if is_prototype and not is_prototype2 and get_env(env, 'HD_ACTIVE') == '1' and \
+                    'HD Textures - Memory' not in names:
+                names.append('HD Textures - Memory')
             names = graphics_options.restrict_to_available(names, patches.available_patches(patch_xml, profile[2]))
             env['THEORDER_PATCHES'] = ';'.join(names)
             env['THEORDER_PATCHES_ONLY'] = '1'

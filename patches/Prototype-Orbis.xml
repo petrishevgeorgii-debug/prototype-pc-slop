@@ -119,6 +119,21 @@
         </PatchList>
     </Metadata>
     <Metadata Title="Prototype"
+              Name="HD Textures - Memory"
+              Note="The HD textures mod (scripts/proto_hd.py): the Garlic direct memory block (allocation, mapping, &quot;PS4 core&quot; heap) 1 GiB larger for the bigger textures, on top of what a resolution patch sets. Adds 1024 MB to DMEM."
+              Author="prototype-port"
+              PatchVer="1.0"
+              AppVer="01.00"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <!-- add32: the sizes these instructions hold grow by 1 GiB (the operand itself: At). -->
+            <Line Type="add32" Address="0x0000419d" Value="0x40000000" Pattern="ba 00 00 c0 6b b9 00 00 20 00 41 b8 03 00 00 00" At="1"/>
+            <Line Type="add32" Address="0x000041b9" Value="0x40000000" Pattern="4c 8b 45 b8 be 00 00 c0 6b" At="5"/>
+            <Line Type="add32" Address="0x0000427f" Value="0x40000000" Pattern="c7 44 24 08 00 00 c0 6b" At="4"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Prototype"
               Name="Beta 2008 - No Zone Colour"
               Note="The 2008 beta mod: the infected zones keep the city's own light and colours (the game's Infected time-of-day layer, which tints sky, fog and picture red there, is not registered). Turned on with the 2008 picture, and with the alpha mod's picture."
               Author="prototype-port"
@@ -128,6 +143,30 @@
               isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x0058f87b" Value="eb" Pattern="48 3b 05 cd dc db 00 75 39 48 8b 4b 20" At="7"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Prototype"
+              Name="Alpha - 4096 sun shadows"
+              Note="4096 x 4096 shadow atlas. Adds 64 MB to DMEM."
+              Author="prototype-port"
+              PatchVer="1.0"
+              AppVer="01.00"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <!-- Four times as many shadow texels at five bytes each. Reserve the extra 60 MiB plus alignment. -->
+            <Line Type="add32" Address="0x0000419d" Value="0x04000000" Pattern="ba 00 00 c0 6b b9 00 00 20 00 41 b8 03 00 00 00" At="1"/>
+            <Line Type="add32" Address="0x000041b9" Value="0x04000000" Pattern="4c 8b 45 b8 be 00 00 c0 6b" At="5"/>
+            <Line Type="add32" Address="0x0000427f" Value="0x04000000" Pattern="c7 44 24 08 00 00 c0 6b" At="4"/>
+            <!-- High quality only. Grow both heap estimates, the atlas and every inlined size calculation. -->
+            <Line Type="bytes" Address="0x002cac20" Value="41c7472800100000c1e20b4189572cbe00100000" Pattern="41 c7 47 28 00 08 00 00 c1 e2 0a 41 89 57 2c be 00 08 00 00 eb 3f" At="0"/>
+            <Line Type="bytes" Address="0x002cad08" Value="c7472800100000c1e20b89572cbe00100000" Pattern="48 8d 0d 5d 00 00 00 48 63 04 81 48 01 c8 ff e0 c7 47 28 00 08 00 00 c1 e2 0a 89 57 2c be 00 08 00 00 eb 3b" At="16"/>
+            <Line Type="bytes" Address="0x002cae27" Value="c1e00bbb00500000" Pattern="c1 e0 0a bb 00 28 00 00 eb 19" At="0"/>
+            <Line Type="bytes" Address="0x002caf93" Value="c1e10bb800500000" Pattern="c1 e1 0a b8 00 28 00 00 eb 19" At="0"/>
+            <Line Type="bytes" Address="0x002cb1f3" Value="c7432800100000c1e20b89532cbe00100000" Pattern="c7 43 28 00 08 00 00 c1 e2 0a 89 53 2c be 00 08 00 00 eb 3b" At="0"/>
+            <Line Type="bytes" Address="0x002cb4ff" Value="c70600100000c1e00b" Pattern="c7 06 00 08 00 00 c1 e0 0a 89 02" At="0"/>
+            <Line Type="bytes" Address="0x002cb72e" Value="c7472800100000c1e20b89572cbe00100000" Pattern="48 8d 0d 5f 00 00 00 48 63 04 81 48 01 c8 ff e0 c7 47 28 00 08 00 00 c1 e2 0a 89 57 2c be 00 08 00 00 eb 3b" At="16"/>
+            <Line Type="bytes" Address="0x002cb7f2" Value="c7472800100000c1e20b89572cbe00100000" Pattern="c7 47 28 00 08 00 00 c1 e2 0a 89 57 2c be 00 08 00 00 e9 37" At="0"/>
         </PatchList>
     </Metadata>
 </Patch>

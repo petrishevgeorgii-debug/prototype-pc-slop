@@ -44,20 +44,13 @@ IN GAME
   The launcher's GAME page has each game's own render resolution and 30/60 FPS. FSR 1,
   sharpening, texture filtering, display mode, V-Sync and the controls are shared.
 
-WHAT'S NEW IN 2.0.0 (all versions: CHANGELOG.md)
-  - The port is called PROJECT ZEUS: Project ZEUS.exe starts it. Coming from an earlier version
-    (PROTOTYPE-PC-Port, Prototype.exe)? Copy its user folder into this one.
-  - The Alpha mod (Extras > Mods > Alpha): PROTOTYPE as its earliest footage shows it: the golden
-    evening with the day running, its HUD, main menu, menus, map and font, its camera. The alpha
-    models (Alex, the Brawler hunters) come from model mods for the PC version, which are not in
-    this package: unpack them into an alpha-models folder beside Project ZEUS.exe.
-  - The Beta 2008 mod (Extras > Mods > Beta 2008): the April 2008 build's HUD, menus, camera,
-    picture, glow, font and films in the main menu.
-  - The Remaster mod (Extras > Mods > Remaster): more contrast, deeper blacks, fuller colour.
-  - The launcher: the archive, the soundtrack, trophies as on the PS4, a profile; file mods
-    (mods\<name>\p1); the trainer's slow motion and time of day.
-  - 1.1.0: the new launcher, the PC version's save screen, Xbox button icons, a Lua console, up to
-    240 FPS, F3 hides the HUD.
+WHAT'S NEW IN 2.1.0
+  - Alpha lighting, clouds, fog, longer draw distances and optional ray tracing.
+  - Updated camera, health gauge, ability wheel and map markers.
+  - The main menu logo stays visible after returning from difficulty selection.
+  - Trainer sandbox and optional HD texture generation (off by default).
+  See CHANGELOG.md for details. Ray tracing needs Vulkan ray queries and loose city geometry.
+  When upgrading, copy your previous user folder to the new installation.
 
 SAVES AND LOGS
   Saves:   user\savedata (backed up at every start to user\savedata_backups)
